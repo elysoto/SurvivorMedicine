@@ -333,5 +333,15 @@
     "width": 760,
     "height": 474,
     "note": "Still preview of the corresponding procedure animation."
+  },
+  {
+    "file": "media/bleeding-survival-tables.png",
+    "title": "How long can you survive bleeding?",
+    "kind": "image",
+    "bytes": 80081,
+    "sha256": "6986a81e8c3bbeeb5a27286228f819b23be842de235894692b2ef060664b163f",
+    "width": 1200,
+    "height": 1540,
+    "note": "Calculated from current physiology code: one, two and three wounds; untreated limb wounds, gunshot locations and maintained gunshot dressings. Times use the world clock."
   }
 ]

@@ -1,66 +1,73 @@
 [h1]Wounds. Surgery. Recovery.[/h1]
 [b]Ten scratches shouldn't kill you in minutes.[/b]
-
-Survivor Medicine replaces ongoing vanilla wound damage with blood loss, infection and recovery. Hits still hurt. Stop bleeding, treat wounds and recover before fighting again.
+Survivor Medicine replaces ongoing vanilla wound damage with blood loss, infection and recovery. Hits still hurt.
 
 [b]Quick treatment and optional Careful minigames to improve your chances.[/b]
-Quick care is automatic, but slower. Careful work rewards preparation and performance; completed steps survive interruptions. Sandbox Options can disable or require minigames.
+Quick care is automatic, but slower. Careful work rewards preparation and performance; completed steps survive interruptions. Minigames can be disabled or required.
 
 [h2]Familiar Health controls[/h2]
-Colored injuries, emergency buttons and expandable wound/dressing details augment the native Health tab. Right-click to treat. Fitness stays in place. Medicines lists carried medicines.
-
-Transparent Mini Health adds blood/red-cell bars, regional hover details and pulsing warnings. Mini Health Plus and Nested Health Info are not needed: their display features are included.
-
+Native Health adds colored injuries, emergency buttons and expandable details. Right-click to treat. Fitness stays; Medicines lists carried medicines.
+Transparent Mini Health adds blood/red-cell bars, regional hovers and pulsing warnings. Mini Health Plus and Nested Health Info are not needed: their display features are included.
 [h2]Blood loss and recovery[/h2]
-Blood loss depends on wound severity, location and combined injuries. Recovery offsets minor bleeding; deep wounds and gunshots can need pressure, packing or surgery beyond a basic bandage.
+Minor bleeding can be offset by recovery; serious wounds need pressure, packing or surgery. External wounds clot; low blood slows this, tourniquets halt it. Blood and red cells recover separately. Thirst and infection hinder recovery. Dangerous bleeding can wake you.
+Dirty dressings risk infection; looseness/saturation weaken bleeding control. Exertion can disturb clots and reopen repairs. Bandaging does not close wounds.
 
-External wounds gradually clot. Low blood slows new clotting; tourniquets halt it. Blood and red cells recover separately; thirst and infection hinder recovery. Dangerous ongoing blood loss can wake you from sleep.
+[h2]How long can you survive bleeding?[/h2]
+Approximate world-clock hours:minutes: full health, standard severity, resting/hydrated. Includes clotting/recovery; excludes impact damage and infection (including Knox). "Survives" means bleeding alone is not fatal.
 
-Dirty dressings risk infection; saturation and looseness weaken bleeding control. Bandaging does not close wounds. Exertion can disturb clots and reopen repairs.
+[b]Untreated limb wounds[/b]
+[table]
+[tr][th]Wound[/th][th]1[/th][th]2[/th][th]3[/th][/tr]
+[tr][td]Scratch / abrasion[/td][td]Survives[/td][td]Survives[/td][td]Survives[/td][/tr]
+[tr][td]Laceration[/td][td]Survives[/td][td]Survives[/td][td]Survives[/td][/tr]
+[tr][td]Bite[/td][td]Survives[/td][td]Survives[/td][td]Survives[/td][/tr]
+[tr][td]Deep wound[/td][td]Survives[/td][td]4:26[/td][td]2:02[/td][/tr]
+[tr][td]Gunshot[/td][td]3:42[/td][td]1:27[/td][td]0:57[/td][/tr]
+[tr][td]Avulsion / torn flesh[/td][td]3:41[/td][td]1:27[/td][td]0:57[/td][/tr]
+[/table]
 
-[h2]Access before surgery[/h2]
-Remove bandages or a covering cast before invasive treatment; removal takes time and may expose bleeding. After drainage, remove packing before irrigation. Nothing is silently removed for you.
+[b]Untreated gunshots by location[/b]
+[table]
+[tr][th]Wound[/th][th]1[/th][th]2[/th][th]3[/th][/tr]
+[tr][td]Limb[/td][td]3:42[/td][td]1:27[/td][td]0:57[/td][/tr]
+[tr][td]Groin[/td][td]2:31[/td][td]1:08[/td][td]0:47[/td][/tr]
+[tr][td]Torso[/td][td]1:58[/td][td]0:57[/td][td]0:40[/td][/tr]
+[tr][td]Head[/td][td]1:38[/td][td]0:49[/td][td]0:35[/td][/tr]
+[tr][td]Neck[/td][td]1:24[/td][td]0:44[/td][td]0:32[/td][/tr]
+[/table]
 
-[h2]Optional Careful minigames[/h2]
-[list][*][b]Suturing:[/b] pass the needle and control thread tension.
-[*][b]Fragment extraction:[/b] align the tool and follow the withdrawal path.
-[*][b]Bleeding control:[/b] hold a vessel with forceps, stitch and tie it.
-[*][b]Wound exploration:[/b] retract the edges and inspect inside.
-[*][b]Debridement:[/b] remove damaged tissue into the tray.
-[*][b]Tissue repair:[/b] align and secure damaged tissue.
-[*][b]Joint reduction:[/b] guide the joint back into place.
-[*][b]Fracture alignment:[/b] align the break and apply support.
-[*][b]Irrigation:[/b] flush the wound interior.
-[*][b]Dressing:[/b] place, wrap and secure it.
-[*][b]Abscess drainage:[/b] open, drain and treat the pocket.
-[*][b]Colony isolation:[/b] cut out a viable antibiotic colony without contamination.
-[*][b]Batch assay:[/b] check the antibiotic batch against a reference bracket.[/list]
+[b]Limb gunshots with treatment[/b]
+[table]
+[tr][th]Treatment[/th][th]1[/th][th]2[/th][th]3[/th][/tr]
+[tr][td]None[/td][td]3:42[/td][td]1:27[/td][td]0:57[/td][/tr]
+[tr][td]Bandage[/td][td]4:20[/td][td]1:34[/td][td]1:01[/td][/tr]
+[tr][td]Pressure dressing[/td][td]Survives[/td][td]2:10[/td][td]1:20[/td][/tr]
+[tr][td]Wound packing[/td][td]Survives[/td][td]Survives[/td][td]2:37[/td][/tr]
+[/table]
+Dressings applied immediately and maintained. Direct pressure, tourniquets or surgery may buy time or be necessary to stop bleeding. Severity, hydration, activity and dressing condition affect survival. Comparisons, not guarantees.
+
+[h2]Treatment and Careful minigames[/h2]
+Remove a bandage/cast before invasive care; removal takes time and may expose bleeding. Remove abscess packing before irrigation. Nothing is silently removed.
+Careful minigames cover wound care, surgery, joint/fracture treatment and antibiotic production. See the animated gallery.
 
 [h2]Field Medical Pack[/h2]
-[list][*][b]Capacity 8, weight 0.1, 60% weight reduction.[/b]
-[*][b]25% shorter Quick treatments[/b] with every required tool/supply together in one carried pack. No stacking.
-[*]Works inside a backpack: Quick care takes the pack out and returns it. Tools and partly used supplies stay inside; consumables are spent normally.
-[*][b]Craft-only:[/b] two clean ripped sheets, one thread use and a kept needle at a surface. No skill/manual required.[/list]
-No bonus to Careful work, examination, pressure or removal. Interrupted transfers or a missing/full original container leave the pack in your inventory.
+Capacity 8, weight 0.1, 60% weight reduction. [b]25% shorter Quick treatments[/b] when all required supplies/tools are in one carried pack; no stacking. Works inside backpacks: Quick care takes it out and returns it. Tools/partly used supplies stay inside; consumables are spent normally.
+Craft-only: two clean ripped sheets, one thread use and a kept needle at a surface; no skill/manual. No bonus to Careful work, examination, pressure or removal. Failed returns leave it in inventory.
 
+[h2]Field supplies and friends[/h2]
+Find dressings, irrigation, iodine, supports and casts. Wash/sterilize supplies and tools. Make a paperclip needle with a hammer/club hammer, file or whetstone. Medical Check / Health treats friends using your skill/supplies. NPC health and treatment remain unchanged.
 [h2]Infection and medicines[/h2]
-Infection can progress to abscesses, dead tissue and sepsis. Antibiotics help, but infected pockets/tissue still need treatment. Multi-dose bottles give 12-hour coverage per dose; compatible remedies vary in strength. Poultices act locally. Antibiotics do not cure zombification.
+Infection can cause abscesses, dead tissue and sepsis. Antibiotics help; infected pockets/tissue still need treatment. Bottles give 12-hour coverage per dose; other remedies vary in strength. Poultices act locally. Antibiotics do not cure zombification.
 
 [h2]Making antibiotics[/h2]
-Use a crafting surface; no special station or electricity.
+Use a crafting surface; no special station/electricity.
 [list][*]Study the Field Medicine Manual from its inventory menu.
-[*]Collect mold from spoiled produce with an empty jar, forage a sample or find a rare starter. Whole spoiled oranges, lemons and watermelons give better odds.
-[*]Prepare with yeast, two sugars, 0.05 L rubbing alcohol, a jar and a clean ripped sheet. Samples are spent; starters are reusable.
-[*]Grow for 24 hours, carried or in tracked, loaded storage. Unloaded storage does not catch up later.
-[*]Process and test with a rare-loot Culture Testing Kit. Five tests; not craftable. Quick testing skips its minigame unless required.
+[*]Collect spoiled-produce mold with an empty jar, forage a sample or find a rare starter. Whole spoiled oranges, lemons and watermelons give better odds.
+[*]Prepare: yeast, two sugars, 0.05 L rubbing alcohol, a jar and clean ripped sheet. Samples are consumed; starters reusable.
+[*]Grow 24 hours while carried or in tracked, loaded storage. Unloaded storage gets no catch-up.
+[*]Process/test with a rare-loot Culture Testing Kit: five uses, not craftable. Quick testing skips its minigame unless required.
 [*]Package with a jar and clean sheet. First, optionally reserve a starter for another jar, sheet and two pills of yield, once per batch.[/list]
-Use inventory menus or Medical crafting. Unsuitable mold/failed batches produce no antibiotics.
-
-[h2]Field supplies[/h2]
-Find dressings, irrigation, iodine, supports and casts. Wash tools and sterilize supplies, including forged tweezers. Make a paperclip needle with a hammer/club hammer, file or whetstone.
-
-[h2]Treat your friends[/h2]
-Treat through Medical Check / Health using your skill and supplies. Give carried medicines. NPC health is unchanged.
+Inventory menus or Medical crafting. Unsuitable mold/failed batches yield nothing.
 
 [h2]Compatibility[/h2]
 [list][*][url=https://steamcommunity.com/sharedfiles/filedetails/?id=3818733381]The Only Cure+[/url]
@@ -73,14 +80,14 @@ Treat through Medical Check / Health using your skill and supplies. Give carried
 [*][url=https://steamcommunity.com/sharedfiles/filedetails/?id=3816083168]Hardship: Inertia[/url]
 [*][url=https://steamcommunity.com/sharedfiles/filedetails/?id=3783949266]ReBandaged[/url]
 [*][url=https://steamcommunity.com/sharedfiles/filedetails/?id=3710913197]Mini Health Plus[/url]
-[*][url=https://steamcommunity.com/sharedfiles/filedetails/?id=3790614739]Exercises Plus (native Fitness controls)[/url]
+[*][url=https://steamcommunity.com/sharedfiles/filedetails/?id=3790614739]Exercises Plus[/url]
 [*][url=https://steamcommunity.com/sharedfiles/filedetails/?id=3813362974]They Knew Continued[/url]
 [*][url=https://steamcommunity.com/sharedfiles/filedetails/?id=3779405481]Nested Health Info[/url]
-[*][url=https://steamcommunity.com/sharedfiles/filedetails/?id=3753700423]PZ Pulse (native injury data)[/url]
+[*][url=https://steamcommunity.com/sharedfiles/filedetails/?id=3753700423]PZ Pulse[/url]
 [*][url=https://steamcommunity.com/sharedfiles/filedetails/?id=3153010942]First Aid VHS Tapes[/url]
-[*][url=https://steamcommunity.com/sharedfiles/filedetails/?id=3565698092]Injury Indicator (native injury data)[/url][/list]
+[*][url=https://steamcommunity.com/sharedfiles/filedetails/?id=3565698092]Injury Indicator[/url][/list]
 
-They Knew handles Knox infection separately. Pulse/Indicator read native injuries, not blood/sepsis. TOC+ handles amputations/prostheses; we handle bacterial infection. TOC+/bath adapters remain single-player. See README for limits; multiplayer combinations need testing.
+They Knew handles Knox separately. Pulse/Indicator read native injuries, not blood/sepsis. TOC+/bath adapters remain single-player; multiplayer combinations need testing. See README for limits.
 
 [h2]Not Compatible[/h2]
 [list][*]Medicae
@@ -88,11 +95,9 @@ They Knew handles Knox infection separately. Pulse/Indicator read native injurie
 [*]Wound Expansion
 [*]Extensive Health Rework Evolved
 [*]Immersive Medicine[/list]
-Other medical overhauls replace the same systems. Known competing overhauls trigger automatic exclusion; Immersive Medicine is unsupported.
+Known competing overhauls trigger automatic exclusion; Immersive Medicine is unsupported.
 
 [h2]Options and languages[/h2]
-Sandbox Options control bleeding, recovery, infection, timing, minigames and Mini Health. Sounds: Options > Survivor Medicine. English, Russian, Simplified Chinese, Korean, Japanese and Spanish included.
-
-[b]Single-player and multiplayer.[/b] Live multiplayer validation pending. Back up saves, restart after updates and enable one copy. Removal stops custom injuries, does not restore vanilla wounds and may remove custom items. NPC treatment unsupported.
-
+Sandbox: bleeding, recovery, infection, timing, minigames and Mini Health. Sounds: Options > Survivor Medicine. English, Russian, Simplified Chinese, Korean, Japanese and Spanish.
+[b]Single-player and multiplayer.[/b] Live multiplayer validation pending. Back up saves; restart after updates; enable one copy.
 Mod ID: SurvivorMedicine

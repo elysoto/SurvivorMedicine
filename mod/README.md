@@ -1,0 +1,564 @@
+# Survivor Medicine v1.0.0
+
+Medical overhaul for Project Zomboid Build 42.21.0, with single-player and
+server-backed multiplayer self-care and cooperative treatment. Mod ID: `SurvivorMedicine`. Version remains v1.0.0 until explicitly changed.
+
+## Installation and scope
+
+Restart Project Zomboid after installing or updating. Enable Survivor Medicine
+on an isolated test world before using it in a valued save. The development
+installation does not change original saves, Workshop files, or mod selections.
+
+The mod owns ongoing wound progression, blood loss, red-cell recovery,
+contamination, wound infection, sepsis and treatment. Acute injury damage and
+Knox infection remain separate. There is no health floor, godmode, automatic
+health refund, or periodic full heal. Antibiotics do not cure zombification.
+
+In multiplayer, examine another player through the native Medical Check / Health
+interface. The same injury buttons, treatment menus and optional Careful minigames
+work on that patient. Medicines uses the treating player's inventory and can
+administer medicine to the patient. First Aid skill and supplies belong to the
+doctor; injury effects belong to the patient.
+
+Single-player and multiplayer share treatment ownership and cleanup. Holding
+pressure affects the patient being treated; stopping that action releases only
+its pressure. Receiving care does not replace the action a character performs
+on somebody else, and delayed cleanup cannot clear a newer treatment.
+Cooperative care checks that the patient is alive, nearby and stationary. Quick
+completion rechecks these conditions before paying supplies; already completed
+Careful work remains saved when care is interrupted. Single-player production
+follows B42's perform-before-complete lifecycle, with cancellation kept separate
+from presentation cleanup so Quick jobs can finish and spend supplies once.
+
+NPC treatment remains outside the scope. Bandits' NPC health is not converted
+into Survivor Medicine injuries.
+
+Hover over treatment-menu actions to see their purpose, limitations and selected
+supplies. Tooltips distinguish ordinary dressings, compression, packing,
+and tourniquets, and show quantities, fluid volumes,
+individual uses and tools kept after treatment. Supply previews follow the same
+planner as execution, including Field Medical Pack preference and supplies
+already spent on completed Careful steps. Execution checks inventory again.
+
+## Multiplayer operation and current validation
+
+Install the same SurvivorMedicine build on the server and every client, then
+restart them. The mod ID is unchanged. Multiplayer is no longer disabled at
+startup; single-player still uses its existing local treatment path.
+
+- The server owns medical progression, blood, infection, doses, treatment results
+  and saved procedure checkpoints. Clients render the interface and minigames.
+- Native hits/crash injuries are observed by the owning client, retained in an
+  acknowledged outbox and imported once on the server. Distinct injuries arriving
+  out of order are retained. Immediate native hit damage is preserved.
+- The server checks treatment stage, distance, movement, supplies, Quick duration
+  and checkpoint sequence. Supplies are spent from the doctor's inventory,
+  including nested containers. Retried completions cannot spend them twice.
+- A body-region lock prevents overlapping treatment of related wounds. Direct
+  pressure lasts only while its session remains active. Self-pressure permits
+  walking; running, sprinting, aiming, attacking, disconnecting or a lost heartbeat
+  interrupts it. Treating another person still requires staying in place. Paid Careful
+  checkpoints remain; unopened/unfinished steps do not complete themselves.
+- Reconnects restore the same character's medical state without charging offline
+  progression. A new character gets a new state. UI preferences stay client-side.
+- Server medical data is stored under Global ModData `SurvivorMedicine.Players`.
+  This is an added namespace, not a required correction to an existing save schema.
+  Player ModData transmissions from other mods cannot overwrite that authority.
+- Culture work, supply preparation and medicine administration use server
+  transactions. Growth runs on the server for carried and tracked loaded items.
+
+Validation includes real Kahlua server/client command tests with independent
+player fixtures and an isolated dedicated-server startup/shutdown. Two real
+clients have not yet been connected for a live gameplay trial. Test combat,
+medicine, surgery, reconnects and interruptions before adopting it on a valued
+multiplayer world.
+
+The compatible-mod list below describes the existing single-player integrations.
+It does not certify those combinations in multiplayer. In particular, The Only
+Cure+ surgical adapter and callback-based bath recovery remain single-player
+integrations; do not assume that their specialized medical effects work in MP.
+Client-only external healing/reset effects need their own authority-aware route.
+
+## Health interface
+
+Press H to open the enhanced native Health tab. The original character tabs,
+Fitness entry point and native anatomy size remain. Medicines beside Fitness
+opens carried medicines; it is not a second health or surgery window.
+
+Injured regions expand into wound details. Typical order:
+
+- Wound name.
+- Bleeding: Light, Moderate, Heavy or Extreme, when present.
+- Known wound findings and active Antiseptic protection.
+- Bandaged >, when a dressing is present.
+- Available treatment buttons.
+
+Bandaged expands its type and condition. Dirty, Saturated and Loose stay inside
+that disclosure. A serviceable dressing and active Antiseptic are light green;
+compromised dressings and infection warnings are amber; bleeding uses shades of
+red; foreign material is lavender. Green means treatment/protection is present,
+not that the injury is healed. Mild Inflamed status is nested under a dressing;
+Infection, Spreading infection and Abscess remain visible when diagnosed.
+
+Antiseptic belongs to the wound and remains above Bandaged when that disclosure
+is closed. Its remaining duration is not printed in the status list. Foreign
+material and Unknown are short labels. New wounds do not display a default
+Healing phase; recovery text appears after meaningful healing. There are no
+Treatment Needed, completed-stage or interrupted-stage summary lines.
+
+Pressure holds direct pressure; it can still be useful on a bleeding dressed
+wound. Stitch closes a suitable laceration; a bandage alone does not close it.
+Bandage offers dressing choices; Change appears when replacement is needed.
+Button tooltips contain the full description. Right-click supplies procedure
+and material choices; completed examination and inappropriate stages are hidden.
+
+Overall status describes blood loss and anemia without numeric reserves. The
+Sepsis: need antibiotics warning stays on one line at normal font size, with
+only the necessary extra panel width. The green Antibiotics status appears
+only while a medicine dose is active and disappears when it expires. Infection
+warnings are independent of whether medicine has been taken.
+
+Collapsed body parts show only their name/caret: white without bleeding,
+progressively brighter red as bleeding increases. Open a body part to see its
+injuries, muscle strain and other statuses. The native
+body renderer preserves muscle-strain highlights beneath custom overlays. The
+Health window preserves its original baseline dimensions, keeps a fixed height,
+and scrolls overflowing content. The bottom-right grip adjusts height manually;
+the adjacent reset button restores the original height. Actions fill two
+slots per row, and condition rows use compact spacing.
+Body-part entries list wounds, native muscle strain and clinical findings as peer
+bullets. Bandaged sits below the conditions; expanding it shows dressing type
+and condition. Muscle strain appears once per region, independent of the dressing.
+
+## Mini Health
+
+One transparent Mini Health widget uses 4x-resolution vector-based body artwork
+with native anatomical hit masks. It provides injury,
+dressing, retained-material and support overlays, plus blood/red-cell bars.
+Critical overlays pulse red, infection is yellow/amber and orthopedic support
+uses its own accent. Hovering a body part shows that part's disclosed findings;
+hovering the reserve bars shows overall statistics. Left-click a body part for
+its treatment menu; double-click opens the main Health panel at that region.
+Hover over the widget and click its top-left gear for display settings.
+Display settings are available only from the gear button. Left- and right-clicking
+anatomy open treatment choices. Size offers Small, Medium, Large, XL, XXL and XXXL. Their body
+heights are 180, 220, 260, 320, 400 and 480 pixels; selection and position are saved.
+
+The integrated widget suppresses Mini Health Plus's display while enabled,
+without changing its saved options. Turning our widget off restores its normal
+visibility lifecycle.
+
+## Injuries and recovery
+
+Eighteen injury types cover cuts, scratches, bites, deep wounds, gunshots,
+burns, fractures, dislocations, sprains, avulsion, internal injuries, joint and
+nerve injuries, bruising, concussion, frostbite, necrosis and infestation.
+Retained bullets/glass are independent of repair and do not automatically
+create infection. Known internal injuries and retained material require
+examination before their diagnostic treatment options appear.
+
+Blood volume and red cells recover separately. Ongoing bleeding reduces both;
+restoring volume does not instantly remove anemia. Recovery settings are
+independent from bleeding severity. Rest and sleep do not become exertion
+merely because the character carries too much. Overloaded movement, running,
+attacking, jumping and fence climbing can strain injuries. Regional exertion
+mechanics remain deferred.
+
+Repair and closure keep their own saved surgical grades. A good bandage,
+antiseptic or poultice cannot overwrite poor surgery's healing/reopening grade.
+Reworking a poor deep repair unlocks repair again; only actual repair/closure
+can replace the corresponding grade. Ordinary native-imported wounds without
+recorded surgical grades use their general wound quality.
+
+## Bleeding and dressings
+
+Each wound owns its dressing, condition and paid treatment progress. Duplicate
+injuries on a region are numbered (Gunshot 1, Gunshot 2); the main and Mini Health
+figures show a count marker for multiple known wounds. Unknown internal injuries
+are excluded from figure counts. Applying or removing a dressing in our menus
+changes only the selected wound. A new hit does not inherit an existing dressing.
+
+At default settings, dressing capacity subtracts blood points per minute:
+ordinary 0.05, pressure 0.2, packing 0.4. Continuous held pressure adds 0.3 on
+one wound, including over a dressing. Neck location scales bleeding by 2.0;
+torso by 1.5. Head scales by 1.75, groin by 1.25 and limbs by 1.0. Surgery, clotting and
+tissue recovery still reduce the underlying flow. No external treatment controls
+internal bleeding.
+
+Tourniquets are saved independently per body region. A secure device reduces
+that region's external bleeding by 90%, including wounds added later. It stops
+new clot formation without erasing existing clots. Releasing it preserves wound
+dressings. Existing development-save tourniquet dressings are converted once
+when their independent device storage is initialized; ordinary wound data is
+unchanged. Prolonged use causes numbness and can damage nerves.
+
+Base bleeding is 0.4 for deep wounds and 0.75 for gunshots and avulsions before
+location and severity. Clotting builds a fixed bleeding reduction of 0.001 per
+minute, applied alongside dressing and held-pressure capacity. There is no flow
+cutoff: a small wound seals sooner because it needs less total reduction.
+Clotting runs at full speed at 50% blood or above; below that, its speed is blood
+divided by 50, with a 25% minimum. Exertion halves clot growth rather than stopping
+it. Tourniquets pause new clotting and preserve existing clots; internal bleeding
+does not clot. Infection still slows tissue/red-cell recovery, not clot formation
+or existing clot strength. Existing wound records and clots remain usable without
+a save migration; the new base rates apply to newly created wounds.
+Blood recovery is shared by the patient, not multiplied by wound count.
+Below 25% blood, health damage accelerates as 10 * ((25 - blood) / 25)^3 per
+minute, reaching 10 at zero blood. This replaces the old linear damage curve.
+
+Bleeding and dressing saturation continue during sleep. If blood is below 50%
+and current bleeding exceeds blood-volume recovery, the character wakes through
+the native wake-up system. This also interrupts attempts to sleep while already
+in that state. Saturated dressings alone do not wake a character whose bleeding
+is controlled. Waking neither restores blood nor maintains dressings.
+
+Direct pressure is continuous care on one wound. Before starting, the option
+says Apply pressure; while held it says Holding pressure. Walking during self-care
+is permitted except for lower legs and feet, which require kneeling. Running,
+sprinting, aiming or another queued action releases it. No lasting pressure buff
+remains. Pressure is optional before bandaging or ordinary closure; major surgery
+retains its prerequisites. Remove the wound's bandage before extraction,
+drainage, debridement, vessel control, exploration, repair, stitching or reopening.
+Remove a covering cast through the supported injury's menu first. Removal uses
+its normal action and can expose bleeding; protection is never silently discarded.
+Vessel control applies a pressure dressing, which must be removed before
+subsequent invasive work.
+
+Dirty dressings increase contamination risk. Saturation above 80% and looseness
+reduce available bleeding-control capacity; neither can make bleeding worse than
+leaving the wound uncovered or erase an established clot. Saturation follows
+actual blood flow, and exertion loosens dressings during early recovery.
+
+Vanilla readers receive one conservative regional bandage summary: a remaining
+exposed open wound keeps the region unbandaged for native treatment eligibility.
+Vanilla bandage actions cover one uncovered wound per application; native
+whole-region removal removes all wound dressings, while our menus remove one.
+Tourniquets remain independent of both removal routes. Native medical clocks stay
+cleared, preventing duplicate vanilla injury damage. Server state includes wound
+IDs and regional devices through the existing snapshot/save protocol.
+
+## Cleaning, infection and support
+
+Clean wound groups water, water + soap, automatic irrigation and Carefully
+irrigate wound. Surface washing consumes 0.25 L clean carried water and, when
+selected, one soap use. It removes surface dirt without granting antisepsis,
+extracting material, draining an abscess or completing deep irrigation. Deep
+contamination cannot be erased by repeatedly surface-washing a wound. Remove
+covering dressings/casts before access; deeper work may require reopening.
+
+Native character washing helps only eligible exposed regions actually washed,
+using clean water and the native resource consumption. This does not imply
+support for other mods' independent bathing/healing systems.
+
+Alcohol and iodine reduce contamination and protect for 3 and 6 hours
+respectively. Alcohol causes more temporary soreness. Protection slows new
+contamination/infection growth; it does not remove dead tissue or an abscess.
+Plantain supports recovery, garlic helps uncomplicated local infection, and
+comfrey supports fracture recovery. Topical effects last 12 hours, refresh
+rather than stack, and do not provide systemic antibiotic coverage.
+
+Inflamed is the early infection-meter warning, not a separate simulation of
+normal healing inflammation. Infection and Spreading infection indicate more
+advanced local problems. Deep contaminated infections can develop abscesses
+and necrosis. Drainage opens an abscess and leaves packing; irrigate the cavity
+before closure. Debridement removes dead tissue. Persistent sources can defeat
+antibiotics until the source is treated. Sepsis requires systemic treatment.
+
+Elastic support treats sprains. Slings support arm injuries but do not replace
+rigid fracture support. Splints and improvised supports retain their selected
+material and alignment quality. Casts require a suitably aligned rigid splint
+and no active open wound on that region; application returns the old support.
+Cutting a cast off spends it. Other support removal returns reusable materials.
+
+## Quick and Careful procedures
+
+Quick procedures are automatic timed actions. The major-surgery stages total a
+10-minute baseline before skill and duration modifiers. Careful procedures have
+no procedure countdown: they take as long as the player needs to complete the
+interactive work while the world remains active at 1x. First Aid, preparation,
+lighting, pain and relevant tools affect preparation/precision.
+
+Walking interrupts treatments other than self-applied direct pressure. Running
+or aiming interrupts care. Closing a procedure board or
+pressing Escape stops it. Completed checkpoints, grades and spent supplies stay
+saved; continuation does not charge them twice. Switching unfinished work to
+Quick completes only the remaining portion. Native completion callbacks cannot
+double-apply treatment or spend another set of supplies.
+
+Thirteen Careful games cover bleeding control, exploration, extraction,
+debridement, tissue repair, closure, irrigation, abscess drainage, reduction,
+fracture alignment, dressing, colony isolation and batch assay. Instruments,
+wound profiles, stitch locations and orthopedic scenes match the procedure.
+Joint reduction has shoulder, elbow, wrist, hip, knee and ankle variants.
+Extraction varies direction/depth and uses curved glass paths, a grip-angle
+step and an arrow/finish gate. Bleeding control reuses one regular or forged
+forceps and secures each vessel with a stitch. Suturing draws thread and the
+actual needle type. Completed physical work accumulates visibly.
+
+## Medicines and supply preparation
+
+Base.Antibiotics keeps its original item ID, native bottle and use bar. New
+bottles contain 10 pills. A whole pill provides full treatment strength for
+12 hours. Native consumption and save/reload use the engine's remaining uses.
+
+Items exposing ReduceInfectionPower are recognized generically: power 50 is
+full strength; a positive whole dose has a default 10% minimum strength. Apply
+that minimum before fractional consumption. Ten whole minimum-strength remedies
+reach 100%; a tenth of one contributes 1%. Contributions expire independently
+after 12 hours and the sum caps at full strength. Weak doses do not refresh
+strong ones. Continuing infection sources can counteract treatment, so there
+is no fixed number of pills that cures every septic case.
+
+Callback-only medicines can be learned when their native infection-reduction
+effect is observed during actual consumption. Explicit registrations and
+full-ID sandbox overrides support exceptional items. Names are not used to
+infer whether a medicine is an antibiotic. Other mods' custom injection or
+infusion actions need review if they bypass the observed pill/food routes.
+
+Used reusable tools require washing before disinfection/sterilization. Dirty
+bandage IDs are recognized independently of language. Saved preparation after
+washing takes precedence over the original item ID. Washed, disinfected and
+sterile supplies have distinct conditions. A tool reused on the same wound does
+not repeatedly count its own contact as cross-contamination. Preparation belongs
+to each tool or dressing and is preserved when items move between containers.
+
+A needle can be made at a crafting surface from one paperclip and one retained
+hammer/club hammer, file or whetstone. The recipe outputs the standard Base.Needle
+for vanilla recipes and medical-tool compatibility. No manual or skill unlock is
+required; ordinary preparation/sterilization rules still apply.
+
+The reusable Field Medical Pack has capacity 8, weight 0.1 and 60% weight reduction.
+Craft it at a suitable surface with two clean ripped sheets, one thread use
+and a reusable standard needle. No skill or manual is required. The pack is
+craft-only and works as a normal container; there is no sealing mechanic.
+Quick wound treatments take 25% less time when all currently required supplies
+and tools are together in one Field Medical Pack carried by the treating character.
+Complete packs are preferred when selecting supplies; an explicitly selected
+native item is respected. Packs do not stack. Examination, direct pressure,
+removal actions, Careful minigames and production/crafting receive no bonus.
+When Quick care uses a nested pack, the mod queues a normal inventory transfer
+of the whole pack into the doctor's main inventory, then returns it to the
+original carried container after treatment. Contents are used in place: tools
+and partly consumed multi-use supplies remain inside. A cancelled treatment
+also cancels the return; the pack stays accessible. If its original container
+is no longer carried or has no room, it is not returned automatically.
+
+## Antibiotic production
+
+The Field Medicine Manual is rare medical loot (relative weight 0.2). Pressure pads,
+burn dressings, slings and prepared irrigation are uncommon medical loot (0.6
+each) and retain their crafting recipes.
+
+Study the Field Medicine Manual through its inventory menu. Use ordinary accessible
+B42 crafting tables/counters; there is no clinic station, electricity
+requirement or development-station conversion.
+
+A rare medical starter is already verified. A specimen collected from a spoiled
+whole orange, lemon or watermelon has a 60% suitability chance; other spoiled
+fruit/vegetables 25%; foraged specimens 20%. Suitability is saved once. Good
+handling cannot convert an unsuitable organism into useful medicine.
+
+Route: sample or reusable verified starter -> prepare -> 24-hour growth ->
+process -> test -> package. Preparation uses yeast, two sugars, 0.05 L rubbing
+alcohol, an empty jar and a clean sheet. A raw sample is consumed; a starter is
+retained. Native crafting and inventory-context procedures share the route.
+
+Careful preparation cuts around one clean colony, lifts its agar plug and
+transfers it. Its position, ten contaminant colonies and lift waypoint are
+randomized per batch with a clear route. Layout persists before payment on the
+source and afterward on the batch; cancelling/reopening does not reroll it.
+First Aid/preparation widen tolerances; fatigue, stress and operator pain affect
+visible tremor. Tool/plug contact with contaminant growth penalizes quality.
+
+Culture Testing Kits are rare hospital/clinic medical loot, with five tests per
+kit. Kits cannot be crafted. Testing spends one use, including for a failed batch;
+resuming paid Careful work does not spend another use. Quick testing is available; Careful uses
+the existing comparator bracket. Verified batches yield medicine according to
+quality. Save one reusable starter from a verified batch for a jar, clean sheet
+and two pills of yield, once per batch. Failed batches cannot produce either.
+Growth updates in carried inventory and registered loaded-world storage; there
+is no offline or unloaded-area catch-up.
+
+## Compatible mods and integration status
+
+These are specific code-reviewed integrations, not a promise about every
+combination or future Workshop update. Automated checks run against the installed
+Java/Kahlua engine. Native UI graphics are also reviewed through detached rendered
+previews; a full mod-list trial in a live world is still required.
+
+| Mod | Current support |
+|---|---|
+| Antibodies (lgd_antibodies) | Dedicated adapter projects our wounds/treatment into its read model. Knox immunity/cure remains separate from bacterial wound infection. |
+| Hardship: Inertia (HardshipInertia) | Dedicated leg-injury adapter; avoids counting projected/native leg injuries twice. |
+| Working Seatbelt (WorkingSeatbelt) | Raw native fracture snapshots preserve crash protection without reimporting existing projected fractures. |
+| Proper Vehicle Injuries MP (ProperVehicleInjuriesMP), downloaded 42.21 branch | Collision adapter imports newly generated wounds and the source's applicable recovery baselines. Only single-player use is supported by Survivor Medicine. Known upstream helmet/duration problems are not fixed here. |
+| Medicine Moodles (MedicineMoodlesB42) | Antibiotic duration and strength reflect our independently expiring doses. Other medicine moodles retain their own behavior. |
+| Nested Health Info (NestedHealthInfo) | Our local-player rows provide the nested view and avoid duplicate drawing; other patients/disabled behavior keep the captured original methods. Optional/redundant for our own player. |
+| Mini Health Plus (MiniHealthPlus) | Native treatment-menu bridge; its display yields to our widget while enabled and returns when our widget is disabled. |
+| ReBandaged | Its menu builder yields for Survivor Medicine-owned wounds. Its special dressing features are not automatically imported into our dressing model. |
+| TwisTonFire - Exercises Plus (twistexercisesplus) | Fitness retains its original callback and resolves the active Fitness UI. Not a replacement exercise/strain simulation. |
+| Take A Bath And Shower New (TakeABathAndShowerNew), downloaded 42.20 branch | Its existing benefit callback converts timer recovery, wound infection, burn washing and herbal compress factors into our owned wounds. Native comfort/health effects, salt consumption, daily limits and recovery multipliers stay under the bath mod's control. |
+| Challenge Traits (OCsChallengeTraits), downloaded 42.20 branch | New-game handoff imports its initialized injuries after its trait callback, preserving stopped bleeding and dirty/partly clean starting dressings. Native bandage life is converted to our cleanliness scale; subsequent dressing wear follows our model. |
+| PZ Pulse (PZ_Pulse), reviewed collector | Reads our projected vanilla wounds and dressings. Our blood/red cells, sepsis, extra injury types and procedure checkpoints are not exposed by a dedicated Pulse extension. |
+
+Additional downloaded-mod findings from the October 21, 2026 code audit:
+
+| Mod | Assessment |
+|---|---|
+| They Knew Continued (TheyKnewContinued) | Code-level compatibility expected: its cure clears Knox flags, not our ordinary wounds/sepsis. No dedicated adapter or combined-world trial is claimed. |
+| Bandits / Week One | Player injuries produced through native wound methods enter our normal importer. NPC health remains theirs. No combined combat trial is claimed. |
+| Flesh & Blood / IsoGore | Reviewed gore/body code does not provide our medical progression. No medical adapter identified from those paths; body visuals and NPC gore still need visual playtesting. |
+| First Aid VHS Tapes | Uses native Doctor XP/media; no dedicated wound adapter identified as necessary. |
+| Injury Indicator | Native wound projections provide basic information; custom reserves/sepsis need its own extension if desired. |
+| The Only Cure+ (Field Surgery) v3.3.1 (TheOnlyCurePlus), Workshop 3818733381 | Dedicated single-player adapter: amputated regions/children are cleared and excluded from injury import; surgical stumps enter our physiology, queued stitches target their stump, and TOC interactions/body overlays are retained. See the ownership details below. |
+| Radial Medicine Menu | Downloaded legacy folder. Some native pill/bandage actions route through our hooks, but old APIs and medical menus need B42 review; not certified compatible. |
+| zRe Vaccine ReMod / Immersive Medicine | Downloaded legacy medical code, not a supported B42 combination. Do not treat ordinary health increases as restoring our blood/red cells or sepsis. |
+
+Other weapon, clothing, map and loot mods do not need individual patches merely
+because they are installed. Mods writing native wound timers back after reading
+our projected timers, maintaining their own medical progression, replacing the
+Health UI, or consuming medicine through custom actions need individual review.
+The downloaded-mod scan is not a certification of all downloaded packs.
+
+### The Only Cure+ (Field Surgery)
+
+The reviewed download is [Workshop 3818733381](https://steamcommunity.com/sharedfiles/filedetails/?id=3818733381),
+mod ID TheOnlyCurePlus, v3.3.1. It is a separate fork from the original The Only
+Cure. Do not enable both editions. Its TombBody fit add-on requires TombBody and
+is not a generic patch for other body replacements.
+
+The adapter loads automatically with **TheOnlyCurePlus** enabled. It targets
+this downloaded v3.3.1 API; compatibility with the separate original edition is
+not claimed. No Workshop files, world selections or save files are edited.
+
+- The Only Cure+ retains surgery outcomes, Knox cure windows, anatomical limb
+  loss, cicatrization/prosthesis eligibility, prostheses, adaptation, shock,
+  convalescence and phantom pain. Its original actions still handle supplies.
+- Survivor Medicine owns the adjacent surgical wound, bleeding/blood loss,
+  local bacterial infection, systemic sepsis and antibiotic coverage. TOC's
+  parallel hourly sepsis damage/infection effects are suppressed for our local
+  player. Its sepsis display reflects our systemic value. Use Survivor Medicine
+  infection/medicine options for this clinical model; TOC's independent sepsis
+  speed/enable options no longer govern that second model while integrated.
+- An amputation clears custom wounds, pressure and active procedures from the
+  removed segment and its children, preserving unrelated injuries and blood
+  loss. Removed regions cannot import fresh native wounds. Periodic missing-limb
+  cleanup also clears custom wounds; ordinary healing never regrows a limb.
+- The stump is represented by a deep wound on TOC's adjacent surviving body
+  region. Its nominal tissue-recovery baseline uses TOC's cicatrization maximum;
+  our care/infection modifiers affect that wound. TOC independently retains its
+  cicatrization milestone for prosthesis eligibility. Preparing the amputation
+  already fulfills exploration/structural repair, so its queued stitches can
+  close that specific stump without repeating those operations. Supplies and
+  treatment validity still apply.
+- Repeated saw damage updates one laceration rather than creating a new injury
+  each tick. Damage-free trait/admin amputations do not invent a new surgical
+  injury. TOC exertion-related bleeding reopens the stump's clot on that
+  region. Physical TOC tourniquets use our bleeding suppression and prolonged-use
+  consequences; they remain TOC clothing items, not removable bandage copies.
+- Stump dirt is synchronized with our contamination. TOC cleaning consumes its
+  original item and reduces local contamination/infection; it does not directly
+  cure systemic sepsis. Cauterization stops bleeding and closes the wound while
+  preserving infection consequences and TOC's cicatrization result.
+- Amputation, stump-cleaning and Knox-examination interactions are appended to
+  our treatment menus. Native TOC missing-limb/prosthesis list entries remain;
+  its body overlays and postoperative notice are rendered in the enhanced
+  Health tab. This does not add amputated-limb artwork to Mini Health.
+
+When attaching to an existing TOC character, missing segments are synchronized
+and an open stump is attached once, preserving its existing postoperative
+infection burden. Tracking prevents a healed custom wound from being recreated
+on each update. This uses optional saved adapter fields, with no schema/version
+migration. Existing native-body resets retain their normal Survivor Medicine
+healing behavior and do not change TOC's anatomical limb data.
+
+The adapter replaces TOC's local postoperative infection route, so it also
+avoids the downloaded version's BodyDamage antibiotic-check mismatch. Our
+12-hour dose strength/duration applies directly through our physiology.
+Detached checks exercise downloaded TOC data, surgical damage, cleaning and
+cauterization code, native Java body parts, queued closure, tourniquets and menu
+integration. Full-world surgery and visual playtesting remain necessary.
+
+### Do not combine complete medical overhauls
+
+Medicae, Wounds Overhaul, Wound Expansion (including its ZombieBuddy add-on),
+and Extensive Health Rework Evolved overlap wound ownership. Survivor Medicine
+currently disables itself when their known IDs are enabled. Immersive Medicine
+is also an overlapping medical system and is not a supported combination, even
+though the legacy iMeds ID is not part of that automatic exclusion list.
+
+The Only Cure+ and bathing adapters are optional integrations, not additional
+automatic exclusions. Multiplayer remains unsupported by Survivor Medicine.
+
+## Native compatibility contract
+
+Lua wound getters project our injuries for native-style readers without writing
+Java injury clocks back. Java's ongoing vanilla wound damage/healing clocks stay
+cleared after transfer, preventing parallel progression. Native treatment routes
+for bandaging, suturing/removal, splints, bullets/glass, disinfection, burn washing
+and poultices share one adapter for selection, validation, timing and one-time
+completion. It covers self-care, another local co-op human and connected human
+patients on the server. Client duration previews use confirmed mirrored state;
+medical effects remain authoritative. Supplies, cancellation and completed checkpoints stay
+accounted for. The actual supported external item/action must still be available.
+
+RestoreToFullHealth on a body part clears its custom injuries; whole-body restore
+also clears custom blood loss, anemia, sepsis and doses. Knowledge/UI preferences
+remain. An arbitrary health-number increase is not a full medical reset. Mods
+that write injury timers or infection values directly need review; getters alone
+do not imply that every external setter mutates our custom state.
+
+Registered synchronous healing callbacks can use
+`M.NativeEdits.withHealing(player, options, callback, ...)`. Inside that scope,
+existing owned wound timers, infection, compress factors and burn-wash setters
+update our state without reactivating Java clocks. Setter calls outside the
+scope, NPCs and body parts with no owned injuries keep native behavior. Pending
+native injuries are imported before the callback. Errors and multiple/nil return
+values are preserved. Callbacks that generate damage must use the damage/import
+route instead. `stitchMatures=true` explicitly selects vanilla-style increasing
+stitch recovery for callbacks such as bathing; ordinary remaining injury timers
+still heal by decreasing. This is an opt-in integration boundary, not automatic
+support for every mod that writes wound fields.
+
+Challenge Traits uses a new-game import boundary instead: its deliberate zero
+bleeding is preserved only during that handoff, never inferred for later damage.
+Existing imported dressings retain their native dirty state/life in all imports.
+No existing custom wound is retroactively changed when installing this adapter.
+
+
+## Options, languages and release verification
+
+Procedure sounds are configurable through Options -> Survivor Medicine when
+ModOptions is installed. Gameplay options live in Sandbox -> Survivor Medicine,
+including bleeding, tissue/blood recovery, infection, complications, duration,
+extra injuries, minigames, Mini Health and medicine-strength overrides.
+
+English, Russian, Simplified Chinese, Korean, Japanese and Spanish are included
+using B42 JSON catalogs. Native-speaker review is still needed. Action icons use
+item/native art; procedure fields contain anatomy, tools and persistent work.
+Public branding remains in English.
+
+Automated checks cover physiology, supply transactions, medicine consumption,
+saved procedure continuation, native read/reset bridges, supported adapters,
+locale loading and UI layout. They do not replace live input/mod-list testing.
+Test bleeding control, surgery interruptions, save/reload, sleep, full recovery,
+crashes, Antibodies and Fitness together in an isolated world before release.
+
+
+## Item visuals
+
+Medical supplies use self-contained item models and matching transparent inventory
+icons rendered from the same textured geometry. Culture batches and mold samples
+use distinct lidded jars; starter cultures use capped vials. Antibiotics remain
+Base.Antibiotics with the native pill-bottle shape and ten-dose use bar. These
+visual selections do not alter recipes, item IDs, medical effects or require
+other medical mods. World scale, lighting and held placement need live review.
+
+## Required minigames
+
+Sandbox Options > Survivor Medicine > Require minigames is off by default.
+When enabled it keeps minigames enabled and requires Careful treatment wherever
+a matching minigame exists. Timed actions without a matching minigame remain
+available. Quick completion and native treatment bypasses are rejected before
+consumption. Culture preparation and batch testing must use their Careful
+inventory actions; their automatic crafting recipes are unavailable.

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Body-part treatment (dressings, packing, tourniquet, remove/release). Uses
+     vanilla's Bob_BandageLowerBody clip, looped and slowed (vanilla is one-shot at
+     0.80) so it lasts the whole action. Hold Pressure deliberately has no node:
+     it must leave the character free to walk. Selected with
+     setActionAnim("SMTreat") + BandageType=LowerBody.
+     Self-contained on purpose (no x_extends): m_SyncTrackingEnabled must be
+     false, as in every vanilla action node. A looped clip with sync tracking on
+     is paced by the character's movement and played far too fast. -->
+<animNode>
+	<m_Name>SMTreatLowerBody</m_Name>
+	<m_AnimName>Bob_BandageLowerBody</m_AnimName>
+	<m_Looped>true</m_Looped>
+	<m_BlendTime>0.20</m_BlendTime>
+	<m_SpeedScale>0.55</m_SpeedScale>
+	<m_SyncTrackingEnabled>false</m_SyncTrackingEnabled>
+	<m_Conditions x_name="3914bae9-d117-4164-abed-2c3ee7040380">
+		<m_Name>PerformingAction</m_Name>
+		<m_Type>STRING</m_Type>
+		<m_Value>SMTreat</m_Value>
+	</m_Conditions>
+	<m_Conditions x_name="f131bbf1-2118-4233-a776-788939c9ebab">
+		<m_Name>BandageType</m_Name>
+		<m_Type>STRING</m_Type>
+		<m_Value>LowerBody</m_Value>
+	</m_Conditions>
+</animNode>

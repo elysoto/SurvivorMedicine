@@ -1,0 +1,15 @@
+{
+  "SurvivorMedicine.ElasticBandage": "탄력 지지 붕대",
+  "SurvivorMedicine.CastKit": "석고 고정 키트",
+  "SurvivorMedicine.Iodine": "요오드 소독제",
+  "SurvivorMedicine.PressurePad": "준비된 압박 패드",
+  "SurvivorMedicine.BurnDressing": "준비된 화상 드레싱",
+  "SurvivorMedicine.Irrigation": "준비된 세척액",
+  "SurvivorMedicine.Sling": "준비된 팔걸이 붕대",
+  "SurvivorMedicine.MedicalPack": "야전 의료용 가방",
+  "SurvivorMedicine.Culture": "항생제 종균",
+  "SurvivorMedicine.ClinicManual": "야전 의학 지침서",
+  "SurvivorMedicine.Sample": "미확인 곰팡이 표본",
+  "SurvivorMedicine.ProductionBatch": "항생제 배양 배치",
+  "SurvivorMedicine.AssayKit": "배양 검사 키트"
+}

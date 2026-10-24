@@ -1,0 +1,15 @@
+{
+  "SM_MakePressurePad": "圧迫パッドを準備",
+  "SM_MakeBurnDressing": "熱傷用包帯を準備",
+  "SM_MakeIrrigation": "洗浄液を準備",
+  "SM_MakeSling": "三角巾を作る",
+  "SM_MakeMedicalPack": "野外医療ポーチを作る",
+  "SM_CollectSample": "カビ試料を採取",
+  "SM_ProcessCulture": "培養物を加工",
+  "SM_TestCulture": "培養物を検査",
+  "SM_BackupStarter": "種培養を保存",
+  "SM_PackageAntibiotics": "抗生物質を包装",
+  "SM_SterilizeMedicalSupplies": "医療物資を滅菌",
+  "SM_PrepareCulture": "培養を準備",
+  "SM_MakePaperclipNeedle": "クリップから針を作る"
+}

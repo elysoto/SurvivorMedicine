@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Instrument work: extract, debride, explore, control bleeding, drain, reduce, warm. Modelled on vanilla Making.
+     Looped and slowed from vanilla so the clip lasts the whole action.
+     Selected with setActionAnim("SMHandwork"); see M.treatmentAnim in Action.lua. -->
+<animNode>
+	<m_Name>SMHandwork</m_Name>
+	<m_AnimName>Bob_IdleMaking</m_AnimName>
+	<m_Looped>true</m_Looped>
+	<m_BlendTime>0.32</m_BlendTime>
+	<m_SpeedScale>0.60</m_SpeedScale>
+	<m_SyncTrackingEnabled>false</m_SyncTrackingEnabled>
+	<m_Conditions x_name="32145ba4-4a18-442e-9815-6ac8baa4a0e2">
+		<m_Name>PerformingAction</m_Name>
+		<m_Type>STRING</m_Type>
+		<m_Value>SMHandwork</m_Value>
+	</m_Conditions>
+	<m_SubStateBoneWeights>
+		<boneName>Dummy01</boneName>
+	</m_SubStateBoneWeights>
+	<m_SubStateBoneWeights>
+		<boneName>Translation_Data</boneName>
+	</m_SubStateBoneWeights>
+	<m_SubStateBoneWeights>
+		<boneName>Bip01_Prop1</boneName>
+	</m_SubStateBoneWeights>
+	<m_SubStateBoneWeights>
+		<boneName>Bip01_Prop2</boneName>
+	</m_SubStateBoneWeights>
+</animNode>

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Herbal poultices: plantain, garlic, comfrey. Modelled on vanilla MixingMortarPestle.
+     Looped and slowed from vanilla so the clip lasts the whole action.
+     Selected with setActionAnim("SMGrind"); see M.treatmentAnim in Action.lua. -->
+<animNode>
+	<m_Name>SMGrind</m_Name>
+	<m_AnimName>Bob_IdleMotarAndPestle</m_AnimName>
+	<m_Looped>true</m_Looped>
+	<m_BlendTime>0.20</m_BlendTime>
+	<m_SpeedScale>0.70</m_SpeedScale>
+	<m_SyncTrackingEnabled>false</m_SyncTrackingEnabled>
+	<m_Conditions x_name="eaaec55f-bf7e-4f50-af5c-4963bf140aa0">
+		<m_Name>PerformingAction</m_Name>
+		<m_Type>STRING</m_Type>
+		<m_Value>SMGrind</m_Value>
+	</m_Conditions>
+</animNode>

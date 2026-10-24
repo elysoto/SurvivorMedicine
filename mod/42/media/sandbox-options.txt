@@ -1,0 +1,14 @@
+VERSION = 1,
+option SurvivorMedicine.Bleeding { type = double, min = 0.1, max = 3.0, default = 1.0, page = SurvivorMedicine, translation = SurvivorMedicine_Bleeding, }
+option SurvivorMedicine.BloodRecovery { type = double, min = 0.1, max = 3.0, default = 1.0, page = SurvivorMedicine, translation = SurvivorMedicine_BloodRecovery, }
+option SurvivorMedicine.TissueRecovery { type = double, min = 0.1, max = 3.0, default = 1.0, page = SurvivorMedicine, translation = SurvivorMedicine_TissueRecovery, }
+option SurvivorMedicine.Infection { type = double, min = 0.0, max = 3.0, default = 1.0, page = SurvivorMedicine, translation = SurvivorMedicine_Infection, }
+option SurvivorMedicine.Duration { type = double, min = 0.1, max = 3.0, default = 1.0, page = SurvivorMedicine, translation = SurvivorMedicine_Duration, }
+option SurvivorMedicine.Complications { type = double, min = 0.0, max = 3.0, default = 1.0, page = SurvivorMedicine, translation = SurvivorMedicine_Complications, }
+option SurvivorMedicine.ExtendedInjuries { type = boolean, default = true, page = SurvivorMedicine, translation = SurvivorMedicine_ExtendedInjuries, }
+option SurvivorMedicine.Minigames { type = boolean, default = true, page = SurvivorMedicine, translation = SurvivorMedicine_Minigames, }
+option SurvivorMedicine.RequireMinigames { type = boolean, default = false, page = SurvivorMedicine, translation = SurvivorMedicine_RequireMinigames, }
+option SurvivorMedicine.MiniHealth { type = boolean, default = true, page = SurvivorMedicine, translation = SurvivorMedicine_MiniHealth, }
+option SurvivorMedicine.MinimumRemedyStrength { type = double, min = 0.0, max = 1.0, default = 0.10, page = SurvivorMedicine, translation = SurvivorMedicine_MinimumRemedyStrength, }
+option SurvivorMedicine.RichInfections { type = boolean, default = true, page = SurvivorMedicine, translation = SurvivorMedicine_RichInfections, }
+option SurvivorMedicine.MedicineOverrides { type = string, default = , page = SurvivorMedicine, translation = SurvivorMedicine_MedicineOverrides, }

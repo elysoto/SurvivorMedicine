@@ -1,0 +1,15 @@
+{
+  "SurvivorMedicine.ElasticBandage": "弹性支撑绷带",
+  "SurvivorMedicine.CastKit": "石膏固定套装",
+  "SurvivorMedicine.Iodine": "碘消毒剂",
+  "SurvivorMedicine.PressurePad": "预制加压敷垫",
+  "SurvivorMedicine.BurnDressing": "预制烧伤敷料",
+  "SurvivorMedicine.Irrigation": "预制冲洗液",
+  "SurvivorMedicine.Sling": "预制吊带",
+  "SurvivorMedicine.MedicalPack": "野外医疗包",
+  "SurvivorMedicine.Culture": "抗生素起始菌种",
+  "SurvivorMedicine.ClinicManual": "野外医疗手册",
+  "SurvivorMedicine.Sample": "未鉴定霉菌样本",
+  "SurvivorMedicine.ProductionBatch": "抗生素培养批次",
+  "SurvivorMedicine.AssayKit": "培养检测套装"
+}

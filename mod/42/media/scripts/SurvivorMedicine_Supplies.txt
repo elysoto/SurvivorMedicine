@@ -1,0 +1,114 @@
+module SurvivorMedicine
+{
+    imports { Base }
+    item ElasticBandage { DisplayName = Elastic Support Bandage, ItemType = base:normal, Weight = 0.1, Icon = SM_ElasticBandage, Medical = true, WorldStaticModel = SM_ElasticBandage, StaticModel = SM_ElasticBandage, }
+    item CastKit { DisplayName = Plaster Cast Kit, ItemType = base:normal, Weight = 0.7, Icon = SM_CastKit, Medical = true, WorldStaticModel = SM_CastKit, StaticModel = SM_CastKit, }
+    item Iodine { DisplayName = Iodine Antiseptic, ItemType = base:drainable, Weight = 0.2, Icon = SM_Iodine, Medical = true, UseDelta = 0.1, UseWhileEquipped = false, WorldStaticModel = SM_Iodine, StaticModel = SM_Iodine, }
+    item PressurePad { DisplayName = Prepared Pressure Pad, ItemType = base:normal, Weight = 0.1, Icon = SM_PressurePad, Medical = true, WorldStaticModel = SM_PressurePad, StaticModel = SM_PressurePad, }
+    item BurnDressing { DisplayName = Prepared Burn Dressing, ItemType = base:normal, Weight = 0.1, Icon = SM_BurnDressing, Medical = true, WorldStaticModel = SM_BurnDressing, StaticModel = SM_BurnDressing, }
+    item Irrigation { DisplayName = Prepared Irrigation, ItemType = base:drainable, Weight = 0.3, Icon = SM_Irrigation, Medical = true, UseDelta = 0.2, UseWhileEquipped = false, WorldStaticModel = SM_Irrigation, StaticModel = SM_Irrigation, }
+    item Sling { DisplayName = Prepared Sling, ItemType = base:normal, Weight = 0.2, Icon = SM_Sling, Medical = true, WorldStaticModel = SM_Sling, StaticModel = SM_Sling, }
+    item MedicalPack { DisplayName = Field Medical Pack, ItemType = base:container, Weight = 0.1, Icon = SM_MedicalPack, Capacity = 8, WeightReduction = 60, CanBeEquipped = Secondary, WorldStaticModel = SM_MedicalPack, StaticModel = SM_MedicalPack, }
+
+    item Culture { DisplayName = Antibiotic Starter Culture, ItemType = base:normal, Weight = 0.1, Icon = SM_Culture, Medical = true, WorldStaticModel = SM_Culture, StaticModel = SM_Culture, }
+    item ClinicManual { DisplayName = Field Medicine Manual, ItemType = base:normal, Weight = 0.2, Icon = SM_ClinicManual, WorldStaticModel = SM_ClinicManual, StaticModel = SM_ClinicManual, }
+
+    craftRecipe SM_MakePaperclipNeedle
+    {
+        timedAction = Making, time = 120, Tags = AnySurfaceCraft;Health, category = Medical,
+        inputs
+        {
+            item 1 [Base.Paperclip] flags[ItemCount],
+            item 1 tags[base:hammer;base:clubhammer;base:file;base:whetstone] mode:keep flags[Prop1;MayDegradeLight],
+        }
+        outputs { item 1 Base.Needle, }
+    }
+    craftRecipe SM_MakePressurePad
+    {
+        timedAction = Making, time = 60, Tags = AnySurfaceCraft;Health, category = Medical,
+        inputs { item 2 [Base.Bandage;Base.AlcoholBandage;Base.RippedSheets] flags[ItemCount], }
+        outputs { item 1 SurvivorMedicine.PressurePad, }
+        OnCreate = SurvivorMedicine.preparedRecipe,
+    }
+    craftRecipe SM_MakeBurnDressing
+    {
+        timedAction = Making, time = 80, Tags = AnySurfaceCraft;Health, category = Medical,
+        inputs { item 2 [Base.Bandage;Base.AlcoholBandage] flags[ItemCount], item 1 [*] mode:keep, -fluid 0.05 [RubbingAlcohol], }
+        outputs { item 1 SurvivorMedicine.BurnDressing, }
+        OnCreate = SurvivorMedicine.preparedRecipe,
+    }
+    craftRecipe SM_MakeIrrigation
+    {
+        timedAction = Making, time = 100, Tags = AnySurfaceCraft;Health, category = Medical,
+        OnTest = RecipeCodeOnTest.hotFluidContainer,
+        inputs { item 1 [Base.RippedSheets] flags[ItemCount], item 1 [*] mode:keep, -fluid 0.5 [Water], }
+        outputs { item 1 SurvivorMedicine.Irrigation, }
+        OnCreate = SurvivorMedicine.preparedRecipe,
+    }
+    craftRecipe SM_MakeSling
+    {
+        timedAction = Making, time = 70, Tags = AnySurfaceCraft;Health, category = Medical,
+        inputs { item 3 [Base.RippedSheets] flags[ItemCount], }
+        outputs { item 1 SurvivorMedicine.Sling, }
+        OnCreate = SurvivorMedicine.preparedRecipe,
+    }
+    craftRecipe SM_MakeMedicalPack
+    {
+        timedAction = Making, time = 100, Tags = AnySurfaceCraft;Health, category = Medical,
+        inputs { item 2 [Base.RippedSheets] flags[ItemCount], item 1 [Base.Thread], item 1 [Base.Needle] mode:keep, }
+        outputs { item 1 SurvivorMedicine.MedicalPack, }
+    }
+    item Sample { DisplayName = Unidentified Mold Sample, ItemType = base:normal, Weight = 0.2, Icon = SM_Sample, Medical = true, WorldStaticModel = SM_Sample, }
+    item ProductionBatch { DisplayName = Antibiotic Culture Batch, ItemType = base:normal, Weight = 0.5, Icon = SM_ProductionBatch, Medical = true, WorldStaticModel = SM_ProductionBatch, }
+    item AssayKit { DisplayName = Culture Testing Kit, ItemType = base:drainable, UseDelta = 0.2, UseWhileEquipped = false, Weight = 0.1, Icon = SM_AssayKit, Medical = true, WorldStaticModel = SM_AssayKit, }
+    craftRecipe SM_CollectSample
+    {
+        timedAction = Making, time = 45, Tags = AnySurfaceCraft;Health, category = Medical,
+        OnTest = SurvivorMedicine.spoiledProduce, OnCreate = SurvivorMedicine.craftCollect,
+        inputs { item 1 [Base.Apple;Base.Avocado;Base.Banana;Base.BellPepper;Base.Broccoli;Base.BrusselSprouts;Base.Cabbage;Base.CannedBellPepper_Open;Base.CannedBroccoli_Open;Base.CannedCabbage_Open;Base.CannedCarrotsOpen;Base.CannedCarrots_Open;Base.CannedCornOpen;Base.CannedEggplant_Open;Base.CannedFruitCocktailOpen;Base.CannedLeek_Open;Base.CannedPeachesOpen;Base.CannedPeasOpen;Base.CannedPineappleOpen;Base.CannedPotatoOpen;Base.CannedPotato_Open;Base.CannedRedRadish_Open;Base.CannedTomatoOpen;Base.CannedTomato_Open;Base.Carrots;Base.Cauliflower;Base.Cherry;Base.Corn;Base.CornFrozen;Base.CornSeed;Base.Cucumber;Base.Daikon;Base.DriedApricots;Base.DriedLentils;Base.DriedSplitPeas;Base.Edamame;Base.Eggplant;Base.FriedOnionRings;Base.FriedOnionRingsCraft;Base.GrapeLeaves;Base.Grapefruit;Base.Grapes;Base.Greenpeas;Base.GreenpeasSeed;Base.Leek;Base.Lemon;Base.Lime;Base.Mango;Base.MixedVegetables;Base.Onion;Base.Orange;Base.Peach;Base.Pear;Base.Peas;Base.Pineapple;Base.Potato;Base.RedRadish;Base.Spinach;Base.SugarBeet;Base.SweetPotato;Base.TinnedSoupOpen;Base.Tofu;Base.TofuFried;Base.Tomato;Base.Turnip;Base.Watermelon;Base.WatermelonSliced;Base.WatermelonSmashed;Base.Zucchini] flags[ItemCount], item 1 [Base.EmptyJar] flags[ItemCount;IsEmpty], }
+        outputs { item 1 SurvivorMedicine.Sample, }
+    }
+    craftRecipe SM_PrepareCulture
+    {
+        timedAction = Making, time = 90, Tags = AnySurfaceCraft;Health, category = Medical, NeedToBeLearn = true,
+        OnTest = SurvivorMedicine.canPrepareCulture, OnCreate = SurvivorMedicine.craftPrepareCulture,
+        inputs { item 1 [SurvivorMedicine.Sample;SurvivorMedicine.Culture] mode:keep, item 1 [Base.Yeast] flags[ItemCount], item 2 [Base.Sugar] flags[ItemCount], item 1 [*] mode:keep, -fluid 0.05 [RubbingAlcohol], item 1 [Base.EmptyJar] flags[ItemCount;IsEmpty], item 1 [Base.RippedSheets] flags[ItemCount], }
+        outputs { item 1 SurvivorMedicine.ProductionBatch, }
+    }
+    craftRecipe SM_ProcessCulture
+    {
+        timedAction = Making, time = 90, Tags = AnySurfaceCraft;Health, category = Medical, NeedToBeLearn = true,
+        OnTest = SurvivorMedicine.canProcess, OnCreate = SurvivorMedicine.craftProcess,
+        inputs { item 1 [SurvivorMedicine.ProductionBatch] mode:keep, }
+        outputs { }
+    }
+    craftRecipe SM_TestCulture
+    {
+        timedAction = Making, time = 90, Tags = AnySurfaceCraft;Health, category = Medical, NeedToBeLearn = true,
+        OnTest = SurvivorMedicine.canTest, OnCreate = SurvivorMedicine.craftTest,
+        inputs { item 1 [SurvivorMedicine.ProductionBatch] mode:keep, item 1 [SurvivorMedicine.AssayKit] flags[NotEmpty], }
+        outputs { }
+    }
+    craftRecipe SM_BackupStarter
+    {
+        timedAction = Making, time = 45, Tags = AnySurfaceCraft;Health, category = Medical, NeedToBeLearn = true,
+        OnTest = SurvivorMedicine.canBackup, OnCreate = SurvivorMedicine.craftBackup,
+        inputs { item 1 [SurvivorMedicine.ProductionBatch] mode:keep, item 1 [Base.EmptyJar] flags[ItemCount;IsEmpty], item 1 [Base.RippedSheets] flags[ItemCount], }
+        outputs { item 1 SurvivorMedicine.Culture, }
+    }
+    craftRecipe SM_PackageAntibiotics
+    {
+        timedAction = Making, time = 45, Tags = AnySurfaceCraft;Health, category = Medical, NeedToBeLearn = true,
+        OnTest = SurvivorMedicine.canPackage, OnCreate = SurvivorMedicine.craftPackage,
+        inputs { item 1 [SurvivorMedicine.ProductionBatch] flags[ItemCount], item 1 [Base.EmptyJar] flags[ItemCount;IsEmpty], item 1 [Base.RippedSheets] flags[ItemCount], }
+        outputs { item 1 Base.Antibiotics, }
+    }
+    craftRecipe SM_SterilizeMedicalSupplies
+    {
+        timedAction = Making, time = 180, Tags = AnySurfaceCraft;Health, category = Medical,
+        OnTest = SurvivorMedicine.canSterilize, OnCreate = SurvivorMedicine.craftSterilize,
+        inputs { item 1 [Base.Scalpel;Base.Tweezers;Base.Tweezers_Forged;Base.SutureNeedleHolder;Base.Forceps_Forged;Base.Needle;Base.Needle_Forged;Base.Needle_Bone;Base.Needle_Brass;Base.Bandage;Base.AlcoholBandage;Base.RippedSheets;SurvivorMedicine.PressurePad;SurvivorMedicine.BurnDressing] mode:keep,
+            item 1 [*] mode:keep, -fluid 0.5 [Water], }
+        outputs { }
+    }
+}

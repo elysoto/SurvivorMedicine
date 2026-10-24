@@ -1,0 +1,15 @@
+{
+  "SurvivorMedicine.ElasticBandage": "弾性サポート包帯",
+  "SurvivorMedicine.CastKit": "石膏ギプスキット",
+  "SurvivorMedicine.Iodine": "ヨード消毒剤",
+  "SurvivorMedicine.PressurePad": "準備済み圧迫パッド",
+  "SurvivorMedicine.BurnDressing": "準備済み熱傷用包帯",
+  "SurvivorMedicine.Irrigation": "準備済み洗浄液",
+  "SurvivorMedicine.Sling": "準備済み三角巾",
+  "SurvivorMedicine.MedicalPack": "野外医療ポーチ",
+  "SurvivorMedicine.Culture": "抗生物質の種菌",
+  "SurvivorMedicine.ClinicManual": "野外医療マニュアル",
+  "SurvivorMedicine.Sample": "未同定のカビ試料",
+  "SurvivorMedicine.ProductionBatch": "抗生物質の培養バッチ",
+  "SurvivorMedicine.AssayKit": "培養検査キット"
+}

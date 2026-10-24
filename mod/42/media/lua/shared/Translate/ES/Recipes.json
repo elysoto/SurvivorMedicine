@@ -1,0 +1,15 @@
+{
+  "SM_MakePressurePad": "Preparar compresa de presión",
+  "SM_MakeBurnDressing": "Preparar apósito para quemaduras",
+  "SM_MakeIrrigation": "Preparar irrigación",
+  "SM_MakeSling": "Hacer cabestrillo",
+  "SM_MakeMedicalPack": "Fabricar bolsa médica de campo",
+  "SM_CollectSample": "Recoger muestra de moho",
+  "SM_ProcessCulture": "Procesar cultivo",
+  "SM_TestCulture": "Analizar cultivo",
+  "SM_BackupStarter": "Guardar cultivo inicial",
+  "SM_PackageAntibiotics": "Envasar antibióticos",
+  "SM_SterilizeMedicalSupplies": "Esterilizar suministros médicos",
+  "SM_PrepareCulture": "Preparar cultivo",
+  "SM_MakePaperclipNeedle": "Hacer aguja con un clip"
+}

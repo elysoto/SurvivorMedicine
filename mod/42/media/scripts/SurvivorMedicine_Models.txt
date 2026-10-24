@@ -1,0 +1,101 @@
+/* Private item visuals; no source-mod runtime dependency. */
+module Base
+{
+    model SM_MedicalPack
+    {
+        mesh = SurvivorMedicine/SM_MedicalPack,
+        texture = WorldItems/SurvivorMedicine/SM_MedicalPack,
+        scale = 1,
+    }
+
+    model SM_Sample
+    {
+        mesh = SurvivorMedicine/SM_Sample,
+        texture = WorldItems/SurvivorMedicine/SM_Sample,
+        scale = 0.5,
+    }
+
+    model SM_ProductionBatch
+    {
+        mesh = SurvivorMedicine/SM_ProductionBatch,
+        texture = WorldItems/SurvivorMedicine/SM_ProductionBatch,
+        scale = 0.38,
+    }
+
+    model SM_Culture
+    {
+        mesh = SurvivorMedicine/SM_Culture,
+        texture = WorldItems/SurvivorMedicine/SM_Culture,
+        scale = 0.014,
+    }
+
+    model SM_Antibiotics
+    {
+        mesh = SurvivorMedicine/SM_Antibiotics,
+        texture = WorldItems/SurvivorMedicine/SM_Antibiotics,
+        scale = 1,
+    }
+
+    model SM_ElasticBandage
+    {
+        mesh = SurvivorMedicine/SM_ElasticBandage,
+        texture = WorldItems/SurvivorMedicine/SM_ElasticBandage,
+        scale = 0.15,
+    }
+
+    model SM_CastKit
+    {
+        mesh = SurvivorMedicine/SM_CastKit,
+        texture = WorldItems/SurvivorMedicine/SM_CastKit,
+        scale = 2,
+    }
+
+    model SM_PressurePad
+    {
+        mesh = SurvivorMedicine/SM_PressurePad,
+        texture = WorldItems/SurvivorMedicine/SM_PressurePad,
+        scale = 1,
+    }
+
+    model SM_BurnDressing
+    {
+        mesh = SurvivorMedicine/SM_BurnDressing,
+        texture = WorldItems/SurvivorMedicine/SM_BurnDressing,
+        scale = 1,
+    }
+
+    model SM_Iodine
+    {
+        mesh = SurvivorMedicine/SM_Iodine,
+        texture = WorldItems/SurvivorMedicine/SM_Iodine,
+        scale = 1.8,
+    }
+
+    model SM_Irrigation
+    {
+        mesh = SurvivorMedicine/SM_Irrigation,
+        texture = WorldItems/SurvivorMedicine/SM_Irrigation,
+        scale = 1,
+    }
+
+    model SM_Sling
+    {
+        mesh = SurvivorMedicine/SM_Sling,
+        texture = WorldItems/SurvivorMedicine/SM_Sling,
+        scale = 0.8,
+    }
+
+    model SM_AssayKit
+    {
+        mesh = WorldItems/SewingBox,
+        texture = WorldItems/SurvivorMedicine/SM_AssayKit,
+        scale = 0.1,
+    }
+
+    model SM_ClinicManual
+    {
+        mesh = SurvivorMedicine/SM_ClinicManual,
+        texture = WorldItems/SurvivorMedicine/SM_ClinicManual,
+        scale = 0.125,
+    }
+}

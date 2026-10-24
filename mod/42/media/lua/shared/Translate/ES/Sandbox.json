@@ -1,0 +1,16 @@
+{
+  "Sandbox_SurvivorMedicine": "Survivor Medicine",
+  "Sandbox_SurvivorMedicine_Bleeding": "Multiplicador del sangrado",
+  "Sandbox_SurvivorMedicine_BloodRecovery": "Multiplicador de recuperación sanguínea",
+  "Sandbox_SurvivorMedicine_TissueRecovery": "Multiplicador de recuperación tisular",
+  "Sandbox_SurvivorMedicine_Infection": "Multiplicador de infección de heridas",
+  "Sandbox_SurvivorMedicine_Duration": "Multiplicador de duración del tratamiento automático",
+  "Sandbox_SurvivorMedicine_Complications": "Multiplicador de probabilidad de complicaciones",
+  "Sandbox_SurvivorMedicine_ExtendedInjuries": "Traumas ampliados y lesiones ambientales",
+  "Sandbox_SurvivorMedicine_Minigames": "Procedimientos cuidadosos (tratamiento interactivo)",
+  "Sandbox_SurvivorMedicine_MiniHealth": "Minipanel de salud (cuerpo, sangre y tratamiento)",
+  "Sandbox_SurvivorMedicine_MinimumRemedyStrength": "Potencia mínima por dosis completa (0,10 = 10%)",
+  "Sandbox_SurvivorMedicine_RichInfections": "Abscesos, infección extendida y focos persistentes",
+  "Sandbox_SurvivorMedicine_MedicineOverrides": "Potencia de medicinas: Module.Item=50;Module.Other=0",
+  "Sandbox_SurvivorMedicine_RequireMinigames": "Minijuegos obligatorios"
+}

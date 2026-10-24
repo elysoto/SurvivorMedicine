@@ -1,0 +1,16 @@
+{
+  "Sandbox_SurvivorMedicine": "Survivor Medicine",
+  "Sandbox_SurvivorMedicine_Bleeding": "出血速率倍率",
+  "Sandbox_SurvivorMedicine_BloodRecovery": "血液恢复倍率",
+  "Sandbox_SurvivorMedicine_TissueRecovery": "组织恢复倍率",
+  "Sandbox_SurvivorMedicine_Infection": "普通伤口感染倍率",
+  "Sandbox_SurvivorMedicine_Duration": "自动治疗时长倍率",
+  "Sandbox_SurvivorMedicine_Complications": "并发症概率倍率",
+  "Sandbox_SurvivorMedicine_ExtendedInjuries": "扩展创伤与环境损伤",
+  "Sandbox_SurvivorMedicine_Minigames": "仔细操作（交互治疗）",
+  "Sandbox_SurvivorMedicine_MiniHealth": "迷你健康面板（人体图、血液和治疗）",
+  "Sandbox_SurvivorMedicine_MinimumRemedyStrength": "整剂疗效最低值（0.10 = 10%）",
+  "Sandbox_SurvivorMedicine_RichInfections": "脓肿、感染扩散与持续感染源",
+  "Sandbox_SurvivorMedicine_MedicineOverrides": "药物强度：Module.Item=50;Module.Other=0",
+  "Sandbox_SurvivorMedicine_RequireMinigames": "强制小游戏"
+}

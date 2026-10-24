@@ -1,0 +1,22 @@
+# Track the release source and approved Workshop publication files.
+# Local backups, caches, reports, experimental tools and raw working art stay here.
+/*
+!/.gitignore
+!/README.md
+!/LICENSE
+!/.gitattributes
+!/ASSETS.md
+!/mod/
+!/workshop-page/
+
+/workshop-page/*
+!/workshop-page/index.html
+!/workshop-page/description.bbcode.txt
+!/workshop-page/description-media.template.bbcode.txt
+!/workshop-page/description-extended.bbcode.txt
+!/workshop-page/short-description.txt
+!/workshop-page/UPLOAD.md
+!/workshop-page/embed_media.py
+!/workshop-page/media-manifest.json
+!/workshop-page/media-urls.json
+!/workshop-page/media/

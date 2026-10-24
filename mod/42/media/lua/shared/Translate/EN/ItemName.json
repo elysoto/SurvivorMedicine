@@ -1,0 +1,15 @@
+{
+  "SurvivorMedicine.ElasticBandage": "Elastic Support Bandage",
+  "SurvivorMedicine.CastKit": "Plaster Cast Kit",
+  "SurvivorMedicine.Iodine": "Iodine Antiseptic",
+  "SurvivorMedicine.PressurePad": "Prepared Pressure Pad",
+  "SurvivorMedicine.BurnDressing": "Prepared Burn Dressing",
+  "SurvivorMedicine.Irrigation": "Prepared Irrigation",
+  "SurvivorMedicine.Sling": "Prepared Sling",
+  "SurvivorMedicine.MedicalPack": "Field Medical Pack",
+  "SurvivorMedicine.Culture": "Antibiotic Starter Culture",
+  "SurvivorMedicine.ClinicManual": "Field Medicine Manual",
+  "SurvivorMedicine.Sample": "Unidentified Mold Sample",
+  "SurvivorMedicine.ProductionBatch": "Antibiotic Culture Batch",
+  "SurvivorMedicine.AssayKit": "Culture Testing Kit"
+}

@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Body-part treatment (dressings, packing, tourniquet, remove/release). Uses
+     vanilla's Bob_BandageLeftLeg clip, looped and slowed (vanilla is one-shot at
+     0.80) so it lasts the whole action. Hold Pressure deliberately has no node:
+     it must leave the character free to walk. Selected with
+     setActionAnim("SMTreat") + BandageType=LeftLeg.
+     Self-contained on purpose (no x_extends): m_SyncTrackingEnabled must be
+     false, as in every vanilla action node. A looped clip with sync tracking on
+     is paced by the character's movement and played far too fast. -->
+<animNode>
+	<m_Name>SMTreatLeftLeg</m_Name>
+	<m_AnimName>Bob_BandageLeftLeg</m_AnimName>
+	<m_Looped>true</m_Looped>
+	<m_BlendTime>0.20</m_BlendTime>
+	<m_BlendOutTime>0.40</m_BlendOutTime>
+	<m_SpeedScale>0.55</m_SpeedScale>
+	<m_SyncTrackingEnabled>false</m_SyncTrackingEnabled>
+	<m_Conditions x_name="07610531-234f-4149-9b3d-0b2fbb80a693">
+		<m_Name>PerformingAction</m_Name>
+		<m_Type>STRING</m_Type>
+		<m_Value>SMTreat</m_Value>
+	</m_Conditions>
+	<m_Conditions x_name="ca0cf796-7eff-4464-9e80-a958ee35a5f3">
+		<m_Name>BandageType</m_Name>
+		<m_Type>STRING</m_Type>
+		<m_Value>LeftLeg</m_Value>
+	</m_Conditions>
+	<m_SubStateBoneWeights>
+		<boneName>Dummy01</boneName>
+	</m_SubStateBoneWeights>
+	<m_SubStateBoneWeights>
+		<boneName>Translation_Data</boneName>
+	</m_SubStateBoneWeights>
+</animNode>

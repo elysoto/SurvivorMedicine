@@ -1,0 +1,15 @@
+{
+  "SurvivorMedicine.ElasticBandage": "Эластичный поддерживающий бинт",
+  "SurvivorMedicine.CastKit": "Набор для гипсования",
+  "SurvivorMedicine.Iodine": "Йодный антисептик",
+  "SurvivorMedicine.PressurePad": "Подготовленная давящая салфетка",
+  "SurvivorMedicine.BurnDressing": "Подготовленная ожоговая повязка",
+  "SurvivorMedicine.Irrigation": "Подготовленный раствор для промывания",
+  "SurvivorMedicine.Sling": "Подготовленная косынка",
+  "SurvivorMedicine.MedicalPack": "Полевая медицинская сумка",
+  "SurvivorMedicine.Culture": "Стартовая культура антибиотика",
+  "SurvivorMedicine.ClinicManual": "Руководство по полевой медицине",
+  "SurvivorMedicine.Sample": "Неопознанный образец плесени",
+  "SurvivorMedicine.ProductionBatch": "Партия культуры антибиотика",
+  "SurvivorMedicine.AssayKit": "Набор для анализа культуры"
+}

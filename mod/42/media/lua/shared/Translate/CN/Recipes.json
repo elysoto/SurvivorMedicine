@@ -1,0 +1,15 @@
+{
+  "SM_MakePressurePad": "制作加压敷垫",
+  "SM_MakeBurnDressing": "制作烧伤敷料",
+  "SM_MakeIrrigation": "配制冲洗液",
+  "SM_MakeSling": "制作吊带",
+  "SM_MakeMedicalPack": "制作野外医疗包",
+  "SM_CollectSample": "采集霉菌样本",
+  "SM_ProcessCulture": "处理培养物",
+  "SM_TestCulture": "检测培养物",
+  "SM_BackupStarter": "保留种培养物",
+  "SM_PackageAntibiotics": "包装抗生素",
+  "SM_SterilizeMedicalSupplies": "灭菌医疗用品",
+  "SM_PrepareCulture": "制备培养物",
+  "SM_MakePaperclipNeedle": "用回形针制作缝衣针"
+}

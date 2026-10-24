@@ -1,0 +1,15 @@
+{
+  "SM_MakePressurePad": "Prepare pressure pad",
+  "SM_MakeBurnDressing": "Prepare burn dressing",
+  "SM_MakeIrrigation": "Prepare irrigation",
+  "SM_MakeSling": "Make sling",
+  "SM_MakeMedicalPack": "Make field medical pack",
+  "SM_CollectSample": "Collect mold sample",
+  "SM_ProcessCulture": "Process culture",
+  "SM_TestCulture": "Test culture",
+  "SM_BackupStarter": "Save starter culture",
+  "SM_PackageAntibiotics": "Package antibiotics",
+  "SM_SterilizeMedicalSupplies": "Sterilize medical supplies",
+  "SM_PrepareCulture": "Prepare culture",
+  "SM_MakePaperclipNeedle": "Make needle from paperclip"
+}

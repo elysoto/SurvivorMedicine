@@ -1,0 +1,15 @@
+{
+  "SurvivorMedicine.ElasticBandage": "Venda elástica de soporte",
+  "SurvivorMedicine.CastKit": "Kit de yeso",
+  "SurvivorMedicine.Iodine": "Antiséptico de yodo",
+  "SurvivorMedicine.PressurePad": "Compresa de presión preparada",
+  "SurvivorMedicine.BurnDressing": "Apósito para quemaduras preparado",
+  "SurvivorMedicine.Irrigation": "Solución de irrigación preparada",
+  "SurvivorMedicine.Sling": "Cabestrillo preparado",
+  "SurvivorMedicine.MedicalPack": "Bolsa médica de campo",
+  "SurvivorMedicine.Culture": "Cultivo iniciador de antibiótico",
+  "SurvivorMedicine.ClinicManual": "Manual de medicina de campo",
+  "SurvivorMedicine.Sample": "Muestra de moho sin identificar",
+  "SurvivorMedicine.ProductionBatch": "Lote de cultivo de antibiótico",
+  "SurvivorMedicine.AssayKit": "Kit de análisis de cultivos"
+}

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Suturing: close, repair, rework. Modelled on vanilla SewingCloth.
+     Looped and slowed from vanilla so the clip lasts the whole action.
+     Selected with setActionAnim("SMSew"); see M.treatmentAnim in Action.lua. -->
+<animNode>
+	<m_Name>SMSew</m_Name>
+	<m_AnimName>Bob_IdleSewingCloth</m_AnimName>
+	<m_Looped>true</m_Looped>
+	<m_BlendTime>0.20</m_BlendTime>
+	<m_SpeedScale>0.70</m_SpeedScale>
+	<m_SyncTrackingEnabled>false</m_SyncTrackingEnabled>
+	<m_Conditions x_name="506930c6-b163-46c6-9b45-c4e466096127">
+		<m_Name>PerformingAction</m_Name>
+		<m_Type>STRING</m_Type>
+		<m_Value>SMSew</m_Value>
+	</m_Conditions>
+</animNode>

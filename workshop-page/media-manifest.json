@@ -1,0 +1,337 @@
+[
+  {
+    "file": "media/suturing.gif",
+    "title": "Suturing",
+    "kind": "gif",
+    "bytes": 114698,
+    "sha256": "285f1fc4f906b8adbf95cf0653e21f61e1da6711c16e4b5119d6f60ae279e118",
+    "frames": 28,
+    "width": 760,
+    "height": 474,
+    "note": "Pass the needle and control thread tension."
+  },
+  {
+    "file": "media/fragment-extraction.gif",
+    "title": "Fragment extraction",
+    "kind": "gif",
+    "bytes": 152795,
+    "sha256": "c975bf65ade61709cc95cc7b558676d44caf12f5a8a456d396272689dd148dfa",
+    "frames": 38,
+    "width": 760,
+    "height": 474,
+    "note": "Align the instrument and follow the curved withdrawal path."
+  },
+  {
+    "file": "media/bleeding-control.gif",
+    "title": "Surgical bleeding control",
+    "kind": "gif",
+    "bytes": 91626,
+    "sha256": "ee82a85803d16e7bdc8f224c86dc4d6e9fafe892d3715fb8244a0f57a09e3df9",
+    "frames": 28,
+    "width": 760,
+    "height": 474,
+    "note": "Hold a source with forceps, pass a stitch and secure the ligature."
+  },
+  {
+    "file": "media/wound-exploration.gif",
+    "title": "Wound exploration",
+    "kind": "gif",
+    "bytes": 103157,
+    "sha256": "d2cb102824eb753eb38ddc5a64f90312283b061dd648fb6ac26feae38caa6e16",
+    "frames": 29,
+    "width": 760,
+    "height": 474,
+    "note": "Retract the edges and inspect the exposed wound."
+  },
+  {
+    "file": "media/debridement.gif",
+    "title": "Debridement",
+    "kind": "gif",
+    "bytes": 88446,
+    "sha256": "e81c4557b55ebfab3ad7660c47ad8762989185d06ea88d11cd3b1a2557ab6b49",
+    "frames": 29,
+    "width": 760,
+    "height": 474,
+    "note": "Cut along the damaged margin, then lift the tissue into the tray."
+  },
+  {
+    "file": "media/tissue-repair.gif",
+    "title": "Tissue repair",
+    "kind": "gif",
+    "bytes": 67845,
+    "sha256": "c6edba5458df93476c817e2cc2d052a1b485086f18134f48df272e83af96cbb0",
+    "frames": 16,
+    "width": 760,
+    "height": 474,
+    "note": "Align and secure damaged tissue."
+  },
+  {
+    "file": "media/joint-reduction.gif",
+    "title": "Joint reduction",
+    "kind": "gif",
+    "bytes": 341820,
+    "sha256": "dde4b7cc709f1b666bb306999374a65eeea3f3962c8e49fedcaca7aea49ceb98",
+    "frames": 31,
+    "width": 760,
+    "height": 474,
+    "note": "Guide the joint back into place. Six joint anatomies are supported."
+  },
+  {
+    "file": "media/fracture-alignment.gif",
+    "title": "Fracture alignment",
+    "kind": "gif",
+    "bytes": 193677,
+    "sha256": "2f58318b1df4503d3e0a1d821c7e5c8b6218872a173fb8f28bddc5c7bb9785cc",
+    "frames": 45,
+    "width": 760,
+    "height": 474,
+    "note": "Align and support the injury. Splint materials have different visuals."
+  },
+  {
+    "file": "media/irrigation.gif",
+    "title": "Irrigation",
+    "kind": "gif",
+    "bytes": 55792,
+    "sha256": "b971863cb4772e0d3021e469077c42387af01685ac8a9e492b898ae41a7599f9",
+    "frames": 16,
+    "width": 760,
+    "height": 474,
+    "note": "Clean the wound interior thoroughly."
+  },
+  {
+    "file": "media/dressing.gif",
+    "title": "Dressing and tension",
+    "kind": "gif",
+    "bytes": 244706,
+    "sha256": "654c76fd2d550c8572e430ee3013890852c79693f8c427e6263fb342781d57aa",
+    "frames": 65,
+    "width": 760,
+    "height": 474,
+    "note": "Place, wrap and secure the dressing with suitable tension."
+  },
+  {
+    "file": "media/abscess-drainage.gif",
+    "title": "Abscess drainage",
+    "kind": "gif",
+    "bytes": 187120,
+    "sha256": "a437d77a230c6ff82e82c5cb72477f78054c5e98537ac82504f7bd7c284fde3f",
+    "frames": 37,
+    "width": 760,
+    "height": 474,
+    "note": "Open, drain and treat an abscess in its wound context."
+  },
+  {
+    "file": "media/colony-isolation.gif",
+    "title": "Colony isolation",
+    "kind": "gif",
+    "bytes": 159908,
+    "sha256": "2f4f1c9421394b53d6574a3edd9bac0ee0ca869bbbc2da56ebbc5a9d3c68ee80",
+    "frames": 59,
+    "width": 760,
+    "height": 474,
+    "note": "Cut out and transfer a suitable colony while avoiding contaminants."
+  },
+  {
+    "file": "media/batch-assay.gif",
+    "title": "Batch assay",
+    "kind": "gif",
+    "bytes": 74725,
+    "sha256": "8f5ba5ed09b6345f2fd5cfb6059210095c48c33a6f75186e7d04562ccc2ea875",
+    "frames": 36,
+    "width": 760,
+    "height": 474,
+    "note": "Compare the batch with the reference bracket. Quick testing is automatic."
+  },
+  {
+    "file": "media/new-items.png",
+    "title": "New items and antibiotic bottle",
+    "kind": "image",
+    "bytes": 121711,
+    "sha256": "b2fec8d032f01d2c0be9bdcf5af411761a0f551d41d78ff20ecf7239b4204aca",
+    "items": 14
+  },
+  {
+    "file": "media/world-items.png",
+    "title": "Medical supplies and matching icons",
+    "kind": "image",
+    "bytes": 780340,
+    "sha256": "49fdd1f5e426d3f26ed15b32685ef5555f9b3727a04dfd6da2d55850d6503ce4"
+  },
+  {
+    "file": "media/poster.png",
+    "title": "Survivor Medicine",
+    "kind": "image",
+    "bytes": 1707576,
+    "sha256": "e9a19622179bcf8ca2bfc5e983e35d82d7d2af49db70cd9f862f3b0875845715"
+  },
+  {
+    "file": "media/health-panel-ingame.png",
+    "title": "In-game Health tab",
+    "kind": "image",
+    "bytes": 453961,
+    "sha256": "f3906fb5dae533bfa6deb91455b6ddf9eebc574f4837dfe8bd44bcf651e6df42",
+    "width": 743,
+    "height": 775,
+    "note": "Real in-game screenshot: color-coded injuries, dressing status and emergency actions, with a hover explaining why exertion is risky."
+  },
+  {
+    "file": "media/blood-loss-tooltip.png",
+    "title": "Blood loss, in plain language",
+    "kind": "image",
+    "bytes": 438909,
+    "sha256": "d75be9c2a5261dfeab7960c0233737507ca8126bed0ee0106cf9563374e2572c",
+    "width": 732,
+    "height": 772,
+    "note": "Real in-game screenshot: the blood-loss warning explains what is happening and what to do."
+  },
+  {
+    "file": "media/treatment-menus.png",
+    "title": "Treatments follow the injury",
+    "kind": "image",
+    "bytes": 87848,
+    "sha256": "7a4547c080d4e292f52eec58dadbdce2e621658420ce4620da91b49ca49229f5",
+    "width": 1180,
+    "height": 868,
+    "note": "Context menus rendered from the current menu builders."
+  },
+  {
+    "file": "media/mini-health-figure.png",
+    "title": "Mini Health body figure",
+    "kind": "image",
+    "bytes": 171498,
+    "sha256": "c826d0040601c5366458c8b7c04576d59f69c9ffac988da99863bfc3b0d36d2a",
+    "width": 219,
+    "height": 420,
+    "note": "Real in-game screenshot: injuries on the body with blood and red-cell bars."
+  },
+  {
+    "file": "media/abscess-drainage.png",
+    "title": "Abscess drainage preview",
+    "kind": "image",
+    "bytes": 162689,
+    "sha256": "11c3ed76070f3843bf23b2c1bb82fc084c9a87be2a57eda149084986da9f84ae",
+    "width": 760,
+    "height": 474,
+    "note": "Still preview of the corresponding procedure animation."
+  },
+  {
+    "file": "media/batch-assay.png",
+    "title": "Batch assay preview",
+    "kind": "image",
+    "bytes": 68748,
+    "sha256": "58aa565b9dee4480136ae64f462ba5bd070fe539a72650bdddd5b5b82a4aebf7",
+    "width": 760,
+    "height": 474,
+    "note": "Still preview of the corresponding procedure animation."
+  },
+  {
+    "file": "media/bleeding-control.png",
+    "title": "Bleeding control preview",
+    "kind": "image",
+    "bytes": 112358,
+    "sha256": "92e951b46ac50a3d11b27974eaf36c19fc0da2acc8f89e008f169afd40f06fb8",
+    "width": 760,
+    "height": 474,
+    "note": "Still preview of the corresponding procedure animation."
+  },
+  {
+    "file": "media/colony-isolation.png",
+    "title": "Colony isolation preview",
+    "kind": "image",
+    "bytes": 104734,
+    "sha256": "7efb9805f665f1ba5a573b751cf3d9332188ca9db8aafe9af10638bbf2b84549",
+    "width": 760,
+    "height": 474,
+    "note": "Still preview of the corresponding procedure animation."
+  },
+  {
+    "file": "media/debridement.png",
+    "title": "Debridement preview",
+    "kind": "image",
+    "bytes": 109612,
+    "sha256": "88314e50b6f441ec4efd480c1ffc2fadd4fa84464c9cbf0c2833a152d474a67c",
+    "width": 760,
+    "height": 474,
+    "note": "Still preview of the corresponding procedure animation."
+  },
+  {
+    "file": "media/dressing.png",
+    "title": "Dressing preview",
+    "kind": "image",
+    "bytes": 101095,
+    "sha256": "dc5bbbef3db1bc964f148f09aee4ed67b90d7eea74dffa9741ebe6b13d470fb2",
+    "width": 760,
+    "height": 474,
+    "note": "Still preview of the corresponding procedure animation."
+  },
+  {
+    "file": "media/fracture-alignment.png",
+    "title": "Fracture alignment preview",
+    "kind": "image",
+    "bytes": 88910,
+    "sha256": "26d4be8352fc6ec038987cdd8e752d8256686423ced43138b234e6d36ab0fe34",
+    "width": 760,
+    "height": 474,
+    "note": "Still preview of the corresponding procedure animation."
+  },
+  {
+    "file": "media/fragment-extraction.png",
+    "title": "Fragment extraction preview",
+    "kind": "image",
+    "bytes": 124996,
+    "sha256": "20eff03cf0f354d87ea4dfa64a4f70e59fd9f379fdf49936aa250827f8aa55e9",
+    "width": 760,
+    "height": 474,
+    "note": "Still preview of the corresponding procedure animation."
+  },
+  {
+    "file": "media/irrigation.png",
+    "title": "Irrigation preview",
+    "kind": "image",
+    "bytes": 104605,
+    "sha256": "e8aaddaa75268406b6616b6ae86d8c8b3acafe53259a36d9d0091e2f7870b2f1",
+    "width": 760,
+    "height": 474,
+    "note": "Still preview of the corresponding procedure animation."
+  },
+  {
+    "file": "media/joint-reduction.png",
+    "title": "Joint reduction preview",
+    "kind": "image",
+    "bytes": 128299,
+    "sha256": "a38353fcc7daa5b308908d3f1c174236f03e8f8370e7ea6e5da1582e19a55960",
+    "width": 760,
+    "height": 474,
+    "note": "Still preview of the corresponding procedure animation."
+  },
+  {
+    "file": "media/suturing.png",
+    "title": "Suturing preview",
+    "kind": "image",
+    "bytes": 103602,
+    "sha256": "4a248d72ee410335ee48ed6ec692514c3a4a1d1c15296dcc988ff1e453a9257b",
+    "width": 760,
+    "height": 474,
+    "note": "Still preview of the corresponding procedure animation."
+  },
+  {
+    "file": "media/tissue-repair.png",
+    "title": "Tissue repair preview",
+    "kind": "image",
+    "bytes": 105687,
+    "sha256": "435d0a4f03594687cf784065d9b3f72be04aa24c3dd19432ce471f00e2f88015",
+    "width": 760,
+    "height": 474,
+    "note": "Still preview of the corresponding procedure animation."
+  },
+  {
+    "file": "media/wound-exploration.png",
+    "title": "Wound exploration preview",
+    "kind": "image",
+    "bytes": 102130,
+    "sha256": "6c5469f7e4f701ee498a68aab6410eefdf0aebf79dd15384a5995b2556e4fb28",
+    "width": 760,
+    "height": 474,
+    "note": "Still preview of the corresponding procedure animation."
+  }
+]

@@ -1,0 +1,18 @@
+module Base
+{
+    item Antibiotics
+    {
+        DisplayCategory = FirstAid,
+        DisplayName = Antibiotics,
+        ItemType = base:drainable,
+        Weight = 0.1,
+        Icon = SM_Antibiotics,
+        Medical = true,
+        UseDelta = 0.1,
+        UseWhileEquipped = false,
+        StaticModel = SM_Antibiotics,
+        WorldStaticModel = SM_Antibiotics,
+        OnEat = SurvivorMedicine.onAntibioticPill,
+        Tags = base:consumable,
+    }
+}

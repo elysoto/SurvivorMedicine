@@ -1,0 +1,15 @@
+{
+  "SM_MakePressurePad": "Подготовить давящую салфетку",
+  "SM_MakeBurnDressing": "Подготовить ожоговую повязку",
+  "SM_MakeIrrigation": "Подготовить раствор для промывания",
+  "SM_MakeSling": "Сделать косынку",
+  "SM_MakeMedicalPack": "Сшить полевую медицинскую сумку",
+  "SM_CollectSample": "Собрать образец плесени",
+  "SM_ProcessCulture": "Обработать культуру",
+  "SM_TestCulture": "Проверить культуру",
+  "SM_BackupStarter": "Сохранить стартовую культуру",
+  "SM_PackageAntibiotics": "Упаковать антибиотик",
+  "SM_SterilizeMedicalSupplies": "Стерилизовать медицинские материалы",
+  "SM_PrepareCulture": "Подготовить культуру",
+  "SM_MakePaperclipNeedle": "Сделать иглу из скрепки"
+}

@@ -1,0 +1,15 @@
+{
+  "SM_MakePressurePad": "압박 패드 준비",
+  "SM_MakeBurnDressing": "화상 드레싱 준비",
+  "SM_MakeIrrigation": "세척액 준비",
+  "SM_MakeSling": "팔걸이 붕대 제작",
+  "SM_MakeMedicalPack": "야전 의료용 가방 만들기",
+  "SM_CollectSample": "곰팡이 표본 채집",
+  "SM_ProcessCulture": "배양물 가공",
+  "SM_TestCulture": "배양물 검사",
+  "SM_BackupStarter": "종균 보관",
+  "SM_PackageAntibiotics": "항생제 포장",
+  "SM_SterilizeMedicalSupplies": "의료 물품 멸균",
+  "SM_PrepareCulture": "배양 준비",
+  "SM_MakePaperclipNeedle": "클립으로 바늘 만들기"
+}

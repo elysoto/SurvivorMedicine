@@ -50,6 +50,7 @@ Events.OnGameStart.Add(function()
 end)
 Events.OnPlayerUpdate.Add(function(player)
     if isClient() then M.Net.clientTick(player) else M.update(player) end
+    M.resumePressure(player)
     M.MiniHealth.sync(player)
 end)
 Events.OnPlayerGetDamage.Add(M.recordImpact)

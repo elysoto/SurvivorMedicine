@@ -165,7 +165,7 @@ P.names={isolate=getText("UI_SM_084"),drain=getText("UI_SM_028"),test=getText("U
 -- Actions have explicit icons rather than inheriting a generic dressing when
 -- they have no interactive procedure. Procedure headers share the same mapping.
 P.actionIcons={examine="Item_MagnifyingGlass",direct="media/ui/AnimalActions_Grab.png",
-    ordinary="Item_Bandage",pressure="media/textures/Item_SM_PressurePad.png",
+    adhesive="Item_Bandaid",ordinary="Item_Bandage",pressure="media/textures/Item_SM_PressurePad.png",
     packing="Item_Tweezers",tourniquet="media/textures/Item_SM_ElasticBandage.png",
     release="media/textures/Item_SM_ElasticBandage.png",remove="Item_BandageDirty",
     wash="Item_WaterBottle",washSoap="Item_Soap",disinfect="Item_AlcoholWipes",

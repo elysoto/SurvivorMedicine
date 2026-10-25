@@ -29,16 +29,32 @@ completion rechecks these conditions before paying supplies; already completed
 Careful work remains saved when care is interrupted. Single-player production
 follows B42's perform-before-complete lifecycle, with cancellation kept separate
 from presentation cleanup so Quick jobs can finish and spend supplies once.
+Direct pressure is indefinite. Toggle-off and handoffs retire the actual native
+hold as well as its Lua owner, preserving queued activities. Retired callbacks
+cannot reset a newer queue. Local updates reconcile orphaned pressure actions
+so an off toggle cannot leave a native hold blocking clothing or other work.
 
 NPC treatment remains outside the scope. Bandits' NPC health is not converted
 into Survivor Medicine injuries.
 
 Hover over treatment-menu actions to see their purpose, limitations and selected
-supplies. Tooltips distinguish ordinary dressings, compression, packing,
+supplies. Choose **Bandage**, **Pressure bandage** or **Pack wound**, then the material.
+Adhesive bandages are a weaker choice under Bandage; they cannot supply packing
+or pressure bandages. Material choices retain the existing one-item Bandage and
+two-item compression/packing requirements. Mixed supplies remain available when
+a complete automatic selection uses different materials. Selecting a named
+material never silently substitutes another type. Tooltips distinguish bandages, compression, packing,
 and tourniquets, and show quantities, fluid volumes,
 individual uses and tools kept after treatment. Supply previews follow the same
 planner as execution, including Field Medical Pack preference and supplies
 already spent on completed Careful steps. Execution checks inventory again.
+
+Optional **Include blood loss in reported health** is off by default. When
+enabled, Lua `BodyDamage:getHealth()` and `getOverallBodyHealth()` report the
+lower of native health and blood percentage for Survivor Medicine players.
+Stored health, damage, healing and blood are unchanged. Our own health/blood
+readouts remain separate. Java readers and other health sources can bypass this
+projection; a healing mod may interpret low reported blood as missing health.
 
 ## Multiplayer operation and current validation
 
@@ -141,8 +157,10 @@ hovering the reserve bars shows overall statistics. Left-click a body part for
 its treatment menu; double-click opens the main Health panel at that region.
 Hover over the widget and click its top-left gear for display settings.
 Display settings are available only from the gear button. Left- and right-clicking
-anatomy open treatment choices. Size offers Small, Medium, Large, XL, XXL and XXXL. Their body
-heights are 180, 220, 260, 320, 400 and 480 pixels; selection and position are saved.
+anatomy open treatment choices. Size offers Tiny, Small, Medium, Large, XL, XXL and XXXL. Their body
+heights are 140, 180, 220, 260, 320, 400 and 480 pixels. Large is the default
+(previously Medium). Pre-release Mini Health preferences reset to the new default;
+new size selections and positions are saved normally.
 
 The integrated widget suppresses Mini Health Plus's display while enabled,
 without changing its saved options. Turning our widget off restores its normal
@@ -185,6 +203,20 @@ torso by 1.5. Head scales by 1.75, groin by 1.25 and limbs by 1.0. Surgery, clot
 tissue recovery still reduce the underlying flow. No external treatment controls
 internal bleeding.
 
+Deep limb wounds, gunshots and avulsions impose native muscle strain as an
+injury burden: respectively 10, 25 and 30 points at severity 1 before healing.
+The contribution scales with severity and remaining injury progress, adding
+across wounds up to the existing 40-point injury cap per body region. It stays
+present while the injury persists and decreases as it heals. Exercise and
+post-tourniquet strain remain separate native contributions. Surface wounds and
+non-limb gunshots do not gain this additional muscle-strain penalty.
+
+An active tourniquet also builds native muscle strain on its body region:
+one point per minute, capped at 100. The floor is applied once per region,
+regardless of wound count, and preserves existing exercise/injury strain.
+Removing it stops the buildup; accumulated strain recovers through vanilla's
+normal stiffness recovery. Recognized external TOC tourniquets follow this too.
+
 Tourniquets are saved independently per body region. A secure device reduces
 that region's external bleeding by 90%, including wounds added later. It stops
 new clot formation without erasing existing clots. Releasing it preserves wound
@@ -217,12 +249,21 @@ says Apply pressure; while held it says Holding pressure. Walking during self-ca
 is permitted except for lower legs and feet, which require kneeling. Running,
 sprinting, aiming or another queued action releases it. No lasting pressure buff
 remains. Pressure is optional before bandaging or ordinary closure; major surgery
-retains its prerequisites. Remove the wound's bandage before extraction,
-drainage, debridement, vessel control, exploration, repair, stitching or reopening.
-Remove a covering cast through the supported injury's menu first. Removal uses
-its normal action and can expose bleeding; protection is never silently discarded.
-Vessel control applies a pressure dressing, which must be removed before
-subsequent invasive work.
+retains its prerequisites. Covered surgical and cleaning procedures remain
+visible in their normal Quick/Careful menus. Selecting one queues the required
+cast removal and wound-dressing removal, then the chosen treatment. Casts are
+removed through their own tracked supported injury, even when it differs from
+the surgical wound. Cutting a cast off spends it.
+
+The entire preparation is checked for skills, mode and supplies before removal
+starts, including a cutting tool for casts. Each step uses its normal timed
+action and remains interruptible. The next step waits for physical completion
+and rechecks live state/supplies. Cancelling prevents subsequent treatment;
+completed removal stays completed. The procedure itself cannot execute through
+coverings, including server and native-action execution. Tooltips list the
+removal steps and their tools. Vessel-control dressings and abscess packing
+are removed automatically before a selected subsequent invasive/irrigation step.
+
 
 Dirty dressings increase contamination risk. Saturation above 80% and looseness
 reduce available bleeding-control capacity; neither can make bleeding worse than
@@ -245,6 +286,20 @@ selected, one soap use. It removes surface dirt without granting antisepsis,
 extracting material, draining an abscess or completing deep irrigation. Deep
 contamination cannot be erased by repeatedly surface-washing a wound. Remove
 covering dressings/casts before access; deeper work may require reopening.
+
+Careful minigames briefly show the saved step quality as Excellent, Good, Fair
+or Poor, with a matching color. The final result shows the overall average for
+about 2.6 seconds without spending supplies again. Hover Preparation for the
+starting-quality explanation: First Aid, wound cleanliness, equipment, lighting,
+posture and active pain relief contribute. Supply cleanliness and tool sterility
+are tracked separately; performance and mistakes modify the final quality.
+
+Careful irrigation builds pressure while held and releases it when let go.
+Keep the gauge in its green band and sweep steadily over the debris. Cleaning
+is gradual; fast passes are ineffective and excess pressure causes modest local
+trauma and lowers quality. First Aid widens the pressure band. Debris placement
+is seeded inside the wound, with more pockets in bites and gunshots. Cleaned
+patches remain clean during the current stage; completed stages remain saved.
 
 Native character washing helps only eligible exposed regions actually washed,
 using clean water and the native resource consumption. This does not imply
@@ -270,6 +325,37 @@ material and alignment quality. Casts require a suitably aligned rigid splint
 and no active open wound on that region; application returns the old support.
 Cutting a cast off spends it. Other support removal returns reusable materials.
 
+## Adhesive bandages and optional skill requirements
+
+Vanilla adhesive bandages (`Base.Bandaid`) are a separate lightweight dressing,
+available on any external wound. At full integrity they reduce the bleeding
+rate by 0.025, versus 0.05 for an bandage, 0.2 for a pressure bandage
+and 0.4 for packing. They cannot supply bulk dressings, packing, tourniquets or
+surgical gauze. Like other dressings, saturation and loosening weaken control.
+Their absorbency capacity follows the same rule as other dressings.
+
+`Require First Aid levels` is off by default. When enabled, the treating
+character needs the configured level for both Quick and Careful treatment.
+Unavailable actions remain visible with the required level. Each threshold
+can be configured from 0 to 10; 0 disables that individual requirement.
+
+| Treatment | Default minimum First Aid |
+|---|---:|
+| Wound packing | 2 |
+| Fragment extraction | 2 |
+| Joint reduction | 2 |
+| Suturing | 2 |
+| Abscess drainage | 3 |
+| Debridement | 3 |
+| Surgical bleeding control | 3 |
+| Tissue repair | 4 |
+
+Examination, bandages, pressure bandages, direct pressure, tourniquets,
+cleaning and removal remain accessible without a skill requirement. Clinical
+prerequisites and supplies still apply. Requirements are checked again before
+Quick completion or a Careful checkpoint, including native actions and server
+execution; they cannot be bypassed by changing treatment mode.
+
 ## Quick and Careful procedures
 
 Quick procedures are automatic timed actions. The major-surgery stages total a
@@ -278,8 +364,24 @@ no procedure countdown: they take as long as the player needs to complete the
 interactive work while the world remains active at 1x. First Aid, preparation,
 lighting, pain and relevant tools affect preparation/precision.
 
-Walking interrupts treatments other than self-applied direct pressure. Running
-or aiming interrupts care. Closing a procedure board or
+Quick self-care allows walking while holding direct pressure, applying an
+adhesive bandage, ordinary or pressure bandage, applying/releasing a tourniquet,
+or removing a dressing. Lower-leg/foot work requires kneeling and stays
+stationary. Packing, Careful procedures and treating somebody else require
+standing still. Running or aiming interrupts care. Starting another treatment,
+equipping/eating or a valid inventory transfer releases held pressure before
+the new action. Pressure returns to the same wound after the whole queue
+finishes, including clothing changes and medical-pack returns, if the wound
+still bleeds. There is no pressure benefit while hands are busy. Opening
+inventory/menus and rejected/no-op transfers do not release it.
+
+Pressure is a toggle: click to start, Release to stop, or Cancel while waiting
+to return. Esc or cancelling the queue also cancels the return. Running,
+sprinting, aiming, combat, sleep and driving cancel it; healed/nonbleeding
+wounds and unavailable patients are not resumed. Lower-leg/foot care cannot
+resume while walking. Return requests are transient and are not saved.
+
+Closing a procedure board or
 pressing Escape stops it. Completed checkpoints, grades and spent supplies stay
 saved; continuation does not charge them twice. Switching unfinished work to
 Quick completes only the remaining portion. Native completion callbacks cannot

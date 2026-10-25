@@ -91,9 +91,7 @@ local function identified(state,w) return not M.catalog[w.kind].internal or exam
 function S.next(player,state,w)
     if not identified(state,w) then return "examine" end
     local function recommend(key)
-        local allowed,reason,access=M.T.eligible(state,w,key)
-        if allowed then return key end
-        if access=="remove" then return "remove" end
+        if M.T.eligible(state,w,key,true) then return key end
     end
     if M.bleedRate(w,M.runtimeFor(player).pressure==w.id,state)>.02 then
         if not M.catalog[w.kind].internal then return "direct" end
@@ -110,8 +108,8 @@ function S.next(player,state,w)
     if (w.abscess or 0)>.1 then return recommend("drain") end
     if (w.deadTissue or 0)>.1 or (w.kind=="necrosis" and not w.debrided) then return recommend("debride") end
     if w.stages.close and w.contamination>.45 then return recommend("rework") end
-    if w.cavityOpen and not w.cavityClean then return w.dressing.kind~="none" and "remove" or recommend("clean") end
-    if w.contamination>.25 then return w.dressing.kind~="none" and "remove" or recommend("clean") end
+    if w.cavityOpen and not w.cavityClean then return recommend("clean") end
+    if w.contamination>.25 then return recommend("clean") end
     if w.dressing.kind~="none" and (w.dressing.clean<=.5 or w.dressing.saturation>.8 or w.dressing.security<.5) then return "remove" end
     if w.kind=="dislocation" and not w.reduced then return recommend("reduce") end
     if M.catalog[w.kind].orthopedic and not w.supported then return recommend("support") end
@@ -161,14 +159,6 @@ function S.more(player,state,w)
         if not seen[text] then rows[#rows+1]=text;seen[text]=true end
     end
     if examined(state,w) then
-        -- A cast belongs to its supported injury, not this wound. Explain the
-        -- obstacle here; its own region menu owns the actual cast-removal action.
-        for _,key in ipairs(M.T.order) do
-            if M.treatmentKnown(state,w,key) then
-                local allowed,reason,access=M.T.eligible(state,w,key)
-                if access=="uncast" then add(reason);break end
-            end
-        end
         -- A new wound's default phase is not evidence of healing. Recovery text
         -- belongs in compact() only after meaningful recovery has accumulated.
         for _,source in ipairs(M.infectionSources(w)) do

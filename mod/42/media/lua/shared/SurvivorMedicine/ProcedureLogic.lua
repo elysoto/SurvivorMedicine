@@ -205,12 +205,17 @@ function L:reset()
         elseif self.unit==3 then self.points={point(.91,.5),point(.6,.5)}
         else self.points={point(.5,.5)}; self.tensionBand={.5,.72} end
     elseif k=="clean" then
-        local p=P.cleanCenter(self.work,self.unit)
-        local width=math.max(.008,(p.right-p.left)*.18)
-        self.points={point(p.x-width,p.y),point(p.x,p.y-.018),point(p.x+width,p.y)}
-        local segment=distance(self.points[1],self.points[2])
-        self.cleanRadius=self.radius*1.3
-        self.cleanTravel=segment*1.6
+        self.cleanPressure=0;self.cleanSpeed=0;self.cleanMotion=0;self.cleanPenalty=0
+        self.cleanExposure=0;self.cleanRunoff=0;self.cleanLoads={}
+        self.cleanBand={math.max(.28,.43-self.traits.skill*.009),math.min(.8,.66+self.traits.skill*.009)}
+        self.cleanRadius=.023+self.radius*.3
+        local count=self.work.profile=="bite" and 5 or self.work.profile=="puncture" and 4 or 3
+        for i=1,count do
+            local t=.13+.74*((i-1+.2+.6*jitter(seed,i))/(count))
+            local p=P.woundAt(self.work,t)
+            p.x=p.x+(jitter(seed,i+31)-.5)*(p.right-p.left)*.65
+            self.points[i]=p;self.cleanLoads[i]=1
+        end
     elseif k=="dress" then
         local pad=P.dressingBounds(self.work)
         if self.unit==1 then
@@ -257,7 +262,7 @@ function L:press(x,y)
     end
     local start=k=="isolate" and self.unit==1 and (self.cutTip or self.points[1]) or k=="reduce" and self.reductionPoint or (self.phase=="lift" and self.points[3] or (self.phase=="ligate" and self.points[2] or self.points[1]))
     if k=="clean" then
-        self.held=true; self.last=self.tip;self.cleanInputLast=point(x,y); return
+        self.held=true; self.last=self.tip;self.cleanInputLast=point(x,y);self.cleanMotion=0; return
     end
     if k=="explore" and self.phase=="inspect" then
         self.held=true; self.last=self.tip; return
@@ -296,15 +301,14 @@ function L:move(x,y)
         if self.held then self:extractionRotate() end
         return
     end
-    if not self.held then return end
     local k=self.work.kind
     if k=="clean" then
-        -- Cleaning is a broad sweep, not precision needlework. Keep the generous
-        -- nozzle hit area, but never count visible hand tremor as player input.
-        local input=point(x,y)
-        self.cleanInputTravel=self.cleanInputTravel+distance(input,self.cleanInputLast)
+        local input=point(clamp(x,0,1),clamp(y,0,1))
+        self.cleanMotion=self.cleanMotion+distance(input,self.cleanInputLast)
         self.cleanInputLast=input
+        return
     end
+    if not self.held then return end
     if self.phase=="tension" then
         self.tension=clamp((x-.18)/.64,0,1); return
     end
@@ -424,13 +428,6 @@ function L:move(x,y)
                 self.held=false; self:accept(1-.45*self.deviation/self.lane)
             end
         end
-    elseif k=="clean" then
-        for i,p in ipairs(self.points) do
-            if self:near(p,self.cleanRadius) then self.covered[i]=true end
-        end
-        if self.covered[1] and self.covered[2] and self.covered[3] and self.cleanInputTravel>self.cleanTravel then
-            self.held=false; self:accept(1)
-        end
     elseif k=="dress" and self.unit>1 and self.unit<5 then
         for i,p in ipairs(self.points) do
             if self:near(p,self.radius*1.5) then self.covered[i]=true end
@@ -490,10 +487,46 @@ function L:release(x,y)
         else self:bad(getText("UI_SM_517"),.4) end
     end
 end
+-- Time-based flushing: cursor events never award instantaneous cleaning.
+function L:irrigate(dt)
+    dt=clamp(dt,0,.1)
+    if dt<=0 then return end
+    local speed=self.cleanMotion/dt;self.cleanMotion=0
+    self.cleanSpeed=self.cleanSpeed+(speed-self.cleanSpeed)*math.min(1,dt*12)
+    self.cleanPressure=clamp(self.cleanPressure+dt*(self.held and .48 or -.7),0,1)
+    local pressure=self.cleanPressure
+    if pressure<.08 then return end
+    local low,high=self.cleanBand[1],self.cleanBand[2]
+    local flow=clamp(pressure/low,0,1)
+    local sweep=clamp(self.cleanSpeed/.045,0,1)*clamp((.48-self.cleanSpeed)/.26,0,1)
+    local contact=false
+    for i,p in ipairs(self.points) do
+        if self.cleanLoads[i]>0 and self:near(p,self.cleanRadius) then
+            contact=true
+            local efficiency=pressure>high and .35 or 1
+            self.cleanLoads[i]=math.max(0,self.cleanLoads[i]-dt*flow*sweep*efficiency/.85)
+            self.covered[i]=self.cleanLoads[i]<=0
+        end
+    end
+    self.cleanRunoff=0
+    for _,load in ipairs(self.cleanLoads) do self.cleanRunoff=self.cleanRunoff+load/#self.cleanLoads end
+    if contact then
+        self.cleanExposure=self.cleanExposure+dt
+        if pressure>high then
+            self.cleanPenalty=self.cleanPenalty+dt*(pressure-high)*2
+            self:bad(getText("UI_SM_IrrigationPressure"),.12)
+        end
+    end
+    if self.cleanRunoff<=.0001 then
+        self.held=false
+        self:accept(clamp(1-self.cleanPenalty/math.max(1,self.cleanExposure),.35,1))
+    end
+end
 function L:update(dt)
     self.time=self.time+dt
     self.faultLock=math.max(0,self.faultLock-dt)
     self:positionTip()
+    if self.work.kind=="clean" and not self.done and not self.blocked then self:irrigate(dt);return end
     -- Evaluate a held tool's visible drift even when the physical mouse rests.
     if self.held and self.phase~="tension" then self:move(self.mouse.x,self.mouse.y) end
 end

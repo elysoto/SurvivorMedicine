@@ -23,7 +23,7 @@ World-clock h:m: healthy, standard severity, resting/hydrated. Includes clotting
 [img]{{media:bleeding-survival-tables.png}}[/img]
 
 [h2]Access before surgery[/h2]
-Remove bandages/casts before invasive care; removal takes time and may expose bleeding. Remove abscess packing before irrigation. Nothing is silently removed.
+Covered procedures stay visible. Selecting one queues cast/dressing removal, then treatment. Removal takes time and may expose bleeding; cut casts are spent.
 [img]{{media:treatment-menus.png}}[/img]
 
 [h2]Optional Careful minigames[/h2]

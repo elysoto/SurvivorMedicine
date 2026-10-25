@@ -66,8 +66,9 @@ local function createConnection(player)
 end
 local function sessionValid(s)
     if online(s.doctor:getOnlineID())~=s.doctor or s.doctor:isDead() then return false end
-    -- Match the client action: only self-pressure may continue while walking.
-    local walkingPressure=s.key=="direct" and s.doctor==s.patient
+    -- Use the same wound/actor/mode policy as the client, including kneeling.
+    local wound=s.patient and s.injury and M.find(M.state(s.patient),s.injury)
+    local walkingPressure=M.canWalkTreatment(s.doctor,s.patient,wound,s.key,s.careful)
     if clock()-s.heartbeat>5 or (not walkingPressure and not N.still(s.doctor,s.doctorPosition))
         or s.doctor:isAiming() or s.doctor:isAttacking()
         or (walkingPressure and (s.doctor:isRunning() or s.doctor:isSprinting())) then return false end
@@ -154,13 +155,14 @@ function handlers.begin(player,a)
     local patient=online(a.patient)
     if not patient or not connection(patient) or not N.inReach(player,patient) or not M.T.defs[a.key] then return {ok=false,reason="unavailable"} end
     local state=M.state(patient);local w=M.find(state,a.injury)
-    local ok,reason=M.T.check(player,state,w,a.key,a.careful==true)
+    local ok,reason,plan=M.T.check(player,state,w,a.key,a.careful==true,nil,nil,a.material)
     if not ok then return {ok=false,reason=reason} end
     local s,why=reserve(player,patient,a.injury,nil,a.key,a.careful==true)
     if not s then return {ok=false,reason=why} end
+    s.material=a.material
     s.quality=M.T.preparation(player,w);s.traits=M.T.traits(player,w,a.key)
     s.careful=s.careful and M.P.kind(w,a.key)~=nil
-    s.duration=s.careful and 0 or M.T.duration(player,a.key,false,w)
+    s.duration=s.careful and 0 or M.T.duration(player,a.key,false,w,plan)
     if s.careful then s.work=M.T.beginCareful(w,a.key);s.nextStep=#s.work.units+1 end
     if a.key=="direct" then local rt=M.runtimeFor(patient);rt.pressure=w.id;rt.pressureOwner=s.token end
     publish(patient);return payload(s)
@@ -224,7 +226,7 @@ function handlers.checkpoint(player,a)
         local ok
     if s.job then ok=s.job:checkpoint(a.score);s.committed=s.job.committed
     else
-        ok=M.T.commitWork(player,M.state(s.patient),M.find(M.state(s.patient),s.injury),s.key,s.work,a.score,s.traits.preparation)
+        ok=M.T.commitWork(player,M.state(s.patient),M.find(M.state(s.patient),s.injury),s.key,s.work,a.score,s.traits.preparation,s.material)
         s.committed=ok and #s.work.units==s.work.total
     end
         return ok
@@ -261,7 +263,7 @@ function handlers.finish(player,a)
     elseif s.job then ok=s.job:finish()
     else
         local state=M.state(s.patient);local w=M.find(state,s.injury)
-        local valid,reason,plan=M.T.check(player,state,w,s.key,false)
+        local valid,reason,plan=M.T.check(player,state,w,s.key,false,nil,nil,s.material)
         ok=valid and M.T.finish(player,state,w,s.key,s.quality,plan)
     end
         return ok

@@ -20,7 +20,9 @@ function M.option(key)
     if options[key] ~= nil then return options[key] end
     return M.defaults[key]
 end
-M.defaults = { Bleeding=1, BloodRecovery=1, TissueRecovery=1, Infection=1,
+M.defaults = { ReportBloodAsHealth=false, RequireFirstAid=false, PackingFirstAid=2, ExtractionFirstAid=2, JointReductionFirstAid=2,
+    SuturingFirstAid=2, DrainageFirstAid=3, DebridementFirstAid=3, BleedingControlFirstAid=3, TissueRepairFirstAid=4,
+    Bleeding=1, BloodRecovery=1, TissueRecovery=1, Infection=1,
     Duration=1, Complications=1, ExtendedInjuries=true, Minigames=true, RequireMinigames=false, MiniHealth=true, MinimumRemedyStrength=.10, RichInfections=true, MedicineOverrides="" }
 
 function M.requiresMinigame(w,key)
@@ -35,12 +37,12 @@ end
 M.catalog = {
     scratch={label=getText("UI_SM_410"), days=1, bleed=.025, pain=4, open=true},
     cut={label=getText("UI_SM_221"), days=4, bleed=.15, pain=12, open=true},
-    deep={label=getText("UI_SM_105"), days=8, bleed=.4, pain=18, open=true, major=true},
-    gunshot={label=getText("UI_SM_173"), days=10, bleed=.75, pain=23, open=true, major=true},
+    deep={label=getText("UI_SM_105"), days=8, bleed=.4, pain=18, limbStrain=10, open=true, major=true},
+    gunshot={label=getText("UI_SM_173"), days=10, bleed=.75, pain=23, limbStrain=25, open=true, major=true},
     bite={label=getText("UI_SM_052"), days=8, bleed=.12, pain=16, open=true},
     burn={label=getText("UI_SM_063"), days=10, bleed=0, pain=25, open=true},
     fracture={label=getText("UI_SM_161"), days=21, bleed=0, pain=28, orthopedic=true},
-    avulsion={label=getText("UI_SM_050"), days=14, bleed=.75, pain=30, open=true, major=true},
+    avulsion={label=getText("UI_SM_050"), days=14, bleed=.75, pain=30, limbStrain=30, open=true, major=true},
     frostbite={label=getText("UI_SM_164"), days=12, bleed=0, pain=18},
     sprain={label=getText("UI_SM_425"), days=4, bleed=0, pain=16, orthopedic=true},
     dislocation={label=getText("UI_SM_117"), days=7, bleed=0, pain=28, orthopedic=true},
@@ -62,6 +64,12 @@ function M.location(index)
     if index == 6 or index == 7 then return 1.5 end
     if index == 10 then return 1.25 end
     return 1
+end
+-- One movement policy serves local actions, native treatment adapters and
+-- server sessions. Lower-leg/foot work needs kneeling; Careful work stays still.
+local walkingCare={direct=true,adhesive=true,ordinary=true,pressure=true,tourniquet=true,remove=true,release=true}
+function M.canWalkTreatment(doctor,patient,w,key,careful)
+    return doctor==patient and w~=nil and not careful and walkingCare[key]==true and w.part<13
 end
 function M.state(player)
     local data = player:getModData()
@@ -158,6 +166,7 @@ function M.runtimeFor(player)
     return M.runtime[id]
 end
 function M.bindTreatmentAction(action,active)
+    if action.key=="direct" then action.smPressureBound=true end
     -- Performing care and receiving care are independent roles. Never use the
     -- patient's display action to route the doctor's cancellation or pressure.
     M.runtimeFor(action.character).treatmentAction=action
@@ -231,14 +240,20 @@ end
 local materialKeys={clamp="UI_SM_160",dressing="UI_SM_128",fluid="UI_SM_215",antiseptic="UI_SM_029",blade="UI_SM_409",forceps="UI_SM_160",needle="UI_SM_263",thread="UI_SM_468",suture="UI_SM_453",support="UI_SM_392",elastic="UI_SM_133",cast="UI_SM_075",sling="UI_SM_421",iodine="UI_SM_208",cutter="UI_SM_101",plantain="UI_SM_310",garlic="UI_SM_507",comfrey="UI_SM_085"}
 local dressingKeys={none="UI_SM_287",ordinary="UI_SM_296",pressure="UI_SM_320",packing="UI_SM_303",tourniquet="UI_SM_474",temporary="UI_SM_459"}
 local preparationKeys={used="UI_SM_494",clean="UI_SM_076",disinfected="UI_SM_116",sterile="UI_SM_433"}
-local sizeKeys={small="UI_SM_422",medium="UI_SM_245",large="UI_SM_222",xl="UI_SM_SizeXL",xxl="UI_SM_SizeXXL",xxxl="UI_SM_SizeXXXL"}
+local sizeKeys={tiny="UI_SM_SizeTiny",small="UI_SM_422",medium="UI_SM_245",large="UI_SM_222",xl="UI_SM_SizeXL",xxl="UI_SM_SizeXXL",xxxl="UI_SM_SizeXXXL"}
 -- Keep PZ's getText lookup at call time so language changes remain visible.
 local function translatedLabel(keys,key)
     local translation=keys[key]
     if translation then return getText(translation) end
 end
-function M.materialName(key) return translatedLabel(materialKeys,key) end
-function M.dressingName(key) return translatedLabel(dressingKeys,key) end
+function M.materialName(key)
+    if key=="adhesive" then return getItemName("Base.Bandaid") end
+    return translatedLabel(materialKeys,key)
+end
+function M.dressingName(key)
+    if key=="adhesive" then return getItemName("Base.Bandaid") end
+    return translatedLabel(dressingKeys,key)
+end
 function M.preparationName(key) return translatedLabel(preparationKeys,key) end
 function M.sizeName(key) return translatedLabel(sizeKeys,key) end
 function M.initialize()

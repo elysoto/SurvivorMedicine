@@ -12,5 +12,16 @@
   "Sandbox_SurvivorMedicine_MinimumRemedyStrength": "治療薬1回分の最低効果（0.10 = 10%）",
   "Sandbox_SurvivorMedicine_RichInfections": "膿瘍・感染拡大・持続する感染源",
   "Sandbox_SurvivorMedicine_MedicineOverrides": "薬の効果：Module.Item=50;Module.Other=0",
-  "Sandbox_SurvivorMedicine_RequireMinigames": "ミニゲームを必須にする"
+  "Sandbox_SurvivorMedicine_RequireMinigames": "ミニゲームを必須にする",
+  "Sandbox_SurvivorMedicine_RequireFirstAid": "応急手当レベルを要求",
+  "Sandbox_SurvivorMedicine_PackingFirstAid": "創傷パッキング：最低応急手当レベル",
+  "Sandbox_SurvivorMedicine_ExtractionFirstAid": "異物除去：最低応急手当レベル",
+  "Sandbox_SurvivorMedicine_JointReductionFirstAid": "関節整復：最低応急手当レベル",
+  "Sandbox_SurvivorMedicine_SuturingFirstAid": "縫合：最低応急手当レベル",
+  "Sandbox_SurvivorMedicine_DrainageFirstAid": "膿瘍排液：最低応急手当レベル",
+  "Sandbox_SurvivorMedicine_DebridementFirstAid": "壊死組織除去：最低応急手当レベル",
+  "Sandbox_SurvivorMedicine_BleedingControlFirstAid": "外科的止血：最低応急手当レベル",
+  "Sandbox_SurvivorMedicine_TissueRepairFirstAid": "組織修復：最低応急手当レベル",
+  "Sandbox_SurvivorMedicine_ReportBloodAsHealth": "報告する健康値に失血を反映",
+  "Sandbox_SurvivorMedicine_ReportBloodAsHealth_tooltip": "Luaで健康値を読むと、通常の健康値と血液の割合の低い方を返します。実際の健康値と血液量は変わりません。Javaでは通常の健康値が表示される場合があります。"
 }

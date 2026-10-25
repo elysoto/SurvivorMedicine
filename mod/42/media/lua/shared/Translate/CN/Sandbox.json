@@ -12,5 +12,16 @@
   "Sandbox_SurvivorMedicine_MinimumRemedyStrength": "整剂疗效最低值（0.10 = 10%）",
   "Sandbox_SurvivorMedicine_RichInfections": "脓肿、感染扩散与持续感染源",
   "Sandbox_SurvivorMedicine_MedicineOverrides": "药物强度：Module.Item=50;Module.Other=0",
-  "Sandbox_SurvivorMedicine_RequireMinigames": "强制小游戏"
+  "Sandbox_SurvivorMedicine_RequireMinigames": "强制小游戏",
+  "Sandbox_SurvivorMedicine_RequireFirstAid": "要求急救等级",
+  "Sandbox_SurvivorMedicine_PackingFirstAid": "伤口填塞：最低急救等级",
+  "Sandbox_SurvivorMedicine_ExtractionFirstAid": "异物取出：最低急救等级",
+  "Sandbox_SurvivorMedicine_JointReductionFirstAid": "关节复位：最低急救等级",
+  "Sandbox_SurvivorMedicine_SuturingFirstAid": "缝合：最低急救等级",
+  "Sandbox_SurvivorMedicine_DrainageFirstAid": "脓肿引流：最低急救等级",
+  "Sandbox_SurvivorMedicine_DebridementFirstAid": "清创：最低急救等级",
+  "Sandbox_SurvivorMedicine_BleedingControlFirstAid": "手术止血：最低急救等级",
+  "Sandbox_SurvivorMedicine_TissueRepairFirstAid": "组织修复：最低急救等级",
+  "Sandbox_SurvivorMedicine_ReportBloodAsHealth": "报告健康值时计入失血",
+  "Sandbox_SurvivorMedicine_ReportBloodAsHealth_tooltip": "Lua 读取健康值时，返回原生健康值与血量百分比中的较低值。实际健康值和血量不变。Java 读取仍可能显示原生健康值。"
 }

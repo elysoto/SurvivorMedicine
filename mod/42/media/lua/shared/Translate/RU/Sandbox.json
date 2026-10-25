@@ -12,5 +12,16 @@
   "Sandbox_SurvivorMedicine_MinimumRemedyStrength": "Минимальная сила полной дозы средства (0,10 = 10%)",
   "Sandbox_SurvivorMedicine_RichInfections": "Абсцессы, распространение и постоянные очаги инфекции",
   "Sandbox_SurvivorMedicine_MedicineOverrides": "Сила лекарств: Module.Item=50;Module.Other=0",
-  "Sandbox_SurvivorMedicine_RequireMinigames": "Обязательные мини-игры"
+  "Sandbox_SurvivorMedicine_RequireMinigames": "Обязательные мини-игры",
+  "Sandbox_SurvivorMedicine_RequireFirstAid": "Требовать уровень первой помощи",
+  "Sandbox_SurvivorMedicine_PackingFirstAid": "Тампонада: минимум первой помощи",
+  "Sandbox_SurvivorMedicine_ExtractionFirstAid": "Извлечение осколков: минимум первой помощи",
+  "Sandbox_SurvivorMedicine_JointReductionFirstAid": "Вправление сустава: минимум первой помощи",
+  "Sandbox_SurvivorMedicine_SuturingFirstAid": "Наложение швов: минимум первой помощи",
+  "Sandbox_SurvivorMedicine_DrainageFirstAid": "Дренирование абсцесса: минимум первой помощи",
+  "Sandbox_SurvivorMedicine_DebridementFirstAid": "Удаление мёртвых тканей: минимум первой помощи",
+  "Sandbox_SurvivorMedicine_BleedingControlFirstAid": "Хирургическая остановка кровотечения: минимум первой помощи",
+  "Sandbox_SurvivorMedicine_TissueRepairFirstAid": "Восстановление тканей: минимум первой помощи",
+  "Sandbox_SurvivorMedicine_ReportBloodAsHealth": "Учитывать кровопотерю в отображаемом здоровье",
+  "Sandbox_SurvivorMedicine_ReportBloodAsHealth_tooltip": "Чтение здоровья через Lua возвращает меньшее из обычного здоровья и процента крови. Сохранённые здоровье и кровь не меняются. Чтение через Java может по-прежнему показывать обычное здоровье."
 }

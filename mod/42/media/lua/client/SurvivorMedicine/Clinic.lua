@@ -54,7 +54,9 @@ function A:update()
     if isClient() then return M.Net.actionTick(self) end
     if self.careful then
         if UIManager.getSpeedControls():getCurrentGameSpeed()>1 then setGameSpeed(1) end
-        if self.committed then self:forceComplete() else self.action:setJobDelta(M.P.progress(self.work)) end
+        if self.committed then
+            if not (self.game and self.game:hasFinishAnimation()) then self:forceComplete() end
+        else self.action:setJobDelta(M.P.progress(self.work)) end
     end
     self.character:setMetabolicTarget(Metabolics.LightDomestic)
 end

@@ -3,6 +3,7 @@ M.T={}
 local T=M.T
 T.items={
     plantain={"Base.PlantainCataplasm"},garlic={"Base.WildGarlicCataplasm"},comfrey={"Base.ComfreyCataplasm"},
+    adhesive={"Base.Bandaid"},
     dressing={"Base.Bandage","Base.AlcoholBandage","Base.RippedSheets","Base.BandageDirty","Base.RippedSheetsDirty","SurvivorMedicine.PressurePad","SurvivorMedicine.BurnDressing"},
     antiseptic={"Base.Disinfectant","Base.AlcoholWipes","Base.AlcoholRippedSheets"},
     fluid={"Base.Disinfectant","Base.AlcoholWipes","Base.AlcoholRippedSheets","SurvivorMedicine.Irrigation"},
@@ -35,6 +36,7 @@ T.defs={
     comfrey={label=getText("UI_SM_040"),seconds=25,materials={{"comfrey",1}}},
     examine={label=getText("UI_SM_135"),seconds=8},
     direct={label=getText("UI_SM_ApplyPressure"),seconds=3600},
+    adhesive={label=getItemName("Base.Bandaid"),seconds=5,materials={{"adhesive",1}}},
     ordinary={label=getText("UI_SM_044"),seconds=5,materials={{"dressing",1}}},
     pressure={label=getText("UI_SM_046"),seconds=12,materials={{"dressing",2}}},
     packing={label=getText("UI_SM_301"),seconds=25,materials={{"dressing",2}},tool="forceps"},
@@ -58,7 +60,7 @@ T.defs={
     close={label=getText("UI_SM_445"),fraction=.2,suture=true},
     dress={label=getText("UI_SM_448"),fraction=.05,materials={{"dressing",2}}},
 }
-T.order={"examine","direct","ordinary","pressure","packing","tourniquet","release","remove",
+T.order={"examine","direct","adhesive","ordinary","pressure","packing","tourniquet","release","remove",
     "wash","washSoap","clean","disinfect","iodine","plantain","garlic","comfrey","support","elastic","sling","cast","uncast","unsupport","warm","reduce","extract","drain","debride","rework","control","explore","repair","close","dress"}
 T.stages={"control","explore","repair","close","dress"}
 
@@ -105,7 +107,19 @@ function T.packForTreatment(player,key,w,plan)
     if packExcluded[key] then return nil end
     return T.packForPlan(player,plan or T.plan(player,key,T.activeWork(w,key)))
 end
-function T.plan(player,key,work,preferred,items)
+-- A menu selection is a full item type, restricted to dressing materials.
+-- Nil preserves automatic selection for native actions and other callers.
+function T.validDressingMaterial(key,material)
+    if material==nil then return true end
+    if type(material)~="string" then return false end
+    local def=T.defs[key];local accepts=false
+    for _,need in ipairs(def and def.materials or {}) do if need[1]=="dressing" then accepts=true end end
+    if not accepts then return false end
+    for _,id in ipairs(T.items.dressing) do if id==material then return true end end
+    return false
+end
+function T.plan(player,key,work,preferred,items,material)
+    if not T.validDressingMaterial(key,material) then return nil,getText("UI_SM_Net_invalid") end
     local def=T.defs[key]
     if not items and not packExcluded[key] then
         -- Use the same supplies that earn the timing bonus. An explicit native
@@ -115,7 +129,7 @@ function T.plan(player,key,work,preferred,items)
                 local contents,present=packContents(pack)
                 if not preferred or present[preferred] then
                     -- Explicit items prevent recursively searching for packs.
-                    local plan=T.plan(player,key,work,preferred,contents)
+                    local plan=T.plan(player,key,work,preferred,contents,material)
                     if plan and #plan>0 then return plan end
                 end
             end
@@ -138,7 +152,7 @@ function T.plan(player,key,work,preferred,items)
         for _=1,remaining do
             local found
             for _,item in ipairs(items) do
-                if not used[item] and inGroup(item,group) and M.Care.entryValid({item=item,group=group}) then found=item; break end
+                if not used[item] and (group~="dressing" or not material or item:getFullType()==material) and inGroup(item,group) and M.Care.entryValid({item=item,group=group}) then found=item; break end
             end
             if not found then return false,string.format(getText("UI_SM_251"),count,M.materialName(group)) end
             used[found]=true
@@ -237,7 +251,7 @@ local function indicated(state,w,key)
     if key=="examine" then return true end
     -- Covering an open external wound remains useful after bleeding stops;
     -- this belongs to the basic dressing, not a separate closure treatment.
-    if key=="ordinary" then return def.open==true and not def.internal,getText("UI_SM_286") end
+    if key=="ordinary" or key=="adhesive" then return def.open==true and not def.internal,getText("UI_SM_286") end
     -- Packing fills a deep wound or an open cavity (drained abscess). A
     -- shallow wound has nothing to pack; it is bandaged instead.
     if key=="packing" then
@@ -252,9 +266,9 @@ local function indicated(state,w,key)
     if key=="remove" then return w.dressing.kind~="none",getText("UI_SM_270") end
     if key=="tourniquet" then return M.limb(w.part) and w.bleed>0 and not M.tourniquet(state,w),getText("UI_SM_362") end
     if key=="wash" or key=="washSoap" then
-        return def.open and w.dressing.kind=="none" and not w.stages.close and not M.Care.castOn(state,w.part),getText("UI_SM_145")
+        return def.open and not w.stages.close,getText("UI_SM_145")
     end
-    if key=="iodine" or key=="disinfect" then return def.open and w.dressing.kind=="none" and not M.Care.castOn(state,w.part),getText("UI_SM_146") end
+    if key=="iodine" or key=="disinfect" then return def.open,getText("UI_SM_146") end
     if key=="elastic" then return w.kind=="sprain" and not w.supported,getText("UI_SM_372") end
     if key=="sling" then return def.orthopedic and w.part<=5 and not w.supported,getText("UI_SM_370") end
     if key=="cast" then
@@ -273,7 +287,7 @@ local function indicated(state,w,key)
     if key=="plantain" or key=="garlic" then return def.open==true,getText("UI_SM_367") end
     if key=="comfrey" then return w.kind=="fracture",getText("UI_SM_363") end
     if key=="clean" then
-        if w.dressing.kind~="none" or w.stages.close or M.Care.castOn(state,w.part) then return false,getText("UI_SM_145") end
+        if w.stages.close then return false,getText("UI_SM_145") end
         return def.open or w.kind=="maggots" or w.kind=="necrosis",getText("UI_SM_288")
     end
     if key=="rework" then return w.poorStitches==true or w.stages.close~=nil,getText("UI_SM_278") end
@@ -294,27 +308,61 @@ local function indicated(state,w,key)
     if w.kind=="internal" then return false,getText("UI_SM_149") end
     return def.open and w.bleed>0,getText("UI_SM_271")
 end
--- Access is checked after clinical indication so an irrelevant procedure cannot
--- suggest uncovering a healthy wound. This shared gate also protects native
--- actions and server/checkpoint completion, not just the visible treatment menu.
-local invasive={extract=true,drain=true,debride=true,control=true,explore=true,repair=true,close=true,rework=true}
-function T.eligible(state,w,key)
+-- Clinical indication and physical access are separate: menus may plan a
+-- procedure under a dressing/cast, while execution still requires bare access.
+local uncovered={extract=true,drain=true,debride=true,control=true,explore=true,repair=true,close=true,rework=true,
+    wash=true,washSoap=true,clean=true,iodine=true,disinfect=true}
+function T.accessSteps(state,w,key)
+    local steps={}
+    if not w or not uncovered[key] then return steps end
+    -- Casts cover the region and can belong to a different tracked injury.
+    for _,other in ipairs(M.onPart(state,w.part)) do
+        if other.supported and other.supportType=="SurvivorMedicine.CastKit" then steps[#steps+1]={id=other.id,key="uncast"} end
+    end
+    if w.dressing.kind~="none" then steps[#steps+1]={id=w.id,key="remove"} end
+    return steps
+end
+function T.eligible(state,w,key,planning)
     local ok,reason=indicated(state,w,key)
     if not ok then return false,reason end
-    if invasive[key] then
+    if uncovered[key] and not planning then
         if M.Care.castOn(state,w.part) then return false,getText("UI_SM_RemoveCastFirst"),"uncast" end
         if w.dressing.kind~="none" then return false,getText("UI_SM_RemoveBandageFirst"),"remove" end
     end
     return true
 end
-function T.check(player,state,w,key,careful,items)
-    local ok,reason=T.eligible(state,w,key)
+T.skillOptions={packing="PackingFirstAid",extract="ExtractionFirstAid",reduce="JointReductionFirstAid",
+    close="SuturingFirstAid",drain="DrainageFirstAid",debride="DebridementFirstAid",
+    control="BleedingControlFirstAid",repair="TissueRepairFirstAid"}
+function T.skillAllowed(player,key)
+    local option=T.skillOptions[key]
+    local needed=(M.option("RequireFirstAid") and option) and M.option(option) or 0
+    if needed>0 and player:getPerkLevel(Perks.Doctor)<needed then return false,getText("UI_SM_RequiresFirstAid",needed) end
+    return true
+end
+function T.check(player,state,w,key,careful,items,planning,material)
+    local ok,reason=T.eligible(state,w,key,planning)
     if not ok then return false,reason end
+    local skilled,skillReason=T.skillAllowed(player,key)
+    if not skilled then return false,skillReason end
     if not careful and M.requiresMinigame(w,key) then return false,getText("UI_SM_MinigameRequired") end
     if careful and M.P.kind(w,key) and not M.option("Minigames") then return false,getText("UI_SM_069") end
-    local plan,missing=T.plan(player,key,T.activeWork(w,key),nil,items)
+    local plan,missing=T.plan(player,key,T.activeWork(w,key),nil,items,material)
     if not plan then return false,missing end
     return true,nil,plan
+end
+-- This is a read-only preflight, not permission to execute through coverings.
+-- Validate the requested care and every removal before spending any supplies.
+function T.preview(player,state,w,key,careful,items,material)
+    local steps=T.accessSteps(state,w,key)
+    local ok,reason,plan=T.check(player,state,w,key,careful,items,true,material)
+    if not ok then return false,reason,nil,steps end
+    for _,step in ipairs(steps) do
+        local allowed,why,removalPlan=T.check(player,state,M.find(state,step.id),step.key,false,items)
+        if not allowed then return false,why,nil,steps end
+        step.plan=removalPlan
+    end
+    return true,nil,plan,steps
 end
 function T.duration(player,key,careful,w,plan)
     if careful and w and M.P.kind(w,key) then return nil end
@@ -366,7 +414,7 @@ function T.materials(plan,source)
         if entry.group=="support" then meta.supportType=id end
         -- Preserve the actual consumed dressing ID for native readers. A
         -- multi-material dressing reports the first dressing in its plan.
-        if entry.group=="dressing" then
+        if entry.group=="dressing" or entry.group=="adhesive" then
             local sterile=M.S.condition(entry.item).sterile==true
             -- Sterile instruments cannot sterilize gauze. Every dressing in a
             -- combined application must be sterile, using its current condition.
@@ -417,7 +465,7 @@ function T.apply(player,state,w,key,quality,meta)
         w.dressing={kind="none",clean=1,saturation=0,security=1}
         w.stages.dress=nil;M.P.invalidate(w,"dress")
         T.syncBandage(patient,state,w.part)
-    elseif key=="ordinary" or key=="pressure" or key=="packing" or key=="control" or key=="dress" then
+    elseif key=="adhesive" or key=="ordinary" or key=="pressure" or key=="packing" or key=="control" or key=="dress" then
         local kind=(key=="control" or key=="dress") and "pressure" or key
         w.dressing={kind=kind,clean=meta.clean,saturation=0,
             security=math.min(1,.55+.45*quality+(meta.prepared and .1 or 0)),applied=now,
@@ -492,7 +540,7 @@ function T.apply(player,state,w,key,quality,meta)
     return true
 end
 function T.finish(player,state,w,key,quality,plan)
-    if M.requiresMinigame(w,key) then return false end
+    if M.requiresMinigame(w,key) or not T.skillAllowed(player,key) then return false end
     if not T.eligible(state,w,key) then return false end
     local carried={}
     for _,item in ipairs(T.inventory(player:getInventory())) do carried[item]=true end
@@ -545,9 +593,9 @@ function T.fault(w,work,amount)
     w.treatmentPain=math.min(25,(w.treatmentPain or 0)+amount*1.5)
     w.trauma=math.min(.35,(w.trauma or 0)+amount*.006)
 end
-function T.commitWork(player,state,w,key,work,score,preparation)
-    if not T.eligible(state,w,key) or w.procedures[key]~=work or #work.units>=work.total then return false end
-    local plan=T.plan(player,key,work)
+function T.commitWork(player,state,w,key,work,score,preparation,material)
+    if not T.skillAllowed(player,key) or not T.eligible(state,w,key) or w.procedures[key]~=work or #work.units>=work.total then return false end
+    local plan=T.plan(player,key,work,nil,nil,material)
     if not plan then return false end
     local n=#work.units+1
     local target,selected={},{}

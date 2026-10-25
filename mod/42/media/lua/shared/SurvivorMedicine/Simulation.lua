@@ -1,5 +1,5 @@
 local M=require "SurvivorMedicine/Infections"
-local dressingReduction={none=0,ordinary=.05,pressure=.2,packing=.4,temporary=.05}
+local dressingReduction={none=0,adhesive=.025,ordinary=.05,pressure=.2,packing=.4,temporary=.05}
 function M.tourniquet(state,w)
     local device=state and state.tourniquets and state.tourniquets[w.part]
     if device then return device end

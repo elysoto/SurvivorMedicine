@@ -14,7 +14,7 @@ local function known(state,w) return not M.catalog[w.kind].internal or state.exa
 H.wounds=M.Anatomy.wounds
 -- One nested list owns clinical text and its hit targets. Both rendering and
 -- hit testing build from these same rows so wrapping cannot move a menu target.
-local DRESSINGS={"ordinary","pressure","packing","tourniquet","dress","remove","release"}
+local DRESSINGS={"adhesive","ordinary","pressure","packing","tourniquet","dress","remove","release"}
 function H.actionTooltip(key)
     return M.treatmentLabels[key].." <LINE> "..getText(key=="direct" and "UI_SM_ButtonHelp_pressure" or "UI_SM_Action_"..key)
 end
@@ -33,12 +33,14 @@ function H.buttonWidth(width)
     -- Always reserve two slots, even when only one action is available.
     return math.max(0,math.floor((width-28-18-8)/2))
 end
-function H.emergencyButtons(player,state,w,width)
+function H.emergencyButtons(player,state,w,width,patient)
+    patient=patient or player
     local buttons={}
-    local holding=M.runtimeFor(player).pressure==w.id
-    if holding or (M.treatmentKnown(state,w,"direct") and M.T.eligible(state,w,"direct")) then
-        buttons[#buttons+1]={key="direct",label=holding and getText("UI_SM_Button_holding") or M.buttonLabels.direct,
-            tooltip=H.actionTooltip("direct"),icon="direct",disabled=holding}
+    local pressure=M.pressureState(player,w.id,patient)
+    if pressure or (M.treatmentKnown(state,w,"direct") and M.T.eligible(state,w,"direct")) then
+        local label=pressure and getText(pressure=="holding" and "UI_SM_Button_releasePressure" or "UI_SM_Button_cancelPressure") or M.buttonLabels.direct
+        local help=pressure and getText(pressure=="holding" and "UI_SM_Help_releasePressure" or "UI_SM_Help_cancelPressure") or H.actionTooltip("direct")
+        buttons[#buttons+1]={key="direct",label=label,tooltip=help,icon="direct"}
     end
     local d=w.dressing
     if d.kind~="none" then
@@ -47,7 +49,7 @@ function H.emergencyButtons(player,state,w,width)
                 tooltip=getText("UI_SM_ChangeBandage").." <LINE> "..getText("UI_SM_ButtonHelp_change"),icon="ordinary"}
         end
     else
-        for _,key in ipairs({"ordinary","pressure","packing","tourniquet","dress"}) do
+        for _,key in ipairs({"adhesive","ordinary","pressure","packing","tourniquet","dress"}) do
             if M.treatmentKnown(state,w,key) and M.T.eligible(state,w,key) then
                 buttons[#buttons+1]={key="bandage",label=getText("UI_SM_Bandage"),
                     tooltip=getText("UI_SM_Bandage").." <LINE> "..getText("UI_SM_ButtonHelp_bandage"),icon="ordinary"};break
@@ -129,7 +131,7 @@ function H.content(panel,index,width,forTooltip)
                 for _,detail in ipairs(M.WoundSummary.dressingDetails(w,state)) do add(detail.text,42,detail.color,w.id,nil,nil,true) end
             end
         end
-        local emergency=H.emergencyButtons(player,state,w,width)
+        local emergency=H.emergencyButtons(panel:getDoctor(),state,w,width,player)
         if emergency then rows[#rows+1]=emergency end
         local covered=key=="direct"
         for _,dressing in ipairs(DRESSINGS) do if key==dressing and key~="remove" then covered=true;break end end
@@ -262,7 +264,7 @@ function H.header(panel,width)
     elseif warning then add(warning,{1,.4,.45},kind)
     elseif #state.injuries>0 or blood or anemia then add(getText("UI_SM_285"),{1,.8,.45},"activity")
     else
-        local tint=math.max((100-player:getBodyDamage():getHealth())/100,.2)
+        local tint=math.max((100-M.Native.health(player:getBodyDamage()))/100,.2)
         add(panel.healthPanel.javaObject:getDamageStatusString(),{1,1-tint,1-tint})
     end
     if blood and not bloodWarning then
@@ -332,7 +334,7 @@ function H.layout(panel)
     for _,w in ipairs(state.injuries) do
         if M.T.eligible(state,w,"direct") or M.runtimeFor(panel:getPatient()).pressure==w.id then
             local wordWidth=0
-            for _,label in ipairs({M.buttonLabels.direct,getText("UI_SM_Button_holding"),getText("UI_SM_Bandage"),getText("UI_SM_Button_change")}) do
+            for _,label in ipairs({M.buttonLabels.direct,getText("UI_SM_Button_releasePressure"),getText("UI_SM_Button_cancelPressure"),getText("UI_SM_Bandage"),getText("UI_SM_Button_change")}) do
                 for word in string.gmatch(label,"%S+") do wordWidth=math.max(wordWidth,getTextManager():MeasureStringX(UIFont.Small,word)) end
             end
             needed=math.max(needed,left+2*(wordWidth+42)+54+12)
@@ -506,7 +508,7 @@ function H.emergencyClick(panel,id,key,x,y)
 end
 function H.quickTreatment(panel,id,key)
     local player=panel:getPatient();local state=M.state(player);local w=M.find(state,id)
-    if w and M.menuAvailable(state,w,key) then return M.queue(panel:getDoctor(),id,key,false,player) end
+    if w and (M.menuAvailable(state,w,key) or (key=="direct" and M.pressureState(panel:getDoctor(),id,player))) then return M.queue(panel:getDoctor(),id,key,false,player) end
 end
 H.overlays=M.Anatomy.overlays
 function H.install()

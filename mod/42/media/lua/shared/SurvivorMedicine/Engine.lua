@@ -75,7 +75,7 @@ function M.importSnapshot(player,state,index,s,now,daysPerUnit,options)
             -- A region's existing native bandage cannot pay for a new wound.
             -- Only an initial native snapshot imports its original dressing.
             if s.covered and not existing then
-                w.dressing.kind="ordinary"; w.dressing.itemType=s.dressingType
+                w.dressing.kind=s.dressingType=="Base.Bandaid" and "adhesive" or "ordinary"; w.dressing.itemType=s.dressingType
                 -- Inverse of our vanilla life projection; never turn a dirty
                 -- scenario dressing into a freshly applied sterile bandage.
                 w.dressing.clean=s.dirty and .25 or M.clamp(.5+s.bandageLife/60,.5,1)
@@ -131,11 +131,12 @@ function M.applyBurden(player,state,rt)
     end
     local pain,stiffness={},{}
     for _,w in ipairs(state.injuries) do
+        local def=M.catalog[w.kind]
         local burden=(1-w.progress)*w.severity
-        pain[w.part]=(pain[w.part] or 0)+M.catalog[w.kind].pain*burden*M.supportProfile(w).pain+(w.treatmentPain or 0)
-        if M.catalog[w.kind].orthopedic or w.kind=="nerve" or w.kind=="concussion" then
-            stiffness[w.part]=(stiffness[w.part] or 0)+15*burden
-        end
+        pain[w.part]=(pain[w.part] or 0)+def.pain*burden*M.supportProfile(w).pain+(w.treatmentPain or 0)
+        local strain=M.limb(w.part) and def.limbStrain
+            or ((def.orthopedic or w.kind=="nerve" or w.kind=="concussion") and 15 or 0)
+        if strain>0 then stiffness[w.part]=(stiffness[w.part] or 0)+strain*burden end
     end
     local parts=player:getBodyDamage():getBodyParts()
     for i=0,parts:size()-1 do
@@ -145,10 +146,35 @@ function M.applyBurden(player,state,rt)
         -- Remove only our previous contribution, preserving changes by exercise,
         -- analgesics and other mods instead of resetting native pain each frame.
         part:setAdditionalPain(M.clamp(part:getAdditionalPain()-(rt.pain[i] or 0)+p,0,100))
-        part:setStiffness(M.clamp(part:getStiffness()-(rt.stiffness[i] or 0)+s,0,100))
+        -- Injury strain persists until healing reduces it. Native recovery can
+        -- consume its previous value, but must not erase an unhealed injury.
+        part:setStiffness(M.clamp(part:getStiffness()-(rt.stiffness[i] or 0)+s,s,100))
         rt.pain[i],rt.stiffness[i]=p,s
     end
     state.ownedPain=rt.pain; state.ownedStiffness=rt.stiffness
+end
+
+-- Write a native strain floor, rather than an owned temporary contribution.
+-- Once released, no floor is applied: Java's ordinary stiffness recovery keeps
+-- the accumulated strain, including its normal interaction with exercise.
+function M.applyTourniquetStrain(player,state,rt,now)
+    local parts=player:getBodyDamage():getBodyParts();local seen={}
+    local function apply(index,device)
+        if seen[index] or not M.limb(index) then return end
+        seen[index]=true
+        local part=parts:get(index)
+        local strain=math.min(100,math.max(0,now-device.applied))
+        local owned=rt.stiffness and rt.stiffness[index] or 0
+        part:setStiffness(math.min(100,math.max(part:getStiffness(),owned+strain)))
+    end
+    for index,device in pairs(state.tourniquets or {}) do apply(index,device) end
+    -- The Only Cure's recognized external devices use the same regional clock.
+    for _,w in ipairs(state.injuries) do
+        if not seen[w.part] then
+            local device=M.tourniquet(state,w)
+            if device then apply(w.part,device) end
+        end
+    end
 end
 
 function M.isCold(player)
@@ -210,6 +236,7 @@ function M.update(player)
     state.last=now
     if damage>0 then player:getBodyDamage():ReduceGeneralHealth(damage) end
     M.applyBurden(player,state,rt)
+    M.applyTourniquetStrain(player,state,rt,now)
     M.Care.transitions(player,state,rt)
     local warning=M.urgent(state,true)
     if warning and rt.lastWarning~=warning then

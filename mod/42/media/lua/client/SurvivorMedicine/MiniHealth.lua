@@ -6,7 +6,7 @@ local Art=require "SurvivorMedicine/MiniHealthArt"
 local Mini=ISPanel:derive("SMMiniHealth")
 M.MiniHealth=Mini
 Mini.instances={}
-Mini.sizes={small={body=180},medium={body=220},large={body=260},xl={body=320},xxl={body=400},xxxl={body=480}}
+Mini.sizes={tiny={body=140},small={body=180},medium={body=220},large={body=260},xl={body=320},xxl={body=400},xxxl={body=480}}
 local colours={blood={1,.18,.18},infection={1,.86,.12},bone={.2,.8,1},normal={.78,.86,.80}}
 -- Native masks share their atlas origin with the Health tab. Use their actual
 -- bounds for targeting; the previous rectangular illustration map did not fit.
@@ -60,11 +60,11 @@ function Mini:makeFigure()
 end
 function Mini:new(player)
     local data=player:getModData()
-    if not data.SM_MiniHealthUI then
-        data.SM_MiniHealthUI={size="medium",opacity=.85,locked=false}
+    if not data.SM_MiniHealthPreferences then
+        data.SM_MiniHealthPreferences={size="large",opacity=.85,locked=false}
     end
     local o=ISPanel.new(self,0,0,230,100)
-    o.character=player; o.playerNum=player:getPlayerNum(); o.settings=data.SM_MiniHealthUI
+    o.character=player; o.playerNum=player:getPlayerNum(); o.settings=data.SM_MiniHealthPreferences
     o:makeFigure()
     o.background=false; o.selected=nil; o.hoverPart=nil
     o:layout()
@@ -147,7 +147,7 @@ function Mini:settingsMenu(context)
         function(panel) panel:setPreference("locked",not panel.settings.locked) end)
     local sizeOption=context:addOption(getText("UI_SM_305"))
     local sizes=ISContextMenu:getNew(context); context:addSubMenu(sizeOption,sizes)
-    for _,key in ipairs({"small","medium","large","xl","xxl","xxxl"}) do
+    for _,key in ipairs({"tiny","small","medium","large","xl","xxl","xxxl"}) do
         sizes:addOption(M.sizeName(key)..(self.settings.size==key and getText("UI_SM_006") or ""),self,Mini.setPreference,"size",key)
     end
     local opacityOption=context:addOption(getText("UI_SM_290"))
@@ -268,7 +268,7 @@ function Mini:infoLines()
             for _,text in ipairs(M.WoundSummary.consolidated(self.character,state,w)) do lines[#lines+1]=text end
         end
     else
-        for _,entry in ipairs({{getText("UI_SM_Health"),self.character:getBodyDamage():getHealth()},
+        for _,entry in ipairs({{getText("UI_SM_Health"),M.Native.health(self.character:getBodyDamage())},
             {getText("UI_SM_Blood"),state.blood},{getText("UI_SM_337"),state.cells}}) do
             lines[#lines+1]=string.format("%s: %.0f%%",entry[1],entry[2])
         end
@@ -353,7 +353,7 @@ function Mini:prerender()
         self:drawTextureScaled(getTexture("media/ui/inventoryPanes/Button_Gear.png"),gx+3,gy+3,w-6,h-6,
             math.max(.75,a),.9,.94,.92)
     end
-    local health=self.character:getBodyDamage():getHealth()
+    local health=M.Native.health(self.character:getBodyDamage())
     self:bar(health,4,health<30 and colours.blood or {.55,.9,.62},health<30)
     self:bar(state.blood,self.width-22,colours.blood,state.blood<35)
     self:bar(state.cells,self.width-10,{.95,.56,.26},state.cells<30)

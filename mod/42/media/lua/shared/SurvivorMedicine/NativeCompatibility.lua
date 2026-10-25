@@ -21,6 +21,13 @@ function N.read(part,name,...)
     return fn(part,...)
 end
 
+-- Our own health display keeps native health separate from the blood bars.
+function N.health(damage)
+    if not M.option("ReportBloodAsHealth") then return damage:getHealth() end
+    local read=N.body and N.body.getHealth or damage.getHealth
+    return read(damage)
+end
+
 local function owned(object)
     if not M.enabled then return end
     local player=object:getParentChar()
@@ -170,6 +177,14 @@ function N.install(player)
             if not owned(damage) then return original(damage,...) end
             return read(damage,...)
         end
+    end
+    for _,name in ipairs({"getHealth","getOverallBodyHealth"}) do
+        hook(name,function(damage)
+            local health=N.body[name](damage)
+            if not M.option("ReportBloodAsHealth") then return health end
+            local _,state=owned(damage)
+            return math.min(health,state.blood)
+        end)
     end
     for name,getter in pairs(bodyFlags) do
         hook(name,function(damage,index) return bodyPart(damage,index)[getter](bodyPart(damage,index)) end)

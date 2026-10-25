@@ -74,7 +74,7 @@ local function receiveAction(action,data)
     action.netDuration=data.duration;action.traits=data.traits;action.baseQuality=data.traits and data.traits.preparation
     action.subject=data.subject;action.work=data.work;action.careful=data.careful==true
     if data.target then action.target=N.findItem(action.character,data.target) or action.target end
-    if action.id then action.plan=M.T.plan(action.character,action.key,action.work) end
+    if action.id then action.plan=M.T.plan(action.character,action.key,action.work,nil,nil,action.material) end
     M.bindTreatmentAction(action,true)
     if action.careful then
         action.game=M.ProcedureGame:new(action);action.game:initialise();action.game:addToUIManager()
@@ -94,7 +94,7 @@ function N.startAction(action,clinic)
         action:setActionAnim(CharacterActionAnims.Bandage);action.character:reportEvent("EventBandage")
         action:setOverrideHandModels(nil,nil)
     else M.startTreatmentAnim(action) end
-    local a={key=action.key,careful=action.careful==true}
+    local a={key=action.key,careful=action.careful==true,material=action.material}
     if clinic then a.item=action.target:getID() end
     if not clinic or medicine then a.patient=patient:getOnlineID();a.injury=action.id end
     N.request(action.character,medicine and "medicine" or (clinic and "clinic" or "begin"),a,function(data) receiveAction(action,data) end)
@@ -109,9 +109,10 @@ function N.checkpoint(action,score)
         N.replace(action.work,data.work);action.committed=data.committed
         M.Audio.play(action.character,"checkpoint")
         if data.target then action.target=N.findItem(action.character,data.target) or action.target end
-        if action.id then action.plan=M.T.plan(action.character,action.key,action.work) end
+        if action.id then action.plan=M.T.plan(action.character,action.key,action.work,nil,nil,action.material) end
         local game=action.game
         if game then
+            game:recordQuality(unit)
             game.logic.blocked=false;game.logic.pending=nil;game.logic.feedback=nil;game.logic:reset()
             if action.work.kind=="suture" or action.work.kind=="control" then game:startSutureFinish(unit) end
             if action.work.kind=="reduce" and action.committed then game.reductionFinish={elapsed=0} end

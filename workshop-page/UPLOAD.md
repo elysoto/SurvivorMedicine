@@ -44,7 +44,7 @@ The game mod remains v1.0.0. No game world, save selection or Workshop source wa
 
 ## Description size check
 
-Steam permits an 8,000-byte Workshop description. Keep the final UTF-8 payload below that limit, including BBCode, links and newlines. The text-only copy is 7850 bytes. The illustrated template fits six 300-character URLs below the limit; longer real URLs are checked by embed_media.py and may require shorter copy. Check the assembled upload text, not the rendered HTML or the whole workshop.txt file. No live UI test is required by this packaging step.
+Steam permits an 8,000-byte Workshop description. Keep the final UTF-8 payload below that limit, including BBCode, links and newlines. The text-only copy is 7848 bytes. The illustrated template fits six 300-character URLs below the limit; longer real URLs are checked by embed_media.py and may require shorter copy. Check the assembled upload text, not the rendered HTML or the whole workshop.txt file. No live UI test is required by this packaging step.
 
 ## Bleeding survival tables
 

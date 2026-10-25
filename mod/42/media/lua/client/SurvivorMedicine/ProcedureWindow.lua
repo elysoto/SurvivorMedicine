@@ -1,5 +1,6 @@
 require "ISUI/ISCollapsableWindow"
 require "ISUI/ISPanel"
+require "ISUI/ISToolTip"
 local M=require "SurvivorMedicine/ProcedureLogic"
 local P=M.P
 local Game=ISCollapsableWindow:derive("SMProcedureGame")
@@ -51,6 +52,7 @@ function Game:new(action)
     o.logic=P.Logic.new(action.work,action.traits,function(score)
         local unit=o.logic.unit
         local ok=action:checkpoint(score)
+        if ok then o:recordQuality(unit) end
         if ok and (action.work.kind=="suture" or action.work.kind=="control") then o:startSutureFinish(unit) end
         if ok and action.work.kind=="reduce" and #action.work.units==action.work.total then
             -- Briefly show the seated head. Work is already paid and must not
@@ -135,7 +137,26 @@ local function ease(value)
     local t=M.clamp(value,0,1)
     return t*t*(3-2*t)
 end
-function Game:hasFinishAnimation() return self.sutureFinish~=nil or self.reductionFinish~=nil end
+function Game:hasFinishAnimation() return self.sutureFinish~=nil or self.reductionFinish~=nil or (self.qualityFinish or 0)>0 end
+local function qualityRating(value)
+    if value>=.85 then return getText("UI_SM_QualityExcellent"),{.4,.83,.55} end
+    if value>=.65 then return getText("UI_SM_QualityGood"),{.55,.8,.85} end
+    if value>=.4 then return getText("UI_SM_QualityFair"),{.94,.73,.34} end
+    return getText("UI_SM_QualityPoor"),{.95,.43,.38}
+end
+function Game:recordQuality(unit)
+    local saved=self.work.units[unit]
+    if not saved then return end
+    local final=#self.work.units==self.work.total
+    local label,color=qualityRating(final and P.mean(self.work) or saved.quality)
+    local key=final and (self.actionOwner.subject and "UI_SM_WorkQualityResult" or "UI_SM_QualityResult") or "UI_SM_StepQuality"
+    self.qualityFeedback={text=getText(key,label),color=color,remaining=final and 2.6 or 2}
+    if final then self.qualityFinish=2.6 end
+end
+function Game:removeFromUIManager()
+    if self.info then self.info:hidePreparationTip() end
+    ISCollapsableWindow.removeFromUIManager(self)
+end
 function Game:startSutureFinish(unit)
     -- Pay/commit exactly once at release. The short finish is presentation only;
     -- interruption keeps the stitch, while resumed work starts already settled.
@@ -168,6 +189,13 @@ function Game:updateReduction(dt)
         if self.reductionFinish.elapsed>=.75 then self.reductionFinish=nil end
     end
 end
+function Game:updateQuality(dt)
+    self.qualityFinish=math.max(0,(self.qualityFinish or 0)-dt)
+    if self.qualityFeedback then
+        self.qualityFeedback.remaining=self.qualityFeedback.remaining-dt
+        if self.qualityFeedback.remaining<=0 then self.qualityFeedback=nil end
+    end
+end
 function Game:update()
     ISCollapsableWindow.update(self)
     local now=getTimestampMs()
@@ -180,6 +208,7 @@ function Game:update()
         self:updateExploration(dt)
         self:updateSuturing(dt)
         self:updateReduction(dt)
+        self:updateQuality(dt)
     end
     -- A pending checkpoint blocks input while the server commits it; it is
     -- not a failed procedure and must retain its timed action and session.
@@ -212,10 +241,27 @@ function Game:prerender()
     self:drawRect(16,footer,(self.width-32)*progress,5,1,.3,.7,.58)
 end
 function Info:onMouseWheel(delta)
+    self:hidePreparationTip()
     local minimum=math.min(0,self.height-self:getScrollHeight())
     self:setYScroll(M.clamp(self:getYScroll()-delta*self.line*3,minimum,0))
     return true
 end
+function Info:hidePreparationTip()
+    if self.preparationTip then self.preparationTip:removeFromUIManager();self.preparationTip=nil end
+end
+function Info:onMouseMove(dx,dy)
+    local y=self:getMouseY()-self:getYScroll()
+    if self.preparationTop and y>=self.preparationTop and y<self.preparationBottom then
+        if not self.preparationTip then
+            local tip=ISToolTip:new();tip:initialise();tip.owner=self
+            tip.name=getText("UI_SM_PreparationTitle");tip.description=getText("UI_SM_PreparationHelp")
+            tip.maxLineWidth=380;tip:setVisible(true);tip:setAlwaysOnTop(true);tip:addToUIManager()
+            self.preparationTip=tip
+        end
+    else self:hidePreparationTip() end
+    return true
+end
+function Info:onMouseMoveOutside(dx,dy) self:hidePreparationTip() end
 function Info:prerender()
     local a=self.owner.actionOwner
     local work=self.owner.work
@@ -235,7 +281,14 @@ function Info:prerender()
     if feedback then y=Game.wrapped(self,feedback,x,y+self.line/2,self.width-22,.8,.86,.88) end
     y=y+self.line/2
     y=Game.wrapped(self,string.format(getText("UI_SM_158"),a.traits.skill),x,y,self.width-22,.75,.8,.84)
+    self.preparationTop=y
     y=Game.wrapped(self,string.format(getText("UI_SM_317"),a.traits.preparation*100),x,y,self.width-22,.75,.8,.84)
+    self.preparationBottom=y
+    local quality=self.owner.qualityFeedback
+    if quality then
+        local c=quality.color
+        y=Game.wrapped(self,quality.text,x,y+self.line/2,self.width-22,c[1],c[2],c[3])
+    end
     if work.findings then
         for _,finding in ipairs(work.findings) do y=Game.wrapped(self,finding,x,y+self.line/2,self.width-22,.9,.75,.55) end
     end
@@ -713,10 +766,12 @@ function Field:instrument(l,k)
         self:stroke(a,{x=p.x+.035,y=p.y-.06},{.82,.9,.85},8)
         self:stroke(a,{x=p.x+.035,y=p.y-.06},{.3,.69,.8},3)
         self:metal({x=p.x+.035,y=p.y-.06},p,2)
-        if l.held then
+        if (l.cleanPressure or 0)>.08 then
+            local dirty=l.cleanRunoff or 1
+            local flowColor={.52-dirty*.18,.85-dirty*.35,.93-dirty*.48}
             for i=1,5 do
                 local t=(i+(l.time*5)%1)/6
-                self:oval({x=p.x-.005*t,y=p.y+.08*t},.002,.005,{.52,.85,.93},.8*(1-t))
+                self:oval({x=p.x-.005*t,y=p.y+.08*t},.002,.005,flowColor,l.cleanPressure*(1-t))
             end
         end
     elseif k=="explore" then
@@ -1229,15 +1284,20 @@ function Field:prerender()
         end
     elseif k=="clean" then
         for i,p in ipairs(pts) do
-            if not l.covered[i] then
-                for j=1,6 do self:oval({x=p.x+.014*math.sin(j*3),y=p.y+.024*math.cos(j*2)},.008,.012,{.27,.29,.16}) end
-            else self:oval(p,.035,.07,{.42,.73,.78},.18) end
-            self:mark(p,nil,l.covered[i])
+            local load=l.cleanLoads[i]
+            for j=1,6 do
+                local edge=P.woundAt(l.work,M.clamp((p.y-P.shape(l.work).top)/(P.shape(l.work).bottom-P.shape(l.work).top)+.018*math.cos(j*2),0,1))
+                local x=M.clamp(p.x+.009*math.sin(j*3),edge.left+.001,edge.right-.001)
+                self:oval({x=x,y=edge.y},.0035,.006,{.34,.32,.19},load*.85)
+            end
+            if load<1 then self:oval(p,.014,.026,{.42,.73,.78},(1-load)*.15) end
         end
-        for i=1,#l.work.units do
-            local center=P.cleanCenter(l.work,i)
-            self:oval(center,math.max(.01,(center.right-center.left)*.2),.035,{.7,.55,.46},.18)
-        end
+        -- Pressure has a broad skill-dependent green band; no numeric target.
+        local x,y,w,h=.82*self.width,.29*self.height,10,.36*self.height
+        self:drawRect(x,y,w,h,.8,.16,.2,.21)
+        self:drawRect(x,y+h*(1-l.cleanBand[2]),w,h*(l.cleanBand[2]-l.cleanBand[1]),.8,.32,.72,.45)
+        self:drawRect(x-3,y+h*(1-l.cleanPressure)-2,w+6,4,1,.91,.93,.86)
+        self:drawTextCentre(getText("UI_SM_IrrigationGauge"),x+w/2,y+h+8,.75,.82,.82,1,UIFont.Small)
     elseif k=="dress" then
         local pad=P.dressingBounds(l.work)
         local tight=l.phase=="tension" and M.clamp(l.tension/.6,0,1) or 0

@@ -26,7 +26,7 @@ function M.medicines(self)
     end
     if count==0 then context:addOption(getText("UI_SM_274")).notAvailable=true end
 end
-M.treatmentLabels={wash=getText("UI_SM_501"),washSoap=getText("UI_SM_504"),iodine=getText("UI_SM_209"),elastic=getText("UI_SM_134"),sling=getText("UI_SM_048"),cast=getText("UI_SM_038"),uncast=getText("UI_SM_100"),disinfect=getText("UI_SM_112"),plantain=getText("UI_SM_311"),garlic=getText("UI_SM_165"),comfrey=getText("UI_SM_086"),examine=getText("UI_SM_135"),direct=getText("UI_SM_107"),ordinary=getText("UI_SM_124"),pressure=getText("UI_SM_320"),packing=getText("UI_SM_301"),
+M.treatmentLabels={adhesive=getItemName("Base.Bandaid"),wash=getText("UI_SM_501"),washSoap=getText("UI_SM_504"),iodine=getText("UI_SM_209"),elastic=getText("UI_SM_134"),sling=getText("UI_SM_048"),cast=getText("UI_SM_038"),uncast=getText("UI_SM_100"),disinfect=getText("UI_SM_112"),plantain=getText("UI_SM_311"),garlic=getText("UI_SM_165"),comfrey=getText("UI_SM_086"),examine=getText("UI_SM_135"),direct=getText("UI_SM_107"),ordinary=getText("UI_SM_124"),pressure=getText("UI_SM_320"),packing=getText("UI_SM_301"),
     tourniquet=getText("UI_SM_474"),remove=getText("UI_SM_348"),release=getText("UI_SM_344"),clean=getText("UI_SM_210"),support=getText("UI_SM_424"),
     unsupport=getText("UI_SM_354"),warm=getText("UI_SM_329"),reduce=getText("UI_SM_340"),extract=getText("UI_SM_351"),debride=getText("UI_SM_347"),
     drain=getText("UI_SM_120"),rework=getText("UI_SM_380"),control=getText("UI_SM_093"),explore=getText("UI_SM_144"),

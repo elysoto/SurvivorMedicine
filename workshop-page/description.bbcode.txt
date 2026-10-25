@@ -41,13 +41,13 @@ Approximate world-clock hours:minutes: full health, standard severity, resting/h
 [tr][th]Treatment[/th][th]1[/th][th]2[/th][th]3[/th][/tr]
 [tr][td]None[/td][td]3:42[/td][td]1:27[/td][td]0:57[/td][/tr]
 [tr][td]Bandage[/td][td]4:20[/td][td]1:34[/td][td]1:01[/td][/tr]
-[tr][td]Pressure dressing[/td][td]Survives[/td][td]2:10[/td][td]1:20[/td][/tr]
+[tr][td]Pressure bandage[/td][td]Survives[/td][td]2:10[/td][td]1:20[/td][/tr]
 [tr][td]Wound packing[/td][td]Survives[/td][td]Survives[/td][td]2:37[/td][/tr]
 [/table]
 Dressings applied immediately and maintained. Direct pressure, tourniquets or surgery may buy time or be necessary to stop bleeding. Severity, hydration, activity and dressing condition affect survival. Comparisons, not guarantees.
 
 [h2]Treatment and Careful minigames[/h2]
-Remove a bandage/cast before invasive care; removal takes time and may expose bleeding. Remove abscess packing before irrigation. Nothing is silently removed.
+Covered procedures stay visible. Selecting one queues cast/dressing removal, then treatment. Removal takes time and may expose bleeding; cut casts are spent.
 Careful minigames cover wound care, surgery, joint/fracture treatment and antibiotic production. See the animated gallery.
 
 [h2]Field Medical Pack[/h2]

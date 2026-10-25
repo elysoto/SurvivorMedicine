@@ -57,7 +57,7 @@ local function plan(action,spec,player,w,key)
 end
 local function validate(action,spec,player,state,w,key)
     if spec.minigame~=false and M.requiresMinigame(w,key) then return false end
-    if not w or not M.T.eligible(state,w,key) or (spec.accept and not spec.accept(w,action)) then return false end
+    if not w or not M.T.skillAllowed(player,key) or not M.T.eligible(state,w,key) or (spec.accept and not spec.accept(w,action)) then return false end
     if isServer() then
         if not M.Net.canNativeTreat(player,action.otherPlayer,action.bodyPart:getIndex()) then return false end
     elseif ISHealthPanel.DidPatientMove(player,action.otherPlayer,action.bandagedPlayerX,action.bandagedPlayerY) then return false end
@@ -78,11 +78,14 @@ local function poulticePlan(a,p,w,k)
     if inGroup(a.item,k) then return {{item=a.item,consume=true,group=k}} end
 end
 local specs={
-    {class=ISApplyBandage,key=function(a) return a.doIt and "ordinary" or "remove" end,
+    {class=ISApplyBandage,key=function(a)
+        if not a.doIt then return "remove" end
+        return a.item and a.item:getFullType()=="Base.Bandaid" and "adhesive" or "ordinary"
+    end,
         accept=function(w,a) return not a.doIt or w.dressing.kind=="none" end,
         plan=function(a,p,w,k)
             if k=="remove" then return {} end
-            if a.item then return {{item=a.item,consume=true,group="dressing"}} end
+            if a.item then return {{item=a.item,consume=true,group=k=="adhesive" and "adhesive" or "dressing"}} end
         end,
         finish=function(a,p,s,w,k,quality,supplies)
             local result=M.T.finish(p,s,w,k,quality,supplies)
@@ -102,7 +105,7 @@ local specs={
         minigame=false,
         accept=function(w) return w.kind=="burn" and M.burnNeedsWash(w) end,
         plan=function(a)
-            if a.bandage and a.bandage:getBandagePower()>=2 then return {{item=a.bandage,consume=true,group="dressing"}} end
+            if a.bandage and a.bandage:getBandagePower()>=2 then return {{item=a.bandage,consume=true,group=k=="adhesive" and "adhesive" or "dressing"}} end
         end,
         finish=function(a,p,s,w,k,quality,supplies)
             local meta=M.T.materials(supplies,M.T.source(p,s,w));meta.mechanicalOnly=true
@@ -203,8 +206,23 @@ for _,spec in ipairs(specs) do
     function class:new(...)
         local action=originalNew(self,...)
         local player,state,w,key,owned=select(action,spec)
-        if owned then action.maxTime=action:getDuration() end
+        if owned then
+            action.maxTime=action:getDuration()
+            action.stopOnWalk=not M.canWalkTreatment(player,action.otherPlayer,w,key,false)
+            action.stopOnRun=true;action.stopOnAim=true
+        end
         return action
+    end
+    if class==ISApplyBandage then
+        local nativeStart=class.start
+        function class:start()
+            nativeStart(self)
+            local player,state,w,key,owned=select(self,spec,true)
+            if owned and M.canWalkTreatment(player,self.otherPlayer,w,key,false) then
+                self:setActionAnim("SMWalkTreat")
+                self:setAnimVariable("BandageType",ISHealthPanel.getBandageType(self.bodyPart))
+            end
+        end
     end
     function class:complete()
         if self.smTreatmentFinished then return self.smTreatmentResult end

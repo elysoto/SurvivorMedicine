@@ -12,5 +12,16 @@
   "Sandbox_SurvivorMedicine_MinimumRemedyStrength": "Minimum whole-dose remedy strength (0.10 = 10%)",
   "Sandbox_SurvivorMedicine_RichInfections": "Abscesses, spreading infection and persistent wound sources",
   "Sandbox_SurvivorMedicine_MedicineOverrides": "Medicine powers: Module.Item=50;Module.Other=0",
-  "Sandbox_SurvivorMedicine_RequireMinigames": "Require minigames"
+  "Sandbox_SurvivorMedicine_RequireMinigames": "Require minigames",
+  "Sandbox_SurvivorMedicine_RequireFirstAid": "Require First Aid levels",
+  "Sandbox_SurvivorMedicine_PackingFirstAid": "Wound packing: minimum First Aid",
+  "Sandbox_SurvivorMedicine_ExtractionFirstAid": "Fragment extraction: minimum First Aid",
+  "Sandbox_SurvivorMedicine_JointReductionFirstAid": "Joint reduction: minimum First Aid",
+  "Sandbox_SurvivorMedicine_SuturingFirstAid": "Suturing: minimum First Aid",
+  "Sandbox_SurvivorMedicine_DrainageFirstAid": "Abscess drainage: minimum First Aid",
+  "Sandbox_SurvivorMedicine_DebridementFirstAid": "Debridement: minimum First Aid",
+  "Sandbox_SurvivorMedicine_BleedingControlFirstAid": "Surgical bleeding control: minimum First Aid",
+  "Sandbox_SurvivorMedicine_TissueRepairFirstAid": "Tissue repair: minimum First Aid",
+  "Sandbox_SurvivorMedicine_ReportBloodAsHealth": "Include blood loss in reported health",
+  "Sandbox_SurvivorMedicine_ReportBloodAsHealth_tooltip": "Lua health readers receive the lower of native health and blood percentage. Stored health and blood stay unchanged. Java health readers may still show native health."
 }

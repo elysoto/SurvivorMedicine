@@ -7,7 +7,14 @@ local C=M.Clinic
 local transfer=ISTransferAction.transferItem
 function ISTransferAction:transferItem(character,item,srcContainer,destContainer,dropSquare)
     local result=transfer(self,character,item,srcContainer,destContainer,dropSquare)
-    if M.enabled and M.authority(character) and result then C.registerLocation(result,character) end
+    if M.enabled and result then
+        -- Instant transfers can bypass the client's timed-action queue. Only
+        -- a completed transfer releases pressure; previews/failed moves do not.
+        if M.releasePressureFor and instanceof(character,"IsoPlayer") and character:isLocalPlayer() then
+            M.releasePressureFor({character=character})
+        end
+        if M.authority(character) then C.registerLocation(result,character) end
+    end
     return result
 end
 local drop=ISDropWorldItemAction.complete

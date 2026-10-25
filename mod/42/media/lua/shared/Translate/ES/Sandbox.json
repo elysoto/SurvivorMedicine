@@ -12,5 +12,16 @@
   "Sandbox_SurvivorMedicine_MinimumRemedyStrength": "Potencia mínima por dosis completa (0,10 = 10%)",
   "Sandbox_SurvivorMedicine_RichInfections": "Abscesos, infección extendida y focos persistentes",
   "Sandbox_SurvivorMedicine_MedicineOverrides": "Potencia de medicinas: Module.Item=50;Module.Other=0",
-  "Sandbox_SurvivorMedicine_RequireMinigames": "Minijuegos obligatorios"
+  "Sandbox_SurvivorMedicine_RequireMinigames": "Minijuegos obligatorios",
+  "Sandbox_SurvivorMedicine_RequireFirstAid": "Exigir niveles de primeros auxilios",
+  "Sandbox_SurvivorMedicine_PackingFirstAid": "Taponamiento: primeros auxilios mínimos",
+  "Sandbox_SurvivorMedicine_ExtractionFirstAid": "Extracción de fragmentos: primeros auxilios mínimos",
+  "Sandbox_SurvivorMedicine_JointReductionFirstAid": "Reducción articular: primeros auxilios mínimos",
+  "Sandbox_SurvivorMedicine_SuturingFirstAid": "Sutura: primeros auxilios mínimos",
+  "Sandbox_SurvivorMedicine_DrainageFirstAid": "Drenaje de absceso: primeros auxilios mínimos",
+  "Sandbox_SurvivorMedicine_DebridementFirstAid": "Desbridamiento: primeros auxilios mínimos",
+  "Sandbox_SurvivorMedicine_BleedingControlFirstAid": "Hemostasia quirúrgica: primeros auxilios mínimos",
+  "Sandbox_SurvivorMedicine_TissueRepairFirstAid": "Reparación de tejidos: primeros auxilios mínimos",
+  "Sandbox_SurvivorMedicine_ReportBloodAsHealth": "Incluir pérdida de sangre en la salud indicada",
+  "Sandbox_SurvivorMedicine_ReportBloodAsHealth_tooltip": "Las lecturas de salud en Lua reciben el menor valor entre la salud nativa y el porcentaje de sangre. La salud y la sangre reales no cambian. Las lecturas en Java pueden seguir mostrando la salud nativa."
 }

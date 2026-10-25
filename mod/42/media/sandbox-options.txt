@@ -12,3 +12,14 @@ option SurvivorMedicine.MiniHealth { type = boolean, default = true, page = Surv
 option SurvivorMedicine.MinimumRemedyStrength { type = double, min = 0.0, max = 1.0, default = 0.10, page = SurvivorMedicine, translation = SurvivorMedicine_MinimumRemedyStrength, }
 option SurvivorMedicine.RichInfections { type = boolean, default = true, page = SurvivorMedicine, translation = SurvivorMedicine_RichInfections, }
 option SurvivorMedicine.MedicineOverrides { type = string, default = , page = SurvivorMedicine, translation = SurvivorMedicine_MedicineOverrides, }
+
+option SurvivorMedicine.RequireFirstAid { type = boolean, default = false, page = SurvivorMedicine, translation = SurvivorMedicine_RequireFirstAid, }
+option SurvivorMedicine.PackingFirstAid { type = integer, min = 0, max = 10, default = 2, page = SurvivorMedicine, translation = SurvivorMedicine_PackingFirstAid, }
+option SurvivorMedicine.ExtractionFirstAid { type = integer, min = 0, max = 10, default = 2, page = SurvivorMedicine, translation = SurvivorMedicine_ExtractionFirstAid, }
+option SurvivorMedicine.JointReductionFirstAid { type = integer, min = 0, max = 10, default = 2, page = SurvivorMedicine, translation = SurvivorMedicine_JointReductionFirstAid, }
+option SurvivorMedicine.SuturingFirstAid { type = integer, min = 0, max = 10, default = 2, page = SurvivorMedicine, translation = SurvivorMedicine_SuturingFirstAid, }
+option SurvivorMedicine.DrainageFirstAid { type = integer, min = 0, max = 10, default = 3, page = SurvivorMedicine, translation = SurvivorMedicine_DrainageFirstAid, }
+option SurvivorMedicine.DebridementFirstAid { type = integer, min = 0, max = 10, default = 3, page = SurvivorMedicine, translation = SurvivorMedicine_DebridementFirstAid, }
+option SurvivorMedicine.BleedingControlFirstAid { type = integer, min = 0, max = 10, default = 3, page = SurvivorMedicine, translation = SurvivorMedicine_BleedingControlFirstAid, }
+option SurvivorMedicine.TissueRepairFirstAid { type = integer, min = 0, max = 10, default = 4, page = SurvivorMedicine, translation = SurvivorMedicine_TissueRepairFirstAid, }
+option SurvivorMedicine.ReportBloodAsHealth { type = boolean, default = false, page = SurvivorMedicine, translation = SurvivorMedicine_ReportBloodAsHealth, }

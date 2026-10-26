@@ -1,14 +1,24 @@
 require "Items/ProceduralDistributions"
--- Starter loot is deliberately rare; established cultures are retained by production.
--- These are relative loot weights, not percentages; sandbox loot settings still apply.
-for _,name in ipairs({"MedicalClinicDrugs","MedicalStorageDrugs","MedicalStorageTools"}) do
+-- Relative weights, not percentages. Keep vanilla and other mods' entries.
+local supplies={ElasticBandage=4,CastKit=2,Iodine=3,PressurePad=3,BurnDressing=3,Sling=2,Irrigation=3}
+local function add(name,items)
     local distribution=ProceduralDistributions.list[name]
-    if distribution then
-        for id,weight in pairs({ElasticBandage=2,CastKit=.6,Iodine=1.5,AssayKit=.2,
-            PressurePad=.6,BurnDressing=.6,Sling=.6,Irrigation=.6}) do
-            table.insert(distribution.items,"SurvivorMedicine."..id);table.insert(distribution.items,weight)
-        end
-        table.insert(distribution.items,"SurvivorMedicine.Culture"); table.insert(distribution.items,.1)
-        table.insert(distribution.items,"SurvivorMedicine.ClinicManual"); table.insert(distribution.items,.2)
+    if not distribution then return end
+    for id,weight in pairs(items) do
+        table.insert(distribution.items,"SurvivorMedicine."..id)
+        table.insert(distribution.items,weight)
     end
 end
+-- Clinics use both lists; medicalstorage also draws from ClinicTools.
+for _,name in ipairs({"MedicalClinicDrugs","MedicalClinicTools","MedicalStorageDrugs","MedicalStorageTools"}) do
+    add(name,supplies)
+    -- Production equipment and verified starters remain rare.
+    add(name,{AssayKit=.2,Culture=.1,ClinicManual=.2})
+end
+for _,name in ipairs({"MedicalOfficeCounter","DoctorTools","NurseTools","ArmyStorageMedical"}) do add(name,supplies) end
+for _,name in ipairs({"MedicalClinicOutfit","MedicalStorageOutfit"}) do
+    add(name,{ElasticBandage=3,CastKit=1,Sling=2})
+end
+add("MedicalCabinet",{ElasticBandage=1.5,Iodine=1,PressurePad=1.5,BurnDressing=1,Sling=.5})
+add("StoreShelfMedical",{ElasticBandage=3,Iodine=2,PressurePad=2,BurnDressing=2,Sling=1})
+add("MedicalOfficeBooks",{ClinicManual=.2})

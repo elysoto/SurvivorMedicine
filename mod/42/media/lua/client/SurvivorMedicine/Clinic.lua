@@ -90,11 +90,36 @@ function C.queue(player,target,key,careful)
     if not ok then M.tell(player,reason); return end
     ISTimedActionQueue.add(A:new(player,target,key,careful))
 end
+function C.addColdPackOption(context,doctor,patient,index,pack)
+    if doctor~=patient or not M.Cold.available(patient,index) then return end
+    if not pack then
+        for _,item in ipairs(C.items(doctor)) do if item:getFullType()=="Base.Coldpack" then pack=item;break end end
+    end
+    local option=context:addOption(getText("UI_SM_ColdPack"),doctor,pack and C.queue or nil,pack,"coldpack"..index,false)
+    -- Vanilla hides an empty region menu before our extra action is appended.
+    context:setVisible(true)
+    option.notAvailable=not pack
+    option.iconTexture=pack and pack:getTex() or getTexture("media/textures/Item_Coldpack.png")
+    local tip=ISToolTip:new();tip:initialise();tip.name=getText("UI_SM_ColdPack");tip.maxLineWidth=360
+    tip.description=getText("UI_SM_ColdPackHelp").." <LINE> "..getItemName("Base.Coldpack").." x1"
+    option.toolTip=tip
+end
 function C.menu(context,player,item)
     -- Container ModData packets update the batch, not its localized display.
     -- Refresh from that authoritative state before constructing inventory care.
     M.Lab.refresh(item)
     local keys={}; local id=item:getFullType(); local batch=item:getModData().SM_Batch
+    if id=="Base.Coldpack" then
+        for index=0,16 do
+            if M.Cold.available(player,index) then
+                local option=context:addOption(M.partNames[index+1])
+                option.iconTexture=item:getTex()
+                local sub=ISContextMenu:getNew(context);context:addSubMenu(option,sub)
+                C.addColdPackOption(sub,player,player,index,item)
+            end
+        end
+        return
+    end
     if M.S.preparable(item) then
         keys={"wash","disinfect","sterilize"}
         context:addOption(getText("UI_SM_316")..M.preparationName(M.S.condition(item).state)).notAvailable=true
@@ -118,12 +143,37 @@ function C.menu(context,player,item)
     for _,key in ipairs(keys) do
         if C.surfaceKeys[key] then snapshot.surface=C.surface(player);break end
     end
+    local disinfectMenu
     for _,key in ipairs(keys) do
         do
-            local ok,reason=C.check(player,item,key,snapshot)
+            local ok,reason,plan=C.check(player,item,key,snapshot)
             local required=M.requiresClinicMinigame(key)
-            local option=context:addOption(C.labels[key]..(required and getText("UI_SM_003") or "")..(ok and "" or " - "..reason),player,C.queue,item,key,required)
+            local target=context;local label=C.labels[key]
+            if M.S.preparable(item) and (key=="disinfect" or key=="sterilize") then
+                if not disinfectMenu then
+                    local parent=context:addOption(getText("UI_SM_SupplyDisinfect"))
+                    parent.iconTexture=getTexture(M.P.actionIcons.disinfect)
+                    disinfectMenu=ISContextMenu:getNew(context);context:addSubMenu(parent,disinfectMenu)
+                end
+                target=disinfectMenu
+                label=getText(key=="disinfect" and "UI_SM_WithAlcohol" or "UI_SM_WithHotWater")
+            end
+            local option=target:addOption(label..(required and getText("UI_SM_003") or "")..(ok and "" or " - "..reason),player,C.queue,item,key,required)
             option.notAvailable=not ok
+            if target==disinfectMenu then
+                local tip=ISToolTip:new();tip:initialise();tip.name=label;tip.maxLineWidth=360
+                tip.description=getText("UI_SM_SupplyDisinfectHelp")
+                if plan and plan[1] then
+                    local supply=plan[1]
+                    option.iconTexture=supply.item.getTex and supply.item:getTex() or getTexture(M.P.actionIcons.disinfect)
+                    tip.description=tip.description.." <LINE> "..getItemName(supply.item:getFullType()).." - "..getText("UI_SM_TipLitres",string.format("%g",supply.fluidAmount))
+                elseif key=="sterilize" then
+                    option.iconTexture=getTexture(M.P.actionIcons.warm)
+                    tip.description=tip.description.." <LINE> "..getText("UI_SM_WithHotWater").." - "..getText("UI_SM_TipLitres","0.5")
+                end
+                if not ok then tip.description=tip.description.." <LINE> "..reason end
+                option.toolTip=tip
+            end
             if not required and ok and (key=="culture" or key=="test") and M.option("Minigames") then
                 context:addOption(C.labels[key]..getText("UI_SM_003"),player,C.queue,item,key,true)
             end

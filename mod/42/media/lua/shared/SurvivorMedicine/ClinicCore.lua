@@ -1,9 +1,10 @@
-local M=require "SurvivorMedicine/Crafting"
+local M=require "SurvivorMedicine/ColdCare"
 local C={};M.Clinic=C
 C.labels={wash=getText("UI_SM_500"),disinfect=getText("UI_SM_113"),sterilize=getText("UI_SM_434"),
     study=getText("UI_SM_439"),collect=getText("UI_SM_083"),
     culture=getText("UI_SM_318"),process=getText("UI_SM_325"),test=getText("UI_SM_463"),
     backup=getText("UI_SM_319"),package=getText("UI_SM_302"),discard=getText("UI_SM_111")}
+for index=0,16 do C.labels["coldpack"..index]=getText("UI_SM_ColdPack") end
 C.surfaceKeys={culture=true,process=true,test=true,backup=true,package=true,sterilize=true}
 function C.surface(player)
     local a=player:getCurrentSquare()
@@ -21,6 +22,7 @@ function C.surface(player)
 end
 function C.items(player) return M.T.inventory(player:getInventory()) end
 function C.plan(player,target,key,snapshot)
+    if M.Cold.part(key) then return {{item=target,consume=true,group="supply"}} end
     local plan,used={},{}
     local items=snapshot and snapshot.items or C.items(player)
     local function need(id,count,consume)
@@ -40,7 +42,7 @@ function C.plan(player,target,key,snapshot)
         local amount=key=="wash" and .25 or .5
         for _,item in ipairs(items) do
             if item~=target and M.Care.water(item,amount)
-                and (key=="wash" or RecipeCodeOnTest.hotFluidContainer(item)) then plan.water=item; break end
+                and (key=="wash" or RecipeCodeOnTest.hotFluidContainer(item,player)) then plan.water=item; break end
         end
         if not plan.water then return nil,key=="wash" and getText("UI_SM_252") or getText("UI_SM_254") end
         plan.waterAmount=amount
@@ -48,7 +50,12 @@ function C.plan(player,target,key,snapshot)
         if key=="sterilize" and M.S.condition(target).state=="used" then return nil,getText("UI_SM_499") end
     elseif key=="disinfect" then
         if M.S.condition(target).state=="used" then return nil,getText("UI_SM_499") end
-        if not need("Base.Disinfectant",1,true) then return nil,getText("UI_SM_259") end
+        local alcohol
+        for _,item in ipairs(items) do
+            if item~=target then alcohol=M.Care.alcoholEntry(item,.1);if alcohol then break end end
+        end
+        if not alcohol then return nil,getText("UI_SM_259") end
+        plan[#plan+1]=alcohol
     elseif key=="collect" then
         if not need("Base.EmptyJar",1,true) then return nil,getText("UI_SM_257") end
     elseif key=="culture" and not paid then
@@ -65,6 +72,10 @@ function C.check(player,target,key,snapshot)
     if not M.enabled or player:isDead() then return false,getText("UI_SM_485") end
     local carried=snapshot and snapshot.carried[target] or (not snapshot and player:getInventory():contains(target,true))
     if not carried then return false,getText("UI_SM_073") end
+    local coldPart=M.Cold.part(key)
+    if coldPart then
+        if target:getFullType()~="Base.Coldpack" or not M.Cold.available(player,coldPart) then return false,getText("UI_SM_ColdUnavailable") end
+    end
     if C.surfaceKeys[key] then
         local surface=snapshot and snapshot.surface or (not snapshot and C.surface(player))
         if not surface then return false,getText("UI_SM_366") end
@@ -85,9 +96,13 @@ function C.check(player,target,key,snapshot)
     if key=="discard" and not batch and not target:getModData().SM_Sample then return false,getText("UI_SM_268") end
     local plan,reason=C.plan(player,target,key,snapshot); return plan~=nil,reason,plan
 end
-function C.apply(player,target,key,quality,careful) return M.Lab.apply(player,target,key,quality,careful) end
+function C.apply(player,target,key,quality,careful)
+    local index=M.Cold.part(key)
+    if index then return M.Cold.apply(player,index) end
+    return M.Lab.apply(player,target,key,quality,careful)
+end
 function C.duration(player,key)
-    return (key=="sterilize" and 180 or key=="study" and 120 or 45)*48*M.option("Duration")/(1+.04*player:getPerkLevel(Perks.Doctor))
+    return (M.Cold.part(key) and 12 or key=="sterilize" and 180 or key=="study" and 120 or 45)*48*M.option("Duration")/(1+.04*player:getPerkLevel(Perks.Doctor))
 end
 C.Job={}
 function C.Job:isValid() return (self.careful or not M.requiresClinicMinigame(self.key)) and C.check(self.character,self.target,self.key) end

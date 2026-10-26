@@ -152,9 +152,15 @@ function A:cleanup()
 end
 function A:stop()
     if self.finished then return end
+    -- Doors temporarily interrupt with a native retrigger reference. Never
+    -- replay this retired Lua action; remember the target for a fresh hold.
+    local returning=self.key=="direct" and self.action
+        and self.character:getTimedActionToRetrigger()==self.action
+    if returning then self.character:setTimedActionToRetrigger(nil) end
     self.cancelled=true
     self:cleanup()
     ISBaseTimedAction.stop(self)
+    if returning then M.runtimeFor(self.character).pressureReturn={id=self.id,patient=self.patient or self.character} end
 end
 function A:perform()
     if self.cancelled or self.performed or (self.key=="direct" and self.finished) then return end
@@ -283,6 +289,7 @@ local function retirePressure(player,actions,queue,native)
     for _,action in ipairs(actions) do
         action.cancelled=true;action:cleanup()
         local engine=action.action
+        if engine and player:getTimedActionToRetrigger()==engine then player:setTimedActionToRetrigger(nil) end
         if engine and native:contains(engine) then
             -- stop() clears the native animation/progress immediately. Its Lua
             -- stop callback sees finished=true and cannot wipe a newer queue.
@@ -491,7 +498,8 @@ function M.treatmentTooltip(player,w,key,careful,ok,reason,patient,material)
             local unit="UI_SM_TipItems";local amount=1
             if not v.consume then unit="UI_SM_TipKept"
             elseif v.group=="washWater" then unit="UI_SM_TipLitres";amount=v.amount
-            elseif (v.group=="fluid" or v.group=="antiseptic") and item:getFluidContainer() then unit="UI_SM_TipLitres";amount=.05
+            elseif v.group=="tourniquetTwine" then unit="UI_SM_TipUses";amount=v.uses
+            elseif (v.group=="fluid" or v.group=="antiseptic") and item:getFluidContainer() then unit="UI_SM_TipLitres";amount=v.fluidAmount or .05
             elseif v.group=="thread" or v.group=="soap" or v.group=="iodine" or v.group=="assay" or v.group=="fluid" or v.group=="antiseptic" then unit="UI_SM_TipUses" end
             local name=item:getDisplayName();local id=name..":"..unit
             if not rows[id] then rows[id]={name=name,unit=unit,amount=0};order[#order+1]=id end
@@ -513,6 +521,7 @@ function M.treatmentTooltip(player,w,key,careful,ok,reason,patient,material)
         end
         for _,need in ipairs(def.materials or {}) do
             local count=math.max(0,need[2]-(paid[need[1]] or 0))
+            if key=="tourniquet" and M.T.improvisedTourniquet(material) then count=M.T.tourniquetCount(material) end
             if count>0 then lines[#lines+1]=((need[1]=="dressing" and material) and getItemName(material) or M.materialName(need[1])).." x"..count end
         end
         for _,group in ipairs({def.tool or false,def.secondTool or false}) do
@@ -526,7 +535,7 @@ end
 local function entry(context,player,w,key,careful,labelKey,patient,items,material,labelOverride)
     patient=patient or player
     if not careful and M.requiresMinigame(w,key) then return end
-    local ok,reason=M.T.preview(player,M.state(patient),w,key,careful,items,material)
+    local ok,reason,plan=M.T.preview(player,M.state(patient),w,key,careful,items,material)
     local label=careful and getText("UI_SM_Carefully_"..key) or (labelKey and getText(labelKey) or M.T.defs[key].label)
     if labelOverride then label=labelOverride end
     local pressure=key=="direct" and M.pressureState(player,w.id,patient)
@@ -536,6 +545,9 @@ local function entry(context,player,w,key,careful,labelKey,patient,items,materia
     if not ok and not pressure then label=label.." - "..reason end
     local option=context:addOption(label,player,M.queue,w.id,key,careful,patient,material)
     local itemType=material or (key=="adhesive" and M.T.items.adhesive[1])
+    if key=="disinfect" then
+        for _,supply in ipairs(plan or {}) do if supply.group=="antiseptic" then itemType=supply.item:getFullType();break end end
+    end
     if itemType then
         for _,item in ipairs(items or M.T.inventory(player:getInventory())) do
             if item:getFullType()==itemType then option.iconTexture=item:getTex();break end
@@ -549,7 +561,7 @@ local function entry(context,player,w,key,careful,labelKey,patient,items,materia
 end
 -- These methods differ in compression/depth. Their children choose the
 -- actual material; adhesive strips are a low-strength Bandage option.
-local materialMethods={ordinary=true,pressure=true,packing=true}
+local materialMethods={ordinary=true,pressure=true,packing=true,tourniquet=true}
 local function materialMenu(context,player,w,key,patient,items)
     local labelKey=GROUPED[key][2]
     local option=context:addOption(getText(labelKey))
@@ -564,12 +576,21 @@ local function materialMenu(context,player,w,key,patient,items)
             if item:getFullType()==id then choices[#choices+1]=id;break end
         end
     end
+    if key=="tourniquet" then
+        for _,id in ipairs(M.T.tourniquetMaterials) do
+            for _,item in ipairs(items) do
+                if item:getFullType()==id then choices[#choices+1]=id;break end
+            end
+        end
+    end
     -- Keep unavailable care discoverable, with its usual requirements tooltip.
     if #choices==0 then entry(menu,player,w,key,false,labelKey,patient,items) end
     local work=M.T.activeWork(w,key)
     local count=math.max(0,M.T.defs[key].materials[1][2]-(work and work.paid.dressing or 0))
     for _,id in ipairs(choices) do
-        entry(menu,player,w,key,false,nil,patient,items,id,getItemName(id).." x"..count)
+        local selectedCount=count
+        if key=="tourniquet" and M.T.improvisedTourniquet(id) then selectedCount=M.T.tourniquetCount(id) end
+        entry(menu,player,w,key,false,nil,patient,items,id,getItemName(id).." x"..selectedCount)
     end
     local automatic=M.T.plan(player,key,M.T.activeWork(w,key),nil,items)
     local first,mixed

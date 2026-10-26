@@ -37,7 +37,7 @@ Optional minigames cover wound care, surgery, joints/fractures and antibiotic pr
 No bonus to Careful work, examination, pressure or removal. Failed returns leave it in inventory.
 
 [h2]Field supplies and friends[/h2]
-Find dressings, irrigation, iodine, supports and casts. Wash/sterilize supplies and tools. Make a paperclip needle with a hammer/club hammer, file or whetstone. Medical Check / Health treats friends using your skill/supplies. NPC health and treatment remain unchanged.
+Find dressings, irrigation, iodine, supports and casts. Wash/disinfect supplies and tools. Make a paperclip needle with a hammer/club hammer, file or whetstone. Medical Check / Health treats friends using your skill/supplies. NPC health and treatment remain unchanged.
 [img]{{media:new-items.png}}[/img]
 
 [h2]Infection and medicines[/h2]

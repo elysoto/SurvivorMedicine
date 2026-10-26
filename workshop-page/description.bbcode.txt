@@ -55,7 +55,7 @@ Capacity 8, weight 0.1, 60% weight reduction. [b]25% shorter Quick treatments[/b
 Craft-only: two clean ripped sheets, one thread use and a kept needle at a surface; no skill/manual. No bonus to Careful work, examination, pressure or removal. Failed returns leave it in inventory.
 
 [h2]Field supplies and friends[/h2]
-Find dressings, irrigation, iodine, supports and casts. Wash/sterilize supplies and tools. Make a paperclip needle with a hammer/club hammer, file or whetstone. Medical Check / Health treats friends using your skill/supplies. NPC health and treatment remain unchanged.
+Find dressings, irrigation, iodine, supports and casts. Wash/disinfect supplies and tools. Make a paperclip needle with a hammer/club hammer, file or whetstone. Medical Check / Health treats friends using your skill/supplies. NPC health and treatment remain unchanged.
 [h2]Infection and medicines[/h2]
 Infection can cause abscesses, dead tissue and sepsis. Antibiotics help; infected pockets/tissue still need treatment. Bottles give 12-hour coverage per dose; other remedies vary in strength. Poultices act locally. Antibiotics do not cure zombification.
 

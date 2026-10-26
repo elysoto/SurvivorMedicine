@@ -1,4 +1,5 @@
 local M=require "SurvivorMedicine/NativeCompatibility"
+require "SurvivorMedicine/ColdCare"
 local N=M.Native
 local clocks={
     {"deep","getDeepWoundTime","setDeepWoundTime"},
@@ -165,7 +166,10 @@ function M.applyTourniquetStrain(player,state,rt,now)
         local part=parts:get(index)
         local strain=math.min(100,math.max(0,now-device.applied))
         local owned=rt.stiffness and rt.stiffness[index] or 0
-        part:setStiffness(math.min(100,math.max(part:getStiffness(),owned+strain)))
+        local before=part:getStiffness()
+        local after=math.min(100,math.max(before,owned+strain))
+        part:setStiffness(after)
+        M.Cold.record(state,index,before,after,owned)
     end
     for index,device in pairs(state.tourniquets or {}) do apply(index,device) end
     -- The Only Cure's recognized external devices use the same regional clock.
@@ -236,6 +240,7 @@ function M.update(player)
     state.last=now
     if damage>0 then player:getBodyDamage():ReduceGeneralHealth(damage) end
     M.applyBurden(player,state,rt)
+    M.Cold.tick(player,state,now)
     M.applyTourniquetStrain(player,state,rt,now)
     M.Care.transitions(player,state,rt)
     local warning=M.urgent(state,true)

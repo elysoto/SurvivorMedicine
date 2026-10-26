@@ -111,7 +111,7 @@ function M.step(state,minutes,env)
         loss=loss+rate*minutes
         if d.kind~="none" then
             d.clean=M.clamp(d.clean-minutes/1440,0,1)
-            d.saturation=M.clamp(d.saturation+rate*minutes/12,0,1)
+            d.saturation=M.clamp(d.saturation+rate*minutes/(12*M.dressingCapacity(d)),0,1)
             if active then d.security=M.clamp(d.security-minutes/1800,0,1) end
         end
         local device=M.tourniquet(state,w)

@@ -36,14 +36,26 @@ function P.newColonyLayout(seed)
     local center={x=.29+radius*math.cos(theta),y=.5+radius*1.7*math.sin(theta)}
     local lift={x=.48+random()*.015,y=.31+random()*.13}
     local exit=math.atan((lift.y-.5)/1.7/(lift.x-.29))
+    local function safe(x,y,size)
+        local dx,dy=lift.x-center.x,(lift.y-center.y)/1.7
+        local t=M.clamp(((x-center.x)*dx+(y-center.y)/1.7*dy)/(dx*dx+dy*dy),0,1)
+        local off=math.sqrt((x-center.x-dx*t)^2+((y-center.y)/1.7-dy*t)^2)
+        local cutDistance=math.sqrt((x-center.x)^2+((y-center.y)/1.7)^2)
+        return off>size*.72+.043 and cutDistance>.037+size*.72+.008
+    end
     local bad={}
     for i=1,10 do
-        local a=exit+1.05+(math.pi*2-2.10)*(i-.8+random()*.6)/10
-        local r=.142+random()*.018
+        local a=exit+.52+(math.pi*2-1.04)*(i-.8+random()*.6)/10
+        local r=.120+random()*.040
         local size=.019+random()*.006
-        bad[i]={x=.29+r*math.cos(a),y=.5+r*1.7*math.sin(a),rx=size,ry=size*1.7}
+        local x,y=.29+r*math.cos(a),.5+r*1.7*math.sin(a)
+        for attempt=1,40 do
+            if safe(x,y,size) then break end
+            a=a+.15;x,y=.29+r*math.cos(a),.5+r*1.7*math.sin(a)
+        end
+        bad[i]={x=x,y=y,rx=size,ry=size*1.7}
     end
-    return {center=center,lift=lift,bad=bad}
+    return {center=center,lift=lift,bad=bad,seed=seed,transfer={x=.61+random()*.03,y=.28+random()*.10}}
 end
 function P.colonyCut(work,t)
     local center=work.colonyLayout.center
@@ -63,7 +75,7 @@ function P.assayColor(value)
 end
 function P.abscessPath(unit)
     if unit==1 then return {{x=.443,y=.480},{x=.565,y=.490}} end
-    if unit==2 then return {{x=.62,y=.35},{x=.65,y=.49}} end
+    if unit==2 then return {{x=.62,y=.35},{x=.505,y=.49}} end
     return {{x=.82,y=.30},{x=.505,y=.49}}
 end
 function P.dressingBounds(work)
@@ -108,7 +120,7 @@ function P.reductionPoint(work,unit,t)
             angle=(joint.angles[unit]*u+joint.angles[unit+1]*t)*math.pi/180}
 end
 function P.ligaturePair(source)
-    return {x=source.x-.013,y=source.y-.01},{x=source.x+.013,y=source.y-.01}
+    return {x=source.x-.023,y=source.y-.014},{x=source.x+.023,y=source.y-.014}
 end
 function P.cleanCenter(work,index)
     if work.profile=="bite" then

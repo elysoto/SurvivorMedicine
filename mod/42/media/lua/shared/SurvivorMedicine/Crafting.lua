@@ -114,10 +114,10 @@ end
 function M.craftPackage(data,player)
     local target=cultureInput(data); output(data):setCurrentUses(target:getModData().SM_Batch.yield)
 end
-function M.canSterilize(item)
+function M.canSterilize(item,player)
     if not item then return true end
     if M.S.preparable(item) then return M.S.condition(item).state~="used" end
-    return RecipeCodeOnTest.hotFluidContainer(item)
+    return RecipeCodeOnTest.hotFluidContainer(item,player)
 end
 function M.craftSterilize(data,player)
     local items=data:getAllInputItems()

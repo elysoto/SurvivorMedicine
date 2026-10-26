@@ -1,10 +1,20 @@
 local M=require "SurvivorMedicine/WoundCare"
 M.T={}
 local T=M.T
+-- Query the active list on both client and server; a downloaded mod is not active.
+function T.usesTOCTourniquets()
+    return getActivatedMods():contains("TheOnlyCurePlus")
+end
+T.tourniquetMaterials={"Base.Belt2","Base.RopeBelt","Base.Leash","Base.Rope","Base.Twine"}
+function T.tourniquetCount(material) return material=="Base.Twine" and 5 or 1 end
+function T.improvisedTourniquet(material)
+    for _,id in ipairs(T.tourniquetMaterials) do if id==material then return true end end
+    return false
+end
 T.items={
     plantain={"Base.PlantainCataplasm"},garlic={"Base.WildGarlicCataplasm"},comfrey={"Base.ComfreyCataplasm"},
     adhesive={"Base.Bandaid"},
-    dressing={"Base.Bandage","Base.AlcoholBandage","Base.RippedSheets","Base.BandageDirty","Base.RippedSheetsDirty","SurvivorMedicine.PressurePad","SurvivorMedicine.BurnDressing"},
+    dressing={"Base.Bandage","Base.AlcoholBandage","Base.RippedSheets","Base.AlcoholRippedSheets","Base.BandageDirty","Base.RippedSheetsDirty","SurvivorMedicine.PressurePad","SurvivorMedicine.BurnDressing"},
     antiseptic={"Base.Disinfectant","Base.AlcoholWipes","Base.AlcoholRippedSheets"},
     fluid={"Base.Disinfectant","Base.AlcoholWipes","Base.AlcoholRippedSheets","SurvivorMedicine.Irrigation"},
     blade={"Base.Scalpel"},
@@ -75,6 +85,7 @@ function T.inventory(container,result)
     return result
 end
 local function inGroup(item,group)
+    if group=="antiseptic" and item.getFluidContainer and item:getFluidContainer() then return M.Care.alcoholEntry(item,.15,true)~=nil end
     if (group=="fluid" or group=="antiseptic") and item:getFullType()=="Base.Disinfectant" then
         return M.Care.entryValid({item=item,group=group})
     end
@@ -107,11 +118,12 @@ function T.packForTreatment(player,key,w,plan)
     if packExcluded[key] then return nil end
     return T.packForPlan(player,plan or T.plan(player,key,T.activeWork(w,key)))
 end
--- A menu selection is a full item type, restricted to dressing materials.
+-- A menu selection is a full item type, restricted to this treatment's supplies.
 -- Nil preserves automatic selection for native actions and other callers.
 function T.validDressingMaterial(key,material)
     if material==nil then return true end
     if type(material)~="string" then return false end
+    if key=="tourniquet" and T.improvisedTourniquet(material) then return true end
     local def=T.defs[key];local accepts=false
     for _,need in ipairs(def and def.materials or {}) do if need[1]=="dressing" then accepts=true end end
     if not accepts then return false end
@@ -119,6 +131,7 @@ function T.validDressingMaterial(key,material)
     return false
 end
 function T.plan(player,key,work,preferred,items,material)
+    if key=="tourniquet" and T.usesTOCTourniquets() then return nil,getText("UI_SM_362") end
     if not T.validDressingMaterial(key,material) then return nil,getText("UI_SM_Net_invalid") end
     local def=T.defs[key]
     if not items and not packExcluded[key] then
@@ -142,6 +155,20 @@ function T.plan(player,key,work,preferred,items,material)
             if item==preferred then table.remove(items,i); table.insert(items,1,item); break end
         end
     end
+    if key=="tourniquet" and T.improvisedTourniquet(material) then
+        local plan={};local remaining=T.tourniquetCount(material)
+        for _,item in ipairs(items) do
+            if item:getFullType()==material and not item:isEquipped() then
+                local count=material=="Base.Twine" and math.min(remaining,item:getCurrentUses()) or 1
+                if count>0 then
+                    plan[#plan+1]={item=item,consume=true,group=material=="Base.Twine" and "tourniquetTwine" or "tourniquetStrap",uses=count}
+                    remaining=remaining-count
+                end
+                if remaining==0 then return plan end
+            end
+        end
+        return nil,getText("UI_SM_251",T.tourniquetCount(material),getItemName(material))
+    end
     local extra,reason=M.Care.extraPlan(player,key,items)
     if not extra then return nil,reason end
     local used,plan={},extra
@@ -154,15 +181,26 @@ function T.plan(player,key,work,preferred,items,material)
             for _,item in ipairs(items) do
                 if not used[item] and (group~="dressing" or not material or item:getFullType()==material) and inGroup(item,group) and M.Care.entryValid({item=item,group=group}) then found=item; break end
             end
-            if not found then return false,string.format(getText("UI_SM_251"),count,M.materialName(group)) end
+            if not found then return false,getText("UI_SM_251",count,M.materialName(group)) end
             used[found]=true
-            table.insert(plan,{item=found,consume=consume,group=group,fullCount=count})
+            local entry=group=="antiseptic" and M.Care.alcoholEntry(found,.15,true) or nil
+            entry=entry or {item=found,consume=consume,group=group}
+            if entry.fluidAmount then entry.strictFluid=true end
+            entry.fullCount=count;table.insert(plan,entry)
         end
         return true
     end
     for _,need in ipairs(def.materials or {}) do
         local ok,reason=take(need[1],need[2],true)
-        if not ok then return nil,reason end
+        if not ok then
+            if key=="tourniquet" and not material then
+                for _,id in ipairs(T.tourniquetMaterials) do
+                    local alternative=T.plan(player,key,work,preferred,items,id)
+                    if alternative then return alternative end
+                end
+            end
+            return nil,reason
+        end
     end
     for _,group in ipairs({def.tool or false,def.secondTool or false}) do
         if group then
@@ -209,9 +247,11 @@ function T.consume(plan,source)
             local item=entry.item
             if entry.group=="washWater" then
                 local f=item:getFluidContainer();f:adjustAmount(math.max(0,f:getAmount()-entry.amount))
+            elseif entry.group=="tourniquetTwine" then
+                for _=1,entry.uses do item:UseAndSync() end
             elseif entry.group=="soap" or entry.group=="iodine" or entry.group=="assay" then item:UseAndSync()
             elseif (entry.group=="fluid" or entry.group=="antiseptic") and item:getFluidContainer() then
-                local f=item:getFluidContainer(); f:adjustAmount(math.max(0,f:getAmount()-.05))
+                local f=item:getFluidContainer(); f:adjustAmount(math.max(0,f:getAmount()-(entry.fluidAmount or .05)))
             elseif entry.group=="thread" or entry.group=="fluid" or entry.group=="antiseptic" then item:UseAndSync()
             else
                 local container=item:getContainer();container:Remove(item)
@@ -264,7 +304,7 @@ local function indicated(state,w,key)
     if key=="direct" then return def.open and M.bleedRate(w,false,state)>0,getText("UI_SM_271") end
     if key=="release" then return state.tourniquets and state.tourniquets[w.part]~=nil,getText("UI_SM_281") end
     if key=="remove" then return w.dressing.kind~="none",getText("UI_SM_270") end
-    if key=="tourniquet" then return M.limb(w.part) and w.bleed>0 and not M.tourniquet(state,w),getText("UI_SM_362") end
+    if key=="tourniquet" then return not T.usesTOCTourniquets() and M.limb(w.part) and w.bleed>0 and not M.tourniquet(state,w),getText("UI_SM_362") end
     if key=="wash" or key=="washSoap" then
         return def.open and not w.stages.close,getText("UI_SM_145")
     end
@@ -374,13 +414,44 @@ function T.duration(player,key,careful,w,plan)
     end
     return baseline*multiplier*M.option("Duration")/(1+.04*player:getPerkLevel(Perks.Doctor))*(w and M.P.remaining(w,key) or 1)
 end
+T.medicalClothing={
+    ['Base.Gloves_Surgical']={group="gloves",bonus=.05},
+    ['Base.Hat_SurgicalMask']={group="mask",bonus=.025},
+    ['Base.Hat_SurgicalCap']={group="cap",bonus=.025},
+    ['Base.Shirt_Scrubs']={group="top",bonus=.025},
+    ['Base.Tshirt_Scrubs']={group="top",bonus=.025},
+    ['Base.Trousers_Scrubs']={group="trousers",bonus=.025},
+}
+function T.medicalClothingStatus(item)
+    if item:getCondition()<=0 or item:getHolesNumber()>0 then return "torn" end
+    if item:getBloodlevel()>0 or item:getDirtiness()>10 then return "dirty" end
+end
+function T.cleanMedicalClothing(item) return T.medicalClothingStatus(item)==nil end
+function T.clothingPreparation(player,items)
+    local groups={}
+    for _,item in ipairs(items or T.inventory(player:getInventory())) do
+        local garment=T.medicalClothing[item:getFullType()]
+        if garment and player:isEquippedClothing(item) then
+            local status=T.medicalClothingStatus(item)
+            if not groups[garment.group] or (groups[garment.group].status and not status) then
+                groups[garment.group]={item=item,status=status,bonus=status and 0 or garment.bonus}
+            end
+        end
+    end
+    local bonus,rows=0,{}
+    for _,group in ipairs({"gloves","mask","cap","top","trousers"}) do
+        local row=groups[group]
+        if row then bonus=bonus+row.bonus;rows[#rows+1]=row end
+    end
+    return bonus,rows
+end
 function T.preparation(player,w)
     local skill=player:getPerkLevel(Perks.Doctor)
     local bonus=0
     local hasHolder=false
     local items=T.inventory(player:getInventory())
+    bonus=bonus+T.clothingPreparation(player,items)
     for _,item in ipairs(items) do
-        if item:getFullType()=="Base.Gloves_Surgical" and player:isEquippedClothing(item) then bonus=bonus+.05 end
         -- Equipment availability grants one bonus; spare instruments do not
         -- substitute for First Aid skill.
         if not hasHolder and item:getFullType()=="Base.SutureNeedleHolder" then bonus=bonus+.05;hasHolder=true end
@@ -402,9 +473,10 @@ function T.source(player,state,w)
     return tostring(patient:getDescriptor():getID())..":"..tostring(w.created)..":"..w.id
 end
 function T.materials(plan,source)
-    local meta={clean=1,sterile=false,prepared=false}
+    local meta={clean=1,sterile=false,prepared=false,materials={},capacity=0}
     for _,entry in ipairs(plan) do
         local id=entry.item:getFullType()
+        if entry.group=="antiseptic" then meta.antisepticStrength=entry.power or 1 end
         if id=="SurvivorMedicine.PressurePad" or id=="SurvivorMedicine.BurnDressing" then meta.prepared=true end
         if M.S and M.S.preparable(entry.item) then
             local preparation=M.S.condition(entry.item)
@@ -421,6 +493,10 @@ function T.materials(plan,source)
             if meta.dressingType then meta.sterile=meta.sterile and sterile
             else meta.sterile=sterile end
             meta.dressingType=meta.dressingType or id
+            if entry.consume then
+                meta.materials[id]=(meta.materials[id] or 0)+1
+                meta.capacity=meta.capacity+(M.dressingAbsorbency[id] or 1)
+            end
         end
     end
     return meta
@@ -429,6 +505,9 @@ local function mergeMaterials(target,source)
     target.clean=math.min(target.clean,source.clean)
     target.prepared=target.prepared or source.prepared
     target.supportType=target.supportType or source.supportType
+    target.capacity=(target.capacity or 0)+(source.capacity or 0)
+    target.materials=target.materials or {}
+    for id,count in pairs(source.materials or {}) do target.materials[id]=(target.materials[id] or 0)+count end
     -- No dressing in this checkpoint is neutral; a nonsterile dressing is not.
     -- Use the material identity to distinguish those cases without a new ledger.
     if source.dressingType then
@@ -440,6 +519,33 @@ end
 function T.syncBandage(patient,state,index)
     local view=M.bandageView(state,index)
     patient:getBodyDamage():getBodyParts():get(index):setBandaged(view.bandaged,view.getBandageLife,false,view.getBandageType)
+end
+local function returnDressingCloth(player,w)
+    local dressing=w.dressing
+    if dressing.kind~="ordinary" and dressing.kind~="pressure" then return end
+    local materials=dressing.materials
+    -- Retire the receipt first, so retries cannot return the same cloth twice.
+    dressing.materials=nil
+    for id,count in pairs(materials or {}) do
+        local dirty=M.dressingClothReturns[id]
+        if dirty then
+            for _=1,count do
+                local chance=dirty=="Base.BandageDirty" and 75 or 50
+                if ZombRand(100)<chance then
+                    local item=player:getInventory():AddItem(dirty)
+                    if isServer() and not (M.Net and M.Net.operator) then sendAddItemToContainer(item:getContainer(),item) end
+                end
+            end
+        end
+    end
+end
+local function applyDressing(player,w,kind,quality,meta)
+    returnDressingCloth(player,w)
+    local materials={};for id,count in pairs(meta.materials or {}) do materials[id]=count end
+    w.dressing={kind=kind,clean=meta.clean,saturation=0,
+        security=math.min(1,.55+.45*quality+(meta.prepared and .1 or 0)),applied=M.now(),
+        sterile=meta.sterile,itemType=meta.dressingType,materials=materials,
+        capacity=M.dressingCapacity({capacity=meta.capacity,itemType=meta.dressingType})}
 end
 function T.apply(player,state,w,key,quality,meta)
     local now=M.now()
@@ -462,14 +568,13 @@ function T.apply(player,state,w,key,quality,meta)
         state.tourniquets=state.tourniquets or {}
         state.tourniquets[w.part]={applied=now,security=math.min(1,.55+.45*quality)}
     elseif key=="remove" then
+        returnDressingCloth(player,w)
         w.dressing={kind="none",clean=1,saturation=0,security=1}
         w.stages.dress=nil;M.P.invalidate(w,"dress")
         T.syncBandage(patient,state,w.part)
     elseif key=="adhesive" or key=="ordinary" or key=="pressure" or key=="packing" or key=="control" or key=="dress" then
         local kind=(key=="control" or key=="dress") and "pressure" or key
-        w.dressing={kind=kind,clean=meta.clean,saturation=0,
-            security=math.min(1,.55+.45*quality+(meta.prepared and .1 or 0)),applied=now,
-            sterile=meta.sterile,itemType=meta.dressingType}
+        applyDressing(player,w,kind,quality,meta)
         w.doctorSkill=player:getPerkLevel(Perks.Doctor)
         T.syncBandage(patient,state,w.part)
     elseif key=="disinfect" or key=="iodine" then
@@ -503,7 +608,7 @@ function T.apply(player,state,w,key,quality,meta)
         w.abscess=0; w.cavityOpen=true; w.stages.close=nil; M.P.invalidate(w,"close")
         w.stages.dress=nil; M.P.invalidate(w,"dress")
         w.contamination=math.max(.2,w.contamination); w.clot=math.max(0,w.clot-.1)
-        w.dressing={kind="packing",clean=meta.clean,saturation=0,security=.55+.45*quality,applied=now,sterile=meta.sterile,itemType=meta.dressingType}
+        applyDressing(player,w,"packing",quality,meta)
         T.syncBandage(patient,state,w.part)
     elseif key=="debride" then
         w.debrided=true; w.deadTissue=0; w.contamination=.05+.25*(1-quality)+(1-meta.clean)*.15
@@ -640,7 +745,7 @@ function T.commitWork(player,state,w,key,work,score,preparation,material)
         state.examined[w.id]=M.now()
     end
     if #work.units==work.total then
-        local resultMeta={clean=work.clean,sterile=work.sterile,supportType=work.supportType,dressingType=work.dressingType,prepared=work.prepared,cleaningFraction=0}
+        local resultMeta={clean=work.clean,sterile=work.sterile,supportType=work.supportType,dressingType=work.dressingType,prepared=work.prepared,materials=work.materials,capacity=work.capacity,cleaningFraction=0}
         return T.apply(player,state,w,key,M.P.mean(work),resultMeta)
     end
     return true

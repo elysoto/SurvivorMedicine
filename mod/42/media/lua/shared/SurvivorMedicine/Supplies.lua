@@ -13,16 +13,15 @@ function S.condition(item)
     local d=item:getModData().SM_Preparation
     if d then return d end
     local id=item:getFullType()
-    return {state=M.T.isDirtyItem(item) and "used" or "clean",
-        clean=M.T.isDirtyItem(item) and .1 or 1,sterile=id=="Base.AlcoholBandage"}
+    local treated=id=="Base.AlcoholBandage" or id=="Base.AlcoholRippedSheets"
+    return {state=treated and "disinfected" or M.T.isDirtyItem(item) and "used" or "clean",
+        clean=M.T.isDirtyItem(item) and .1 or 1,sterile=treated}
 end
 function S.prepare(item,operation)
     local old=S.condition(item)
     if operation=="wash" then item:getModData().SM_Preparation={state="clean",clean=.85,sterile=false}
-    elseif operation=="disinfect" and old.state~="used" then
-        item:getModData().SM_Preparation={state="disinfected",clean=.95,sterile=false}
-    elseif operation=="sterilize" and old.state~="used" then
-        item:getModData().SM_Preparation={state="sterile",clean=1,sterile=true}
+    elseif (operation=="disinfect" or operation=="sterilize") and old.state~="used" then
+        item:getModData().SM_Preparation={state="disinfected",clean=1,sterile=true}
     else return false end
     return true
 end

@@ -50,7 +50,7 @@ function B.reserve(batch)
 end
 function B.work(batch,key)
     if not batch.work[key] then
-        batch.work[key]={kind=key=="culture" and "isolate" or key,total=3,units={},paid={},faults={},clean=1,sterile=false,seed=83,attempts=0,
+        batch.work[key]={kind=key=="culture" and "isolate" or key,total=3,units={},paid={},faults={},clean=1,sterile=false,seed=batch.colonyLayout and batch.colonyLayout.seed or 83,attempts=0,
             colonyLayout=key=="culture" and batch.colonyLayout or nil}
     end
     return batch.work[key]

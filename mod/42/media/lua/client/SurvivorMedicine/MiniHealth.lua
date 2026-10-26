@@ -178,6 +178,7 @@ function Mini:openTreatmentMenu(x,y)
     if part~=nil then
         self.selected=part
         local state=M.state(self.character)
+        M.Clinic.addColdPackOption(context,self.character,self.character,part)
         for _,w in ipairs(M.onPart(state,part)) do
             local known=state.examined[w.id]~=nil
             local label=(M.catalog[w.kind].internal and not known) and getText("UI_SM_138") or M.woundLabel(state,w)

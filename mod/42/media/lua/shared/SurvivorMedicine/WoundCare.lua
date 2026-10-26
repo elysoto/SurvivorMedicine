@@ -38,8 +38,31 @@ function C.water(item,amount)
     return f and f:contains(Fluid.Water) and not f:contains(Fluid.TaintedWater)
         and f:getPrimaryFluidAmount()>=f:getAmount()-.0001 and f:getAmount()>=amount
 end
+-- Match vanilla alcohol concentration, using actual contents rather than a
+-- bottle ID. Medical rubbing alcohol retains its existing smaller dose.
+function C.alcoholEntry(item,dose,strict)
+    if not item.getFluidContainer then return nil end
+    local f=item:getFluidContainer();if not f then return nil end
+    local amount=f:getAmount()
+    if amount<=0 then return nil end
+    local strength=f.getProperties and f:getProperties():getAlcohol()/amount or nil
+    if f.contains and f:contains(Fluid.RubbingAlcohol) and amount>=.05 and (not strength or strength+.001>=.4) then
+        return {item=item,consume=true,group="antiseptic",fluidAmount=.05,power=strength and M.clamp(strength,0,1) or 1}
+    end
+    if not strength then return nil end
+    dose=dose or .15
+    if strength+.001<.4 or amount<dose or (strict and amount<=dose) then return nil end
+    return {item=item,consume=true,group="antiseptic",fluidAmount=dose,power=M.clamp(strength,0,1)}
+end
 function C.entryValid(entry)
     local item=entry.item
+    if entry.group=="tourniquetStrap" or entry.group=="tourniquetTwine" then
+        return not item:isEquipped() and (entry.group~="tourniquetTwine" or item:getCurrentUses()>=(entry.uses or 5))
+    end
+    if entry.group=="antiseptic" and entry.fluidAmount then
+        local live=C.alcoholEntry(item,entry.fluidAmount,entry.strictFluid)
+        return live and live.fluidAmount==entry.fluidAmount and live.power+.001>=(entry.power or 0)
+    end
     if (entry.group=="antiseptic" or entry.group=="fluid") and item:getFullType()=="Base.Disinfectant" then
         local f=item:getFluidContainer();return f and f:contains(Fluid.RubbingAlcohol) and f:getAmount()>=.05
     end

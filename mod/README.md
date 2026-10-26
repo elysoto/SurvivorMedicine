@@ -49,6 +49,23 @@ individual uses and tools kept after treatment. Supply previews follow the same
 planner as execution, including Field Medical Pack preference and supplies
 already spent on completed Careful steps. Execution checks inventory again.
 
+Dressing absorbency is additive: rags provide 1.0 capacity per piece, bandages
+(including alcohol/dirty variants) 1.5, and prepared pressure pads 2.0. A pressure
+bandage made from two rags has capacity 2.0; mixed bandage/rag 2.5; two bandages
+3.0. This changes saturation speed, not initial compression. At the same blood
+flow, two bandages last 50% longer than two rags. Other dressing materials retain
+the default capacity of 1.0 per piece. Mixed cleanliness takes the lowest value;
+every dressing piece must be sterile for the application to be sterile.
+
+Removing or replacing an ordinary/pressure bandage rolls recovery separately
+for each piece: bandages have a 75% chance to return as dirty bandages, and ripped
+sheets a 50% chance to return as dirty ripped sheets. Disinfected variants use
+the same chances. Unrecovered pieces are discarded. No sterility is retained.
+Packing gauze, adhesive bandages and
+prepared disposable dressings are discarded. Supplies used for other procedures
+are not refunded. Receipts and capacity are saved with the wound and Careful
+work; only recorded supplies are returned, never inferred from a display label.
+
 Optional **Include blood loss in reported health** is off by default. When
 enabled, Lua `BodyDamage:getHealth()` and `getOverallBodyHealth()` report the
 lower of native health and blood percentage for Survivor Medicine players.
@@ -329,7 +346,7 @@ Cutting a cast off spends it. Other support removal returns reusable materials.
 
 Vanilla adhesive bandages (`Base.Bandaid`) are a separate lightweight dressing,
 available on any external wound. At full integrity they reduce the bleeding
-rate by 0.025, versus 0.05 for an bandage, 0.2 for a pressure bandage
+rate by 0.025, versus 0.05 for a bandage, 0.2 for a pressure bandage
 and 0.4 for packing. They cannot supply bulk dressings, packing, tourniquets or
 surgical gauze. Like other dressings, saturation and loosening weaken control.
 Their absorbency capacity follows the same rule as other dressings.
@@ -417,17 +434,18 @@ full-ID sandbox overrides support exceptional items. Names are not used to
 infer whether a medicine is an antibiotic. Other mods' custom injection or
 infusion actions need review if they bypass the observed pill/food routes.
 
-Used reusable tools require washing before disinfection/sterilization. Dirty
+Used reusable tools and dressings require washing before disinfection. Dirty
 bandage IDs are recognized independently of language. Saved preparation after
-washing takes precedence over the original item ID. Washed, disinfected and
-sterile supplies have distinct conditions. A tool reused on the same wound does
+washing takes precedence over the original item ID. Disinfect > With alcohol
+and Disinfect > With hot water produce the same Disinfected state and preparation
+benefit; heat does not create a separate higher tier. A tool reused on the same wound does
 not repeatedly count its own contact as cross-contamination. Preparation belongs
 to each tool or dressing and is preserved when items move between containers.
 
 A needle can be made at a crafting surface from one paperclip and one retained
 hammer/club hammer, file or whetstone. The recipe outputs the standard Base.Needle
 for vanilla recipes and medical-tool compatibility. No manual or skill unlock is
-required; ordinary preparation/sterilization rules still apply.
+required; ordinary washing and disinfection rules still apply.
 
 The reusable Field Medical Pack has capacity 8, weight 0.1 and 60% weight reduction.
 Craft it at a suitable surface with two clean ripped sheets, one thread use
@@ -447,9 +465,12 @@ is no longer carried or has no room, it is not returned automatically.
 
 ## Antibiotic production
 
-The Field Medicine Manual is rare medical loot (relative weight 0.2). Pressure pads,
-burn dressings, slings and prepared irrigation are uncommon medical loot (0.6
-each) and retain their crafting recipes.
+The Field Medicine Manual is rare medical loot (relative weight 0.2). Routine medical supplies appear in both clinic drug and tool lists, hospital
+storage, medical-office counters and appropriate first-aid supplies. Clinic
+weights are: elastic support 4; iodine, pressure pads, burn dressings and prepared
+irrigation 3; cast kits and slings 2. Testing kits remain rare (0.2), and starter
+cultures very rare (0.1). Craftable supplies retain their recipes. Already-filled
+containers are not rerolled by an update.
 
 Study the Field Medicine Manual through its inventory menu. Use ordinary accessible
 B42 crafting tables/counters; there is no clinic station, electricity
@@ -512,7 +533,7 @@ Additional downloaded-mod findings from the October 21, 2026 code audit:
 | Flesh & Blood / IsoGore | Reviewed gore/body code does not provide our medical progression. No medical adapter identified from those paths; body visuals and NPC gore still need visual playtesting. |
 | First Aid VHS Tapes | Uses native Doctor XP/media; no dedicated wound adapter identified as necessary. |
 | Injury Indicator | Native wound projections provide basic information; custom reserves/sepsis need its own extension if desired. |
-| The Only Cure+ (Field Surgery) v3.3.1 (TheOnlyCurePlus), Workshop 3818733381 | Dedicated single-player adapter: amputated regions/children are cleared and excluded from injury import; surgical stumps enter our physiology, queued stitches target their stump, and TOC interactions/body overlays are retained. See the ownership details below. |
+| The Only Cure+ (Field Surgery) v3.3.2 (TheOnlyCurePlus), Workshop 3818733381 | Dedicated single-player adapter: amputated regions/children are cleared and excluded from injury import; surgical stumps enter our physiology, queued stitches target their stump, and TOC interactions/body overlays are retained. See the ownership details below. |
 | Radial Medicine Menu | Downloaded legacy folder. Some native pill/bandage actions route through our hooks, but old APIs and medical menus need B42 review; not certified compatible. |
 | zRe Vaccine ReMod / Immersive Medicine | Downloaded legacy medical code, not a supported B42 combination. Do not treat ordinary health increases as restoring our blood/red cells or sepsis. |
 
@@ -525,13 +546,22 @@ The downloaded-mod scan is not a certification of all downloaded packs.
 ### The Only Cure+ (Field Surgery)
 
 The reviewed download is [Workshop 3818733381](https://steamcommunity.com/sharedfiles/filedetails/?id=3818733381),
-mod ID TheOnlyCurePlus, v3.3.1. It is a separate fork from the original The Only
+mod ID TheOnlyCurePlus, v3.3.2. It is a separate fork from the original The Only
 Cure. Do not enable both editions. Its TombBody fit add-on requires TombBody and
 is not a generic patch for other body replacements.
 
 The adapter loads automatically with **TheOnlyCurePlus** enabled. It targets
-this downloaded v3.3.1 API; compatibility with the separate original edition is
+this downloaded v3.3.2 API; compatibility with the separate original edition is
 not claimed. No Workshop files, world selections or save files are edited.
+
+With TheOnlyCurePlus active, use its wearable tourniquets: Survivor Medicine's
+Apply Tourniquet options are hidden and custom applications are blocked by the
+shared treatment checks. Existing custom tourniquets remain removable. TOC's
+devices count for its surgery safety checks and our bleeding model.
+Without TheOnlyCurePlus, our tourniquets accept two dressing pieces, one loose
+belt (including a rope belt), leash or rope, or five uses of twine. Twine uses
+can come from multiple bundles; unused twine stays in its container. Equipped
+belts must be removed first. These alternatives do not alter TOC's recipes.
 
 - The Only Cure+ retains surgery outcomes, Knox cure windows, anatomical limb
   loss, cicatrization/prosthesis eligibility, prostheses, adaptation, shock,
@@ -664,3 +694,52 @@ a matching minigame exists. Timed actions without a matching minigame remain
 available. Quick completion and native treatment bypasses are rejected before
 consumption. Culture preparation and batch testing must use their Careful
 inventory actions; their automatic crafting recipes are unavailable.
+
+### Controlled extraction
+
+Careful extraction uses a narrow route with visible hand tremor. Withdraw slowly: fast pulls build resistance, and sustained scraping or poor alignment can lose the grip. The tool does not automatically turn along glass curves. While holding the fragment, right-drag around the fragment to rotate the instrument, or release and regrip. Brief edge contact allows correction; hard deviations and yanks cause faults. First Aid, preparation, pain, stress and fatigue affect handling through precision and tremor. Glass is drawn as a sharp faceted shard; bullets as deformed projectiles without cartridge cases.
+
+### Careful procedure controls
+
+All Careful procedures use the visible instrument position for scoring. Continuous cuts and wraps require ordered coverage; reaching the endpoint alone does not complete them. Brief edge contact allows correction, while large deviations or sustained scraping cause local faults. Completed checkpoints and their supplies remain saved as before. Quick care remains automatic unless Require minigames is enabled.
+
+| Procedure | Controls and quality |
+|---|---|
+| Suturing | Place the needle accurately, follow its curved pass, then hold knot tension steady in the marked range. Wound geometry sets the entry and exit tolerances. |
+| Bleeding control | In a magnified view, move the pointer around the bleeding vessel to rotate its forceps and click the green handle target. Follow the needle path and stabilize the ligature tension. One reusable forceps is used for each source in turn. |
+| Exploration | Retract into the safe opening range and release. Inspect each interior area steadily; right-dragging around the retractor adjusts opening. Over-retraction and probing outside the opening reduce quality. |
+| Debridement | Follow the entire unhealthy-tissue boundary before lifting. An unfinished cut remains attached; it can be resumed. Healthy-tissue contact and rough lifting reduce quality. |
+| Tissue repair | Actually translate the tissue into alignment, then pass the needle and secure the knot. A click at the original position cannot complete alignment. |
+| Joint reduction | Hold and release to balance traction, right-drag around the bone for rotation, and advance gently through the three joint-specific motions. Position is preserved when easing off. |
+| Fracture support | Align each fragment and the support; right-drag around the tool for rotation, then stabilize strap tension. The rendered fragments and support rotate with the controls. |
+| Irrigation | Right-drag around the nozzle to rotate it and sweep outward toward the wound edge. Angle, outward motion, pressure and exposure determine cleaning; arbitrary oscillation does not substitute for directed flow. |
+| Dressing | Position the pad, trace each wrap in order with overlap, and stabilize comfortable strap tension. Wrap accuracy contributes to quality. |
+| Abscess drainage | Trace the incision, open the cavity and pulse gentle pressure to drain it. Then guide a narrow gauze wick into place. Excess pressure and inaccurate insertion reduce quality. |
+| Colony preparation | Cut the full colony perimeter, lift the freed plug and follow the transfer route while avoiding contaminants and the receiving rim. Layouts remain fixed across retries. |
+| Batch assay | Match each batch-specific reference bracket and hold the reading steady before release. The position bracket remains usable without relying on color alone. |
+
+The progress arc around a tension handle shows steadiness. Force gauges show safe traction, opening or drainage pressure; angle guides share the exact target used for scoring. Tremor remains visible and depends on the character's existing skill and condition modifiers. Surgical procedures require finer control than dressing and assay tasks.
+
+### Alcohol and supply disinfection
+
+Topical wound disinfection follows the native fluid rule: at least 40% alcohol (with the native rounding tolerance) and more than 0.15 L in a beverage container; each application spends 0.15 L and retains the bottle. Brandy, Curacao, Gin, Rum, Scotch, Tequila, Vodka and Whiskey qualify at their default vanilla strength. Refilling another container works too; current contents decide eligibility. Beer, cider, wine and lower-strength liqueurs do not qualify. Vanilla cologne and perfume also meet its alcohol-strength rule.
+
+Supply preparation has one Disinfect menu with alcohol and hot-water methods. Clean reusable tools and dressings receive the same Disinfected state from either method. Alcohol uses 0.1 L of qualifying spirits, or the existing 0.05 L medical rubbing-alcohol dose. Hot water retains its 0.5 L clean, hot-water requirement, accessible crafting surface and longer action time. Used supplies must first be washed. Native alcohol bandages and alcohol-treated ripped sheets receive the same preparation benefit; treated rags retain normal rag absorbency and return as dirty rags when removed from a dressing.
+
+Wound disinfection scales with alcohol strength and does not replace deep irrigation, drainage or antibiotics. Beverage alcohol is not added to deep irrigation or antibiotic-production ingredients. Vanilla alcohol-bandage and hot-water recipes retain their original behavior and outputs. No replacement item IDs or save migration are introduced.
+
+### Cold packs
+
+Vanilla Cold Packs can be applied from the body-part treatment menu, Mini Health, or inventory. One pack reduces normal muscle strain by up to 10 points per hour for four hours, including during activity. The option only appears for normal muscle strain; injury-related strain and remaining tourniquet strain exclude that region. Packs do not stack on the same region and are consumed on completed application.
+
+### Medical clothing and preparation
+
+Worn surgical gloves add 5 percentage points to preparation. A surgical mask,
+cap, scrub top and scrub trousers each add 2.5 points, up to 15 points for the
+complete outfit. Clothing must have no blood or holes, positive condition and
+at most 10% dirtiness. Spare garments and multiple scrub tops do not stack.
+These affect starting treatment quality within its existing cap; they do not
+sterilize tools, supplies or the wound.
+
+Hover Preparation to see the medical-clothing total and each worn item’s bonus.
+Ineligible items show “Dirty or stained - no bonus” or “Torn - no bonus.”

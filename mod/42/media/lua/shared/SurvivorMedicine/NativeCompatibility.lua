@@ -125,9 +125,12 @@ local function reset(player,index)
         for i=#state.injuries,1,-1 do M.removeInjury(state,i) end
         state.tourniquets={};state.examined={}; state.blood=100; state.cells=100; state.sepsis=0
         state.doses={}; state.lastDose=-100000; state.antibioticCourse=0; state.coldExposure=0
+        state.cooling={};state.tourniquetStrain={}
         state.ownedPain={}; state.ownedStiffness={}; state.last=M.now()
         rt.pain={}; rt.stiffness={}; rt.health={}; rt.impact=nil
     else
+        if state.cooling then state.cooling[index]=nil end
+        if state.tourniquetStrain then state.tourniquetStrain[index]=nil end
         if state.tourniquets then state.tourniquets[index]=nil end
         for i=#state.injuries,1,-1 do
             local w=state.injuries[i]

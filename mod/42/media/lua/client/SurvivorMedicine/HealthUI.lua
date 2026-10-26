@@ -502,7 +502,7 @@ function H.emergencyClick(panel,id,key,x,y)
         if M.treatmentKnown(state,w,key) then return M.queue(panel:getDoctor(),id,key,false,player) end
         return
     end
-    local context=ISContextMenu.get(panel.playerNum,panel:getAbsoluteX()+x,panel:getAbsoluteY()+y)
+    local context=ISContextMenu.get(panel.playerNum,getMouseX(),getMouseY())
     M.addDressingOptions(context,panel:getDoctor(),w,player)
     return context
 end
@@ -621,7 +621,7 @@ function H.install()
         if entry and entry.id then
             local player=self.parent:getPatient();local state=M.state(player);local w=M.find(state,entry.id)
             if known(state,w) and not M.hasMenuTreatments(player,w) and not M.OnlyCure then return end
-            local context=ISContextMenu.get(self.parent.playerNum,self:getAbsoluteX()+x,self:getAbsoluteY()+y)
+            local context=ISContextMenu.get(self.parent.playerNum,getMouseX(),getMouseY())
             if known(state,w) then M.addTreatmentMenus(context,self.parent:getDoctor(),w,player)
             else context:addOption(getText("UI_SM_135"),self.parent:getDoctor(),M.queue,w.id,"examine",false,player).iconTexture=getTexture(M.P.actionIcons.examine) end
             if M.OnlyCure then M.OnlyCure.addMenu(self.parent,item.item.bodyPart,context) end
@@ -664,13 +664,20 @@ function H.install()
     local menu=ISHealthPanel.doBodyPartContextMenu
     function ISHealthPanel:doBodyPartContextMenu(part,x,y)
         if not owned(self) then return menu(self,part,x,y) end
+        -- Scrolled list callbacks use content coordinates. Native fallback
+        -- expects panel-local screen coordinates, just like the body figure.
+        x,y=getMouseX()-self:getAbsoluteX(),getMouseY()-self:getAbsoluteY()
         H.select(self,part:getIndex())
         local state=M.state(self:getPatient());local wounds=M.onPart(state,part:getIndex())
-        if #wounds==0 then return menu(self,part,x,y) end
+        if #wounds==0 then
+            local result=menu(self,part,x,y)
+            M.Clinic.addColdPackOption(getPlayerContextMenu(self.playerNum),self:getDoctor(),self:getPatient(),part:getIndex())
+            return result
+        end
         local available={}
         for _,w in ipairs(wounds) do if not known(state,w) or M.hasMenuTreatments(self:getPatient(),w) then available[#available+1]=w end end
-        if #available==0 and not M.OnlyCure then return end
-        local context=ISContextMenu.get(self.playerNum,x+self:getAbsoluteX(),y+self:getAbsoluteY())
+        if #available==0 and not M.OnlyCure and not M.Cold.available(self:getPatient(),part:getIndex()) then return end
+        local context=ISContextMenu.get(self.playerNum,getMouseX(),getMouseY())
         for _,w in ipairs(available) do
             if known(state,w) then
                 local option=context:addOption(M.woundLabel(state,w))
@@ -678,6 +685,7 @@ function H.install()
                 local sub=ISContextMenu:getNew(context);context:addSubMenu(option,sub);M.addTreatmentMenus(sub,self:getDoctor(),w,self:getPatient())
             else context:addOption(getText("UI_SM_138"),self:getDoctor(),M.queue,w.id,"examine",false,self:getPatient()).iconTexture=getTexture(M.P.actionIcons.examine) end
         end
+        M.Clinic.addColdPackOption(context,self:getDoctor(),self:getPatient(),part:getIndex())
         if M.OnlyCure then M.OnlyCure.addMenu(self,part,context) end
         return context
     end

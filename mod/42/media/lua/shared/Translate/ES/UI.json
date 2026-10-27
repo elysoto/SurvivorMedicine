@@ -572,6 +572,7 @@
   "UI_SM_ColonyContact": "Has tocado crecimiento contaminado. Vuelve a sujetar y evítalo.",
   "UI_SM_Net_busy": "Ya hay otro tratamiento en curso.",
   "UI_SM_Net_unavailable": "El tratamiento ya no está disponible.",
+  "UI_SM_Net_InjuryDiscarded": "Se descart? un registro de lesi?n da?ado; las lesiones posteriores se procesar?n.",
   "UI_SM_Net_invalid": "Se rechazó la solicitud de tratamiento.",
   "UI_SM_Net_early": "El tratamiento sigue en curso.",
   "UI_SM_Net_expired": "La sesión de tratamiento terminó.",

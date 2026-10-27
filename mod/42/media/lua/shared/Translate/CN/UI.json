@@ -572,6 +572,7 @@
   "UI_SM_ColonyContact": "碰到了污染菌落。重新夹取并避开它。",
   "UI_SM_Net_busy": "已有其他治疗正在进行。",
   "UI_SM_Net_unavailable": "此治疗已不可用。",
+  "UI_SM_Net_InjuryDiscarded": "????????????????????",
   "UI_SM_Net_invalid": "治疗请求被拒绝。",
   "UI_SM_Net_early": "治疗仍在进行中。",
   "UI_SM_Net_expired": "治疗已结束。",

@@ -13,7 +13,8 @@ end
 local function emit(player,patient)
     local record=connection(patient);if not record then return end
     sendServerCommand(player,N.module,"state",{patient=patient:getOnlineID(),revision=record.revision,
-        epoch=record.epoch,character=record.identity,state=N.copy(M.state(patient)),pressure=M.runtimeFor(patient).pressure})
+        epoch=record.epoch,character=record.identity,injurySeq=record.saved.injurySeq,
+        state=N.copy(M.state(patient)),pressure=M.runtimeFor(patient).pressure})
 end
 local function publish(patient)
     local record=connection(patient);if not record then return end
@@ -57,7 +58,9 @@ local function createConnection(player)
     if entry and entry.character~=character then player:getModData().SurvivorMedicine=nil;entry=nil end
     local state=entry and entry.state or M.state(player)
     player:getModData().SurvivorMedicine=state;M.patientByState[state]=player
-    saved[name]={character=character,state=state,injurySeq=entry and entry.injurySeq or 0,injurySeen=entry and entry.injurySeen or {}}
+    saved[name]={character=character,state=state,injurySeq=entry and entry.injurySeq or 0,
+        injurySeen=entry and entry.injurySeen or {},injuryPending=entry and entry.injuryPending or {},
+        injuryDiscarded=entry and entry.injuryDiscarded or {},injuryHealthSeq=entry and entry.injuryHealthSeq or {}}
     state.last=M.now();M.runtime[id]=nil
     M.Native.install(player)
     N.serial=N.serial+1
@@ -128,28 +131,85 @@ function handlers.watch(player,a)
     connection(patient).watchers[player:getOnlineID()]=clock()+4;emit(player,patient)
     return {ok=true}
 end
-function handlers.injury(player,a)
-    local record=connection(player)
-    if not N.number(a.sequence,1,1000000000) then return {ok=false,reason="invalid"} end
-    if a.sequence<=record.saved.injurySeq or record.saved.injurySeen[a.sequence] then return {ok=true} end
-    if not N.number(a.part,0,16) or a.part~=math.floor(a.part) or not N.snapshotValid(a.snapshot) then return {ok=false,reason="invalid"} end
-    -- PZ's owning client observes immediate combat/crash trauma. It sends only
-    -- raw native evidence; the server chooses complications, IDs and progression.
-    local days=a.vehicle and {scratch=1/(.934*24),cut=1/(.34*24),fracture=1/(1.943*24)} or nil
-    M.importSnapshot(player,M.state(player),a.part,a.snapshot,M.now(),days,a.initial and {initial=true} or nil)
-    local part=player:getBodyDamage():getBodyParts():get(a.part)
-    M.capture(part)
-    -- Keep the native hit's immediate part damage; importing trauma must not
-    -- restore health when the periodic server packet reaches the owner.
-    part:SetHealth(math.min(part:getHealth(),a.snapshot.health))
-    record.saved.injurySeen[a.sequence]=true
-    -- A high packet arriving first must not discard lower, distinct injuries.
-    -- Advance the persisted watermark only through a contiguous accepted prefix.
-    while record.saved.injurySeen[record.saved.injurySeq+1] do
-        record.saved.injurySeq=record.saved.injurySeq+1
-        record.saved.injurySeen[record.saved.injurySeq]=nil
+-- Snapshot the existing Lua table graph by reference so an interrupted import
+-- can roll back without invalidating active actions' wound/work references.
+local function checkpointTables(root)
+    local records={}
+    local function visit(t)
+        if records[t] then return end
+        local fields={};records[t]=fields
+        for k,v in pairs(t) do fields[k]=v;if type(v)=="table" then visit(v) end end
     end
-    publish(player);return {ok=true}
+    visit(root);return records
+end
+local function restoreTables(records)
+    for target,fields in pairs(records) do
+        for k in pairs(target) do target[k]=nil end
+        for k,v in pairs(fields) do target[k]=v end
+    end
+end
+local function applyPendingHealth(player,saved,sequence,pending)
+    if pending.discarded or pending.snapshot.infectionDelta~=nil or pending.healthApplied then return end
+    -- The same body-part health update is idempotent; an older packet must
+    -- never override a newer snapshot already applied to that part.
+    local last=saved.injuryHealthSeq[pending.part] or 0
+    if sequence>last then
+        local part=player:getBodyDamage():getBodyParts():get(pending.part)
+        part:SetHealth(math.min(part:getHealth(),pending.snapshot.health))
+        saved.injuryHealthSeq[pending.part]=sequence
+    end
+    pending.healthApplied=true
+end
+local function drainInjuries(player,saved)
+    while true do
+        local nextSequence=saved.injurySeq+1
+        if saved.injurySeen[nextSequence] then
+            -- Earlier versions may already have applied an out-of-order hit.
+            saved.injurySeen[nextSequence]=nil;saved.injurySeq=nextSequence
+        else
+            local pending=saved.injuryPending[nextSequence]
+            if not pending then break end
+            if not pending.discarded then
+                -- A receipt may have failed before applying health. Never
+                -- advance the sequence until that step succeeds or is stale.
+                applyPendingHealth(player,saved,nextSequence,pending)
+                local state=M.state(player)
+                if not pending.imported then
+                    local days=pending.vehicle and {scratch=1/(.934*24),cut=1/(.34*24),fracture=1/(1.943*24)} or nil
+                    local before=checkpointTables(state)
+                    local ok,err=pcall(M.importSnapshot,player,state,pending.part,pending.snapshot,M.now(),days,pending.initial and {initial=true} or nil)
+                    if not ok then restoreTables(before);error(err,0) end
+                    pending.imported=true
+                end
+                if pending.snapshot.infectionDelta==nil and not pending.captured then
+                    local part=player:getBodyDamage():getBodyParts():get(pending.part)
+                    M.capture(part);pending.captured=true
+                end
+            end
+            saved.injuryPending[nextSequence]=nil;saved.injurySeq=nextSequence
+        end
+    end
+end
+function handlers.injury(player,a)
+    local record=connection(player);local saved=record.saved
+    if not N.number(a.sequence,1,1000000000) or a.sequence~=math.floor(a.sequence) then return {ok=false,reason="invalid"} end
+    local previous=a.sequence<=saved.injurySeq or saved.injurySeen[a.sequence]
+    if not previous and not saved.injuryPending[a.sequence] then
+        local valid=N.number(a.part,0,16) and a.part==math.floor(a.part) and N.snapshotValid(a.snapshot)
+        if not valid then saved.injuryPending[a.sequence]={discarded=true};saved.injuryDiscarded[a.sequence]=true
+        else
+            saved.injuryPending[a.sequence]={part=a.part,snapshot=N.copy(a.snapshot),vehicle=a.vehicle==true,initial=a.initial==true}
+        end
+    end
+    local pending=saved.injuryPending[a.sequence]
+    local discarded=saved.injuryDiscarded[a.sequence]==true
+    -- Prefer receipt-time health updates, but leave the snapshot retryable
+    -- if applying health throws before it can be marked complete.
+    if pending then applyPendingHealth(player,saved,a.sequence,pending) end
+    -- Even a retry of an already-applied sequence must retry any acknowledged
+    -- later packet that failed while the preceding request was draining it.
+    drainInjuries(player,saved)
+    publish(player);return {ok=true,discarded=discarded}
 end
 function handlers.begin(player,a)
     local patient=online(a.patient)
@@ -317,6 +377,12 @@ function N.serverTick()
                 -- Full health clocks remain native-owned until the first hello.
                 -- No offline interval is advanced when a player reconnects.
                 M.update(player);M.Clinic.tick(player)
+                if record.saved.injuryPending[record.saved.injurySeq+1] then
+                    local ok,err=pcall(drainInjuries,player,record.saved)
+                    if not ok and (not record.lastInjuryError or now-record.lastInjuryError>=10) then
+                        record.lastInjuryError=now;print("[SurvivorMedicine] buffered injury retry failed: "..tostring(err))
+                    end
+                end
                 if not record.lastSend or now-record.lastSend>=1 then
                     record.lastSend=now
                     local parts=player:getBodyDamage():getBodyParts()

@@ -38,7 +38,8 @@ function M.capture(part,includeInfection)
     part:setBleeding(false)
     if snapshot.burn>0 then part:setNeedBurnWash(false); part:setLastTimeBurnWash(0) end
     part:setInfectedWound(false)
-    part:setWoundInfectionLevel(0)
+    -- This is internal clock cleanup, not an external healing setter.
+    if N.rawInfectionSetter then N.rawInfectionSetter(part,0) else part:setWoundInfectionLevel(0) end
     return snapshot
 end
 
@@ -87,6 +88,7 @@ function M.upgradeImportedSplints(player,state)
     end
 end
 function M.importSnapshot(player,state,index,s,now,daysPerUnit,options)
+    if s.infectionDelta~=nil then N.adjustInfection(state,index,s.infectionDelta);return end
     local primary,dressingTarget
     local prior=M.onPart(state,index)
     local existing=#prior>0

@@ -572,6 +572,7 @@
   "UI_SM_ColonyContact": "汚染したコロニーに触れました。つかみ直して避けてください。",
   "UI_SM_Net_busy": "別の治療が進行中です。",
   "UI_SM_Net_unavailable": "この治療は利用できなくなりました。",
+  "UI_SM_Net_InjuryDiscarded": "?????????????????????????????",
   "UI_SM_Net_invalid": "治療のリクエストが拒否されました。",
   "UI_SM_Net_early": "治療はまだ進行中です。",
   "UI_SM_Net_expired": "治療が終了しました。",

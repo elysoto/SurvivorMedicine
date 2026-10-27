@@ -572,6 +572,7 @@
   "UI_SM_ColonyContact": "오염된 집락에 닿았습니다. 다시 잡고 피해 가세요.",
   "UI_SM_Net_busy": "다른 치료가 진행 중입니다.",
   "UI_SM_Net_unavailable": "더 이상 치료할 수 없습니다.",
+  "UI_SM_Net_InjuryDiscarded": "??? ?? ????? ???????. ?? ??? ?????.",
   "UI_SM_Net_invalid": "치료 요청이 거부되었습니다.",
   "UI_SM_Net_early": "치료가 아직 진행 중입니다.",
   "UI_SM_Net_expired": "치료가 종료되었습니다.",

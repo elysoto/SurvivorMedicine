@@ -572,6 +572,7 @@
   "UI_SM_ColonyContact": "Contaminated growth touched. Regrip and avoid it.",
   "UI_SM_Net_busy": "Another treatment is already in progress.",
   "UI_SM_Net_unavailable": "Treatment is no longer available.",
+  "UI_SM_Net_InjuryDiscarded": "A damaged injury update was discarded; later injuries can still be processed.",
   "UI_SM_Net_invalid": "Treatment request was rejected.",
   "UI_SM_Net_early": "Treatment is still in progress.",
   "UI_SM_Net_expired": "Treatment session ended.",

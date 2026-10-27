@@ -112,6 +112,13 @@ local function combine(name,native,view)
     return native
 end
 
+-- Native infection is a region-wide value. A reduction applies the same
+-- absolute change to each open wound, preserving their relative infection.
+function N.adjustInfection(state,index,delta)
+    for _,w in ipairs(M.onPart(state,index)) do
+        if M.catalog[w.kind].open then w.infection=M.clamp(w.infection+delta/100,0,1) end
+    end
+end
 local function reset(player,index)
     local state=player:getModData().SurvivorMedicine
     if not state then return end
@@ -229,6 +236,32 @@ function N.install(player)
     hook("areBodyPartsBleeding",function(damage,a,b)
         return bodyPart(damage,a):getBleedingTime()>0 or bodyPart(damage,b):getBleedingTime()>0
     end)
+    N.rawInfectionSetter=methods.setWoundInfectionLevel
+    methods.setWoundInfectionLevel=function(part,value,...)
+        local owner,state=owned(part)
+        if owner and type(value)=="number" and value==value then
+            local index=part:getIndex()
+            local projected=N.project(state,index).getWoundInfectionLevel
+            local delta=M.clamp(value,0,100)-projected
+            if delta<0 then
+                local handled=false
+                if not isClient() then N.adjustInfection(state,index,delta);handled=true
+                elseif owner:isLocalPlayer() and M.Net and M.Net.hasState(owner) and M.Net.reportInfectionReduction then
+                    -- Update the local mirror immediately so repeated native
+                    -- setters see the last applied value while the server replies.
+                    N.adjustInfection(state,index,delta)
+                    M.Net.reportInfectionReduction(owner,index,part,delta);handled=true
+                end
+                if handled then
+                    -- The input was based on our projected region value, not
+                    -- Java's normally-zero clock. Never manufacture a fresh
+                    -- native infection that the importer would apply again.
+                    value=math.max(0,N.read(part,"getWoundInfectionLevel")+delta)
+                end
+            end
+        end
+        return N.rawInfectionSetter(part,value,...)
+    end
     N.partRestore=methods.RestoreToFullHealth; N.bodyRestore=bodyMethods.RestoreToFullHealth
     for _,name in ipairs(getters) do
         local original=N.part[name]

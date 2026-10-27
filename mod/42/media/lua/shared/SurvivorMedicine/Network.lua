@@ -31,6 +31,13 @@ function N.snapshotValid(s)
     for _,key in ipairs({"bullet","glass","infected","burnWash","covered","dirty","splint"}) do
         if type(s[key])~="boolean" then return false end
     end
+    if s.infectionDelta~=nil then
+        if not N.number(s.infectionDelta,-100,0) then return false end
+        for _,key in ipairs({"deep","scratch","cut","bite","burn","fracture","bleeding","stitch","infection"}) do
+            if s[key]~=0 then return false end
+        end
+        if s.bullet or s.glass or s.infected then return false end
+    end
     return (s.dressingType==nil or (type(s.dressingType)=="string" and #s.dressingType<160))
         and (s.splintItem==nil or (type(s.splintItem)=="string" and #s.splintItem<160))
 end

@@ -54,7 +54,10 @@ local function sendInjury(player,entry)
     entry.sending=true
     N.request(player,"injury",{part=entry.part,snapshot=entry.snapshot,vehicle=entry.vehicle,initial=entry.initial,sequence=entry.sequence},function(data)
         entry.sending=nil
-        if data.ok then entry.accepted=true end
+        if data.ok then
+            entry.accepted=true
+            if data.discarded then M.tell(player,getText("UI_SM_Net_InjuryDiscarded")) end
+        end
     end)
 end
 function N.reportInjury(player,index,s,days,options)
@@ -63,6 +66,16 @@ function N.reportInjury(player,index,s,days,options)
     data.SM_NativeOutbox=data.SM_NativeOutbox or {}
     local entry={part=index,snapshot=s,vehicle=days~=nil,initial=options and options.initial==true,sequence=data.SM_NativeSequence}
     data.SM_NativeOutbox[#data.SM_NativeOutbox+1]=entry;sendInjury(player,entry)
+    return entry.sequence
+end
+function N.reportInfectionReduction(player,index,part,delta)
+    local snapshot={health=part:getHealth(),deep=0,scratch=0,cut=0,bite=0,burn=0,fracture=0,
+        bleeding=0,stitch=0,infection=0,bandageLife=0,bullet=false,glass=false,infected=false,
+        burnWash=false,covered=false,dirty=false,splint=false,infectionDelta=delta}
+    local sequence=N.reportInjury(player,index,snapshot)
+    -- Survive reconnects and accepted-but-still-buffered updates.
+    local data=player:getModData();data.SM_InfectionAdjustments=data.SM_InfectionAdjustments or {}
+    data.SM_InfectionAdjustments[sequence]={part=index,delta=delta}
 end
 local function receiveAction(action,data)
     if action.finished then
@@ -180,6 +193,17 @@ function N.onServer(module,command,a)
         if previous and previous.epoch==a.epoch and previous.revision>a.revision then return end
         local state=player:getModData().SurvivorMedicine or {}
         N.replace(state,a.state);player:getModData().SurvivorMedicine=state;player:getModData().SM_CharacterIdentity=a.character;M.patientByState[state]=player
+        if player:isLocalPlayer() and type(a.injurySeq)=="number" then
+            local rec=N.clients[player:getPlayerNum()]
+            rec.injurySeq=math.max(rec.injurySeq or 0,a.injurySeq)
+            -- State packets can precede a queued reduction. Reapply only the
+            -- still-unprocessed local adjustments to the newly replaced mirror.
+            local data=player:getModData();local adjustments=data.SM_InfectionAdjustments or {}
+            for sequence,change in pairs(adjustments) do
+                if sequence<=a.injurySeq then adjustments[sequence]=nil
+                else M.Native.adjustInfection(state,change.part,change.delta) end
+            end
+        end
         N.mirrors[a.patient]={epoch=a.epoch,revision=a.revision,received=getTimestampMs()}
         M.runtimeFor(player).pressure=a.pressure
     elseif command=="cancel" then

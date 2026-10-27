@@ -23,6 +23,16 @@ module SurvivorMedicine
         }
         outputs { item 1 Base.Needle, }
     }
+    craftRecipe SM_MakeFishingHookNeedle
+    {
+        timedAction = Making, time = 120, Tags = AnySurfaceCraft;Health, category = Medical,
+        inputs
+        {
+            item 1 [Base.FishingHook] flags[ItemCount],
+            item 1 tags[base:file] mode:keep flags[Prop1;MayDegradeLight],
+        }
+        outputs { item 1 Base.Needle, }
+    }
     craftRecipe SM_MakePressurePad
     {
         timedAction = Making, time = 60, Tags = AnySurfaceCraft;Health, category = Medical,
@@ -107,7 +117,7 @@ module SurvivorMedicine
     {
         timedAction = Making, time = 180, Tags = AnySurfaceCraft;Health, category = Medical,
         OnTest = SurvivorMedicine.canSterilize, OnCreate = SurvivorMedicine.craftSterilize,
-        inputs { item 1 [Base.Scalpel;Base.Tweezers;Base.Tweezers_Forged;Base.SutureNeedleHolder;Base.Forceps_Forged;Base.Needle;Base.Needle_Forged;Base.Needle_Bone;Base.Needle_Brass;Base.Bandage;Base.AlcoholBandage;Base.RippedSheets;SurvivorMedicine.PressurePad;SurvivorMedicine.BurnDressing] mode:keep,
+        inputs { item 1 [Base.Scalpel;Base.ScissorsBluntMedical;Base.Scissors;Base.ScissorsBlunt;Base.ScissorsForged;Base.SmallKnife;Base.KnifeParing;Base.KnifePocket;Base.Tweezers;Base.Tweezers_Forged;Base.SutureNeedleHolder;Base.Forceps_Forged;Base.Needle;Base.Needle_Forged;Base.Needle_Bone;Base.Needle_Brass;Base.Bandage;Base.AlcoholBandage;Base.RippedSheets;SurvivorMedicine.PressurePad;SurvivorMedicine.BurnDressing] mode:keep,
             item 1 [*] mode:keep, -fluid 0.5 [Water], }
         outputs { }
     }

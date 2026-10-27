@@ -26,6 +26,7 @@ T.items={
     thread={"Base.Thread","Base.Thread_Aramid","Base.Thread_Sinew"},
     suture={"Base.SutureNeedle"},
     elastic={"SurvivorMedicine.ElasticBandage"},cast={"SurvivorMedicine.CastKit"},sling={"SurvivorMedicine.Sling"},iodine={"SurvivorMedicine.Iodine"},
+    stitchCutter={"Base.Scalpel","Base.ScissorsBluntMedical","Base.Scissors","Base.ScissorsBlunt","Base.ScissorsForged","Base.SmallKnife","Base.KnifeParing","Base.KnifePocket"},
     cutter={"Base.Scissors","Base.Scalpel"},
     support={"Base.Splint","Base.Plank","Base.TreeBranch2","Base.WoodenStick2","Base.TreeBranch","Base.WoodenStick"},
 }
@@ -40,7 +41,7 @@ T.defs={
     sling={label=getText("UI_SM_047"),seconds=20,materials={{"sling",1}}},
     cast={label=getText("UI_SM_039"),seconds=120,materials={{"cast",1}}},
     uncast={label=getText("UI_SM_100"),seconds=45,tool="cutter"},
-    disinfect={label=getText("UI_SM_114"),seconds=25,materials={{"antiseptic",1}}},
+    disinfect={label=getText("UI_SM_114"),seconds=20,materials={{"antiseptic",1}}},
     plantain={label=getText("UI_SM_045"),seconds=25,materials={{"plantain",1}}},
     garlic={label=getText("UI_SM_042"),seconds=25,materials={{"garlic",1}}},
     comfrey={label=getText("UI_SM_040"),seconds=25,materials={{"comfrey",1}}},
@@ -61,7 +62,7 @@ T.defs={
     extract={label=getText("UI_SM_150"),seconds=65,tool="forceps",materials={{"dressing",1}}},
     drain={label=getText("UI_SM_120"),seconds=120,tool="blade",secondTool="forceps",materials={{"fluid",1},{"dressing",2}}},
     debride={label=getText("UI_SM_102"),seconds=90,tool="blade",materials={{"fluid",1},{"dressing",1}}},
-    rework={label=getText("UI_SM_353"),seconds=20,materials={{"dressing",1}}},
+    rework={label=getText("UI_SM_353"),seconds=20,tool="stitchCutter"},
     -- One reusable forceps holds each vessel until a ligature secures it.
     -- Use the normal suturing supply plan for both automatic and careful care.
     control={label=getText("UI_SM_446"),fraction=.08,tool="clamp",suture=true,materials={{"dressing",2}}},
@@ -306,9 +307,14 @@ local function indicated(state,w,key)
     if key=="remove" then return w.dressing.kind~="none",getText("UI_SM_270") end
     if key=="tourniquet" then return not T.usesTOCTourniquets() and M.limb(w.part) and w.bleed>0 and not M.tourniquet(state,w),getText("UI_SM_362") end
     if key=="wash" or key=="washSoap" then
-        return def.open and not w.stages.close,getText("UI_SM_145")
+        if w.stages.close then return false,getText("UI_SM_145") end
+        if M.Care.cleaningKind(w)~="wash" then return false,getText("UI_SM_WashShallowOnly") end
+        return M.Care.needsCleaning(w),getText("UI_SM_AlreadyClean")
     end
-    if key=="iodine" or key=="disinfect" then return def.open,getText("UI_SM_146") end
+    if key=="iodine" or key=="disinfect" then
+        if not def.open then return false,getText("UI_SM_146") end
+        return (w.sterileUntil or 0)<=M.now(),getText("UI_SM_AntisepticActive")
+    end
     if key=="elastic" then return w.kind=="sprain" and not w.supported,getText("UI_SM_372") end
     if key=="sling" then return def.orthopedic and w.part<=5 and not w.supported,getText("UI_SM_370") end
     if key=="cast" then
@@ -328,9 +334,11 @@ local function indicated(state,w,key)
     if key=="comfrey" then return w.kind=="fracture",getText("UI_SM_363") end
     if key=="clean" then
         if w.stages.close then return false,getText("UI_SM_145") end
-        return def.open or w.kind=="maggots" or w.kind=="necrosis",getText("UI_SM_288")
+        local kind=M.Care.cleaningKind(w)
+        if kind~="irrigate" and kind~="burn" then return false,getText("UI_SM_IrrigateDeepOnly") end
+        return M.Care.needsCleaning(w),getText("UI_SM_AlreadyClean")
     end
-    if key=="rework" then return w.poorStitches==true or w.stages.close~=nil,getText("UI_SM_278") end
+    if key=="rework" then return M.poorSurgery(w,"repair") or w.stages.close~=nil,getText("UI_SM_278") end
     if T.defs[key].fraction then
         local electiveBite=key=="close" and w.kind=="bite"
         if electiveBite and not T.biteClosure(state,w) then return false,getText("UI_SM_BiteClosure") end
@@ -340,6 +348,9 @@ local function indicated(state,w,key)
         if key=="repair" and not w.stages.explore then return false,getText("UI_SM_143") end
         if key=="close" and state.examined[w.id]~=nil
             and ((w.abscess or 0)>.1 or (w.deadTissue or 0)>.1 or w.infection>.25) then return false,getText("UI_SM_357") end
+        if key=="close" and M.Care.needsCleaning(w) then
+            return false,getText(M.Care.cleaningKind(w)=="wash" and "UI_SM_WashFirst" or "UI_SM_IrrigateFirst")
+        end
         if key=="close" and w.cavityOpen and not w.cavityClean then return false,getText("UI_SM_212") end
         if key=="close" and def.major and not w.stages.repair then return false,getText("UI_SM_358") end
         if key=="dress" and T.required(w,"close") and not w.stages.close then return false,getText("UI_SM_080") end
@@ -412,7 +423,7 @@ function T.duration(player,key,careful,w,plan)
     if not careful and not packExcluded[key] then
         if T.packForTreatment(player,key,w,plan) then multiplier=.75 end
     end
-    return baseline*multiplier*M.option("Duration")/(1+.04*player:getPerkLevel(Perks.Doctor))*(w and M.P.remaining(w,key) or 1)
+    return baseline*multiplier*M.option("Duration")/(1+.3*player:getPerkLevel(Perks.Doctor))*(w and M.P.remaining(w,key) or 1)
 end
 T.medicalClothing={
     ['Base.Gloves_Surgical']={group="gloves",bonus=.05},
@@ -548,6 +559,7 @@ local function applyDressing(player,w,kind,quality,meta)
         capacity=M.dressingCapacity({capacity=meta.capacity,itemType=meta.dressingType})}
 end
 function T.apply(player,state,w,key,quality,meta)
+    M.Care.noteCleaningNeed(w)
     local now=M.now()
     local patient=M.patientByState[state] or player
     if key=="drain" or key=="extract" or key=="debride" or key=="explore" or key=="repair" or key=="close" then
@@ -589,10 +601,10 @@ function T.apply(player,state,w,key,quality,meta)
         w.topicals=w.topicals or {}
         w.topicals[key]={strength=.1+.15*quality,expires=now+720}
     elseif key=="clean" then
-        -- Dry vanilla burn cleaning removes debris without granting the
-        -- antiseptic protection supplied by our fluid-based cleaning action.
-        if not meta.mechanicalOnly then w.sterileUntil=now+180 end
+        -- Physical cleaning does not grant or shorten chemical antisepsis.
         w.contamination=math.max(0,w.contamination-(.3+.5*quality)*(meta.cleaningFraction or 1))
+        w.contamination=math.min(.24,w.contamination)
+        w.irrigationNeeded=nil
         if not meta.mechanicalOnly and w.infection<.5 then w.infection=math.max(0,w.infection-.2) end
         if w.kind=="burn" then w.burnWashReference=M.burnSeverity(w) end
         if w.kind=="maggots" then w.cleaned=true end
@@ -638,9 +650,10 @@ function T.apply(player,state,w,key,quality,meta)
     w.doctorSkill=player:getPerkLevel(Perks.Doctor)
     if quality<.4 and (key=="repair" or key=="close") then
         w.contamination=M.clamp(w.contamination+.04,0,1)
-        w.poorStitches=true
         M.tell(player,getText("UI_SM_191"))
     end
+    -- Retain the compatibility flag, derived from the surviving surgical grades.
+    w.poorStitches=M.poorSurgery(w,"repair") or M.poorSurgery(w,"close")
     addXp(player,Perks.Doctor,key=="examine" and 1 or 3)
     return true
 end
@@ -735,7 +748,9 @@ function T.commitWork(player,state,w,key,work,score,preparation,material)
         w.trauma=math.min(.35,(w.trauma or 0)+.01)
     end
     if key=="control" then w.controlProgress=M.P.progress(work)*M.P.mean(work)
-    elseif key=="clean" then w.contamination=math.max(0,w.contamination-(.3+.5*quality)/work.total)
+    elseif key=="clean" then
+        M.Care.noteCleaningNeed(w)
+        w.contamination=math.max(0,w.contamination-(.3+.5*quality)/work.total)
     elseif key=="explore" then
         work.findings=work.findings or {}
         local findings={w.retained and getText("UI_SM_378") or getText("UI_SM_276"),

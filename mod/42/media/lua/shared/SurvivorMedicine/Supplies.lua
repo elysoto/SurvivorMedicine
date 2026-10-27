@@ -4,6 +4,8 @@ local S=M.S
 S.tools={['Base.Scalpel']=true,['Base.Tweezers']=true,['Base.Tweezers_Forged']=true,['Base.SutureNeedleHolder']=true,
     ['Base.Forceps_Forged']=true,['Base.Needle']=true,['Base.Needle_Forged']=true,
     ['Base.Needle_Bone']=true,['Base.Needle_Brass']=true}
+-- Stitch-removal alternatives use the same preparation/contact tracking.
+for _,id in ipairs(M.T.items.stitchCutter) do S.tools[id]=true end
 function S.preparable(item)
     if S.tools[item:getFullType()] then return true end
     for _,id in ipairs(M.T.items.dressing) do if item:getFullType()==id then return true end end

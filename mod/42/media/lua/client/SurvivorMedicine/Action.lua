@@ -451,27 +451,30 @@ function M.hasMenuTreatments(player,w)
     for _,key in ipairs(M.T.order) do if M.menuAvailable(state,w,key) then return true end end
     return false
 end
-local GROUP_TITLES={bandage="UI_SM_124",clean="UI_SM_MenuClean",topical="UI_SM_MenuTopical",
+local GROUP_TITLES={bandage="UI_SM_124",clean="UI_SM_MenuClean",topical="UI_SM_MenuPoultice",wash="UI_SM_MenuWash",disinfect="UI_SM_112",
     support="UI_SM_424",reduce="UI_SM_340",extract="UI_SM_351",drain="UI_SM_120",debride="UI_SM_347",
     control="UI_SM_093",explore="UI_SM_144",repair="UI_SM_360",close="UI_SM_081"}
-local GROUP_ICONS={bandage="ordinary",clean="clean",topical="disinfect",support="support",reduce="reduce",
+local GROUP_ICONS={bandage="ordinary",clean="clean",topical="plantain",wash="wash",disinfect="disinfect",support="support",reduce="reduce",
     extract="extract",drain="drain",debride="debride",control="control",explore="explore",repair="repair",close="close"}
 local GROUPED={
     adhesive={"bandage",false},ordinary={"bandage","UI_SM_MenuOrdinary"},pressure={"bandage","UI_SM_320"},packing={"bandage","UI_SM_301"},
     tourniquet={"bandage","UI_SM_474"},release={"bandage","UI_SM_344"},remove={"bandage","UI_SM_348"},
     dress={"bandage","UI_SM_156"},
-    wash={"clean","UI_SM_MenuWater"},washSoap={"clean","UI_SM_MenuWaterSoap"},clean={"clean","UI_SM_MenuIrrigate"},
+    wash={"clean","UI_SM_MenuWater",false,"wash"},washSoap={"clean","UI_SM_MenuWaterSoap",false,"wash"},clean={"clean","UI_SM_MenuIrrigate"},
     support={"support","UI_SM_424",true},reduce={"reduce","UI_SM_340",true},extract={"extract","UI_SM_351",true},
     drain={"drain","UI_SM_120",true},debride={"debride","UI_SM_347",true},control={"control","UI_SM_093",true},
     explore={"explore","UI_SM_144",true},repair={"repair","UI_SM_360",true},close={"close","UI_SM_081",true},
-    disinfect={"topical","UI_SM_MenuAlcohol"},iodine={"topical","UI_SM_209"},
+    disinfect={"clean","UI_SM_MenuAlcohol",false,"disinfect"},iodine={"clean","UI_SM_209",false,"disinfect"},
     plantain={"topical","UI_SM_311"},garlic={"topical","UI_SM_165"},comfrey={"topical","UI_SM_086"},
 }
 -- Preview the execution planner, including its complete-pack preference and
 -- paid checkpoints. Never prepare, transfer or consume supplies while hovering.
 function M.treatmentTooltip(player,w,key,careful,ok,reason,patient,material)
     patient=patient or player
-    local lines={getText("UI_SM_Help_"..key)}
+    local lines={getText(key=="clean" and w.kind=="burn" and "UI_SM_Help_cleanBurn" or "UI_SM_Help_"..key)}
+    if (key=="clean" or key=="wash" or key=="washSoap") and M.Care.needsCleaning(w) then
+        lines[#lines+1]=getText((w.cavityOpen and not w.cavityClean) and "UI_SM_DirtyCavity" or "UI_SM_DirtyWound")
+    end
     if careful then lines[#lines+1]=getText("UI_SM_TipCareful") end
     local _,missing,plan,steps=M.T.preview(player,M.state(patient),w,key,careful,nil,material)
     if #steps>0 then
@@ -537,6 +540,7 @@ local function entry(context,player,w,key,careful,labelKey,patient,items,materia
     if not careful and M.requiresMinigame(w,key) then return end
     local ok,reason,plan=M.T.preview(player,M.state(patient),w,key,careful,items,material)
     local label=careful and getText("UI_SM_Carefully_"..key) or (labelKey and getText(labelKey) or M.T.defs[key].label)
+    if key=="clean" and w.kind=="burn" then label=getText(careful and "UI_SM_Carefully_cleanBurn" or "UI_SM_CleanBurn") end
     if labelOverride then label=labelOverride end
     local pressure=key=="direct" and M.pressureState(player,w.id,patient)
     if pressure then label=getText(pressure=="holding" and "UI_SM_ReleasePressure" or "UI_SM_CancelPressureReturn") end
@@ -555,7 +559,7 @@ local function entry(context,player,w,key,careful,labelKey,patient,items,materia
     end
     option.iconTexture=option.iconTexture or getTexture(M.P.actionIcons[key])
     option.notAvailable=not pressure and not ok
-    local tip=ISToolTip:new();tip:initialise();tip.name=pressure and label or M.T.defs[key].label;tip.maxLineWidth=360
+    local tip=ISToolTip:new();tip:initialise();tip.name=pressure and label or (key=="clean" and w.kind=="burn" and getText("UI_SM_CleanBurn") or M.T.defs[key].label);tip.maxLineWidth=360
     tip.description=pressure and getText(pressure=="holding" and "UI_SM_Help_releasePressure" or "UI_SM_Help_cancelPressure") or M.treatmentTooltip(player,w,key,careful,ok,reason,patient,material)
     option.toolTip=tip
 end
@@ -568,7 +572,7 @@ local function materialMenu(context,player,w,key,patient,items)
     option.iconTexture=getTexture(M.P.actionIcons[key])
     local menu=ISContextMenu:getNew(context);context:addSubMenu(option,menu)
     if key=="ordinary" and M.menuAvailable(M.state(patient),w,"adhesive") then
-        entry(menu,player,w,"adhesive",false,nil,patient,items)
+        entry(menu,player,w,"adhesive",false,nil,patient,items,nil,nil)
     end
     local choices={}
     for _,id in ipairs(M.T.items.dressing) do
@@ -584,7 +588,7 @@ local function materialMenu(context,player,w,key,patient,items)
         end
     end
     -- Keep unavailable care discoverable, with its usual requirements tooltip.
-    if #choices==0 then entry(menu,player,w,key,false,labelKey,patient,items) end
+    if #choices==0 then entry(menu,player,w,key,false,labelKey,patient,items,nil,nil) end
     local work=M.T.activeWork(w,key)
     local count=math.max(0,M.T.defs[key].materials[1][2]-(work and work.paid.dressing or 0))
     for _,id in ipairs(choices) do
@@ -601,12 +605,12 @@ local function materialMenu(context,player,w,key,patient,items)
             first=first or id
         end
     end
-    if mixed then entry(menu,player,w,key,false,"UI_SM_MixedDressings",patient,items) end
+    if mixed then entry(menu,player,w,key,false,"UI_SM_MixedDressings",patient,items,nil,nil) end
     if M.P.kind(w,key) then
         local careful=menu:addOption(getText("UI_SM_Carefully_"..key))
         careful.iconTexture=getTexture(M.P.actionIcons[key])
         local sub=ISContextMenu:getNew(menu);menu:addSubMenu(careful,sub)
-        if #choices==0 then entry(sub,player,w,key,true,nil,patient,items) end
+        if #choices==0 then entry(sub,player,w,key,true,nil,patient,items,nil,nil) end
         if mixed then entry(sub,player,w,key,true,nil,patient,items,nil,getText("UI_SM_MixedDressings")) end
         for _,id in ipairs(choices) do entry(sub,player,w,key,true,nil,patient,items,id,getItemName(id).." x"..count) end
     end
@@ -631,18 +635,27 @@ function M.addTreatmentMenus(context,player,w,patient)
                     groups[name]=ISContextMenu:getNew(context);context:addSubMenu(option,groups[name])
                 end
                 target=groups[name]
+                if grouped[4] then
+                    local child=grouped[4];local groupKey=name..":"..child
+                    if not groups[groupKey] then
+                        local option=target:addOption(getText(GROUP_TITLES[child]))
+                        option.iconTexture=getTexture(M.P.actionIcons[GROUP_ICONS[child]])
+                        groups[groupKey]=ISContextMenu:getNew(target);target:addSubMenu(option,groups[groupKey])
+                    end
+                    target=groups[groupKey]
+                end
             end
             if materialMethods[key] then materialMenu(target,player,w,key,patient,items)
             else
                 targets[key]=target
-                entry(target,player,w,key,false,grouped and grouped[2],patient,items)
+                entry(target,player,w,key,false,grouped and grouped[2],patient,items,nil,nil)
             end
         end
     end
     -- All normal treatments come first; related Careful choices are appended
     -- last in their own treatment menu, never in a global mode submenu.
     for _,key in ipairs(M.T.order) do
-        if targets[key] and M.P.kind(w,key) then entry(targets[key],player,w,key,true,nil,patient,items) end
+        if targets[key] and M.P.kind(w,key) then entry(targets[key],player,w,key,true,nil,patient,items,nil,nil) end
     end
 end
 function M.addDressingOptions(context,player,w,patient)
@@ -654,11 +667,11 @@ function M.addDressingOptions(context,player,w,patient)
         if key~="adhesive" and grouped and grouped[1]=="bandage" and M.menuAvailable(state,w,key) then
             if materialMethods[key] then materialMenu(context,player,w,key,patient,items)
             else
-                entry(context,player,w,key,false,grouped[2],patient,items)
+                entry(context,player,w,key,false,grouped[2],patient,items,nil,nil)
                 if M.P.kind(w,key) then careful[#careful+1]=key end
             end
         end
     end
-    for _,key in ipairs(careful) do entry(context,player,w,key,true,nil,patient,items) end
+    for _,key in ipairs(careful) do entry(context,player,w,key,true,nil,patient,items,nil,nil) end
 end
 return M

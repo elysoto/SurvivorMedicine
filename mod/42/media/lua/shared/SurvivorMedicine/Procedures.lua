@@ -23,6 +23,12 @@ function P.woundAt(work,t)
     return {x=(edge[1]+edge[2])/2,y=y,left=edge[1],right=edge[2]}
 end
 -- Dressing coverage and wrap targets share the complete wound silhouette.
+function P.insideWound(work,p)
+    local shape=P.shape(work)
+    if p.y<shape.top or p.y>shape.bottom then return false end
+    local edge=P.woundAt(work,(p.y-shape.top)/(shape.bottom-shape.top))
+    return p.x>=edge.left and p.x<=edge.right
+end
 -- Layouts are generated once and persisted with the source/batch. Construct
 -- a clear exit sector rather than retrying random placements until one fits.
 function P.newColonyLayout(seed)
@@ -232,7 +238,8 @@ function P.count(w,kind)
     if kind=="extract" then return w.debris and 3 or 1 end
     if kind=="control" then return math.max(2,math.min(4,math.ceil(w.severity*2))) end
     if kind=="explore" or kind=="repair" or kind=="reduce" then return 3 end
-    if kind=="debride" or kind=="clean" then return 6 end
+    if kind=="debride" then return 6 end
+    if kind=="clean" then return 1 end
     if kind=="fracture" then return 4 end
     if kind=="dress" then return 5 end
 end
@@ -245,6 +252,12 @@ function P.work(w,key)
     if not w.procedures[key] then
         w.procedures[key]={kind=kind,total=P.count(w,kind),units={},paid={},faults={},
             clean=1,sterile=false,seed=w.id*37+w.part*11,attempts=0}
+    end
+    local work=w.procedures[key]
+    if kind=="clean" and work.total~=1 and #work.units<work.total then
+        -- Retain already-paid supplies when reopening an unfinished old wash.
+        local faults=0;for _,value in pairs(work.faults or {}) do faults=faults+value end
+        work.total=1;work.units={};work.faults={[1]=faults}
     end
     w.procedures[key].profile=P.profile(w)
     if kind=="reduce" then w.procedures[key].joint=P.jointForPart[w.part] end
@@ -272,6 +285,14 @@ function P.remaining(w,key)
 end
 function P.invalidate(w,key)
     if w.procedures then w.procedures[key]=nil end
+end
+function P.showFinding(finding)
+    -- Hide routine inspection confirmations, including ones already saved in
+    -- a world's procedure work. Findings that indicate a problem stay visible.
+    for _,key in ipairs({"UI_SM_276","UI_SM_512","UI_SM_359"}) do
+        if finding==getText(key) then return false end
+    end
+    return finding~=nil
 end
 function P.summary(w)
     local rows={}

@@ -15,8 +15,9 @@ H.wounds=M.Anatomy.wounds
 -- One nested list owns clinical text and its hit targets. Both rendering and
 -- hit testing build from these same rows so wrapping cannot move a menu target.
 local DRESSINGS={"adhesive","ordinary","pressure","packing","tourniquet","dress","remove","release"}
-function H.actionTooltip(key)
-    return M.treatmentLabels[key].." <LINE> "..getText(key=="direct" and "UI_SM_ButtonHelp_pressure" or "UI_SM_Action_"..key)
+function H.actionTooltip(key,w)
+    local description=key=="clean" and w and w.kind=="burn" and "UI_SM_Action_cleanBurn" or (key=="direct" and "UI_SM_ButtonHelp_pressure" or "UI_SM_Action_"..key)
+    return M.treatmentLabel(key,w).." <LINE> "..getText(description)
 end
 -- Size controls against the actual clipped column, including a containing
 -- character window resized by another tab/mod after our own layout pass.
@@ -136,15 +137,15 @@ function H.content(panel,index,width,forTooltip)
         local covered=key=="direct"
         for _,dressing in ipairs(DRESSINGS) do if key==dressing and key~="remove" then covered=true;break end end
         if key and not covered then
-            local label=M.buttonLabels[key]
+            local label=M.buttonLabel(key,w)
             local buttonWidth=H.buttonWidth(width)
             if emergency and #emergency.buttons==1 then
                 -- Fill the second slot before starting another action row.
                 emergency.buttons[2]={key=key,next=key,label=label,icon=key,
-                    x=28+buttonWidth+8,width=buttonWidth,lines=M.wrapText(label,buttonWidth-34),tooltip=H.actionTooltip(key)}
+                    x=28+buttonWidth+8,width=buttonWidth,lines=M.wrapText(label,buttonWidth-34),tooltip=H.actionTooltip(key,w)}
                 emergency.text=emergency.text.." / "..label
             else
-                rows[#rows+1]={text=label,buttonLines=M.wrapText(label,buttonWidth-34),width=buttonWidth,tooltip=H.actionTooltip(key),indent=28,id=w.id,next=key,gap=4}
+                rows[#rows+1]={text=label,buttonLines=M.wrapText(label,buttonWidth-34),width=buttonWidth,tooltip=H.actionTooltip(key,w),indent=28,id=w.id,next=key,gap=4}
             end
         end
         if #rows>0 then rows[#rows].gap=6 end

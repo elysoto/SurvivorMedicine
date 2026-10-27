@@ -33,10 +33,19 @@ M.treatmentLabels={adhesive=getItemName("Base.Bandaid"),wash=getText("UI_SM_501"
     repair=getText("UI_SM_360"),close=getText("UI_SM_081"),dress=getText("UI_SM_156")}
 -- Button captions stay short; menus and hover descriptions retain full names.
 M.buttonLabels={examine=getText("UI_SM_135"),direct=getText("UI_SM_Button_direct"),remove=getText("ContextMenu_Remove"),
+    wash=getText("UI_SM_MenuWash"),washSoap=getText("UI_SM_MenuWash"),
     control=getText("UI_SM_Button_control"),explore=getText("UI_SM_Button_explore"),
     repair=getText("UI_SM_Button_repair"),close=getText("UI_SM_Button_close"),
     clean=getText("UI_SM_Button_clean"),drain=getText("UI_SM_Button_drain"),
     debride=getText("UI_SM_Button_debride"),support=getText("UI_SM_Button_support"),
     reduce=getText("UI_SM_Button_reduce"),extract=getText("UI_SM_Button_extract"),
     warm=getText("UI_SM_Button_warm"),rework=getText("UI_SM_Button_rework")}
+function M.treatmentLabel(key,w)
+    if key=="clean" and w and w.kind=="burn" then return getText("UI_SM_CleanBurn") end
+    return M.treatmentLabels[key]
+end
+function M.buttonLabel(key,w)
+    if key=="clean" and w and w.kind=="burn" then return getText("UI_SM_CleanBurn") end
+    return M.buttonLabels[key]
+end
 return M

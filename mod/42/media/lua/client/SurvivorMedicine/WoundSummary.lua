@@ -77,7 +77,7 @@ function S.display(text,width,dressingColor)
         elseif text==getText("UI_SM_Bleeding_heavy") or text==getText("UI_SM_Bleeding_extreme") then color={1,.3,.3}
         elseif text==getText("UI_SM_SummaryForeign") then color={.78,.65,1}
         else
-            for _,key in ipairs({"UI_SM_426","UI_SM_232","UI_SM_027","UI_SM_198","UI_SM_091","UI_SM_SummaryReopened","UI_SM_RemoveCastFirst"}) do
+            for _,key in ipairs({"UI_SM_426","UI_SM_232","UI_SM_027","UI_SM_198","UI_SM_091","UI_SM_SummaryReopened","UI_SM_RemoveCastFirst","UI_SM_DirtyWound","UI_SM_SummaryTissueRepair","UI_SM_SummaryStitches"}) do
                 if text==getText(key) then color={1,.75,.4};break end
             end
         end
@@ -108,8 +108,7 @@ function S.next(player,state,w)
     if (w.abscess or 0)>.1 then return recommend("drain") end
     if (w.deadTissue or 0)>.1 or (w.kind=="necrosis" and not w.debrided) then return recommend("debride") end
     if w.stages.close and w.contamination>.45 then return recommend("rework") end
-    if w.cavityOpen and not w.cavityClean then return recommend("clean") end
-    if w.contamination>.25 then return recommend("clean") end
+    if M.Care.needsCleaning(w) then return recommend(M.Care.cleaningKind(w)=="wash" and "wash" or "clean") end
     if w.dressing.kind~="none" and (w.dressing.clean<=.5 or w.dressing.saturation>.8 or w.dressing.security<.5) then return "remove" end
     if w.kind=="dislocation" and not w.reduced then return recommend("reduce") end
     if M.catalog[w.kind].orthopedic and not w.supported then return recommend("support") end
@@ -133,11 +132,12 @@ function S.compact(player,state,w)
         if d.kind=="tourniquet" and M.now()-(d.applied or M.now())>90 then add(getText("UI_SM_475")) end
     end
     if examined(state,w) then
+        if M.Care.needsCleaning(w) then add(getText("UI_SM_DirtyWound")) end
         -- Inflammation and infection are wound conditions, listed with the other
         -- clinical statuses; the dressing disclosure holds only dressing state.
         if (w.infection>.05 or (w.abscess or 0)>.1) then add(M.infectionStage(w)) end
         if w.retained then add(getText("UI_SM_SummaryForeign")) end
-        if w.progress>.3 and w.infection<=.25 and not w.poorStitches then
+        if w.progress>.3 and w.infection<=.25 and not M.poorSurgery(w,"repair") and not M.poorSurgery(w,"close") then
             add(w.progress>.75 and getText("UI_SM_SummaryHealingWell") or getText("UI_SM_176")..getText("UI_SM_Improving"))
         end
     end
@@ -146,9 +146,10 @@ function S.compact(player,state,w)
         if w.kind=="fracture" and not M.supportProfile(w).rigid then add(getText("UI_SM_162")) end
     end
     if w.reopened then add(getText("UI_SM_SummaryReopened")) end
-    if w.poorStitches then add(getText("UI_SM_SummaryStitches")) end
+    if M.poorSurgery(w,"repair") then add(getText("UI_SM_SummaryTissueRepair")) end
+    if M.poorSurgery(w,"close") then add(getText("UI_SM_SummaryStitches")) end
     local key=S.next(player,state,w)
-    if key then add(M.treatmentLabels[key]) end
+    if key then add(M.treatmentLabel(key,w)) end
     return rows
 end
 function S.more(player,state,w)
@@ -168,16 +169,16 @@ function S.more(player,state,w)
         end
         if w.cavityOpen and not w.cavityClean then add(getText("UI_SM_295")) end
         if (w.numbness or 0)>.2 then add(getText("UI_SM_SummaryNumb")) end
-        if M.healingQuality(w)<.4 then add(getText("UI_SM_SummaryRepair")) end
         if (w.sterileUntil or 0)>M.now() then add(getText("UI_SM_037")) end
         local explored=w.procedures and w.procedures.explore
         if explored and explored.findings then
             for _,finding in ipairs(explored.findings) do
-                if finding~=getText("UI_SM_378") then add(finding) end
+                -- Cleaning advice is live, rather than a stale exploration
+                -- snapshot that can survive successful washing/irrigation.
+                if finding~=getText("UI_SM_378") and finding~=getText("UI_SM_092") and M.P.showFinding(finding) then add(finding) end
             end
         end
     end
-    if (w.treatmentPain or 0)>0 then add(getText("UI_SM_SummarySore")) end
     for _,key in ipairs({"plantain","garlic","comfrey"}) do
         local effect=w.topicals and w.topicals[key]
         if effect and effect.expires>M.now() then
@@ -190,7 +191,7 @@ end
 -- treatment last so the main view can replace that line with a button.
 function S.consolidated(player,state,w)
     local key=S.next(player,state,w)
-    local nextText=key and M.treatmentLabels[key]
+    local nextText=key and M.treatmentLabel(key,w)
     local rows,seen={},{}
     local function add(text)
         if text~=nextText and not seen[text] then rows[#rows+1]=text;seen[text]=true end

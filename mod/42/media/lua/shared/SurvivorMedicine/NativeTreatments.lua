@@ -116,7 +116,7 @@ local specs={
         end},
     {class=ISStitch,key=function(a) return a.doIt and "close" or "rework" end,
         plan=function(a,p,w,k)
-            if k=="rework" then return {} end
+            if k=="rework" then return M.T.plan(p,k) end
             if not a.item then return end
             local group
             for _,g in ipairs({"suture","thread","needle"}) do if inGroup(a.item,g) then group=g;break end end

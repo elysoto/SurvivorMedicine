@@ -25,6 +25,10 @@ function M.topicalStrength(w,key,now)
     return 0
 end
 
+function M.poorSurgery(w,key)
+    local stage=w.stages[key]
+    return type(stage)=="table" and stage.quality~=nil and stage.quality<.4
+end
 function M.healingQuality(w)
     -- Structural repair and skin closure keep independent, saved grades.
     -- Native-imported stitches are boolean stages with no recorded grade;

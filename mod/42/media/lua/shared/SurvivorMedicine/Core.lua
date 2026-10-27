@@ -250,7 +250,7 @@ function M.fitText(text,width)
     end
     return result.."..."
 end
-local materialKeys={clamp="UI_SM_160",dressing="UI_SM_128",fluid="UI_SM_215",antiseptic="UI_SM_029",blade="UI_SM_409",forceps="UI_SM_160",needle="UI_SM_263",thread="UI_SM_468",suture="UI_SM_453",support="UI_SM_392",elastic="UI_SM_133",cast="UI_SM_075",sling="UI_SM_421",iodine="UI_SM_208",cutter="UI_SM_101",plantain="UI_SM_310",garlic="UI_SM_507",comfrey="UI_SM_085"}
+local materialKeys={stitchCutter="UI_SM_StitchCutter",clamp="UI_SM_160",dressing="UI_SM_128",fluid="UI_SM_215",antiseptic="UI_SM_029",blade="UI_SM_409",forceps="UI_SM_160",needle="UI_SM_263",thread="UI_SM_468",suture="UI_SM_453",support="UI_SM_392",elastic="UI_SM_133",cast="UI_SM_075",sling="UI_SM_421",iodine="UI_SM_208",cutter="UI_SM_101",plantain="UI_SM_310",garlic="UI_SM_507",comfrey="UI_SM_085"}
 local dressingKeys={none="UI_SM_287",ordinary="UI_SM_296",pressure="UI_SM_320",packing="UI_SM_303",tourniquet="UI_SM_474",temporary="UI_SM_459"}
 local preparationKeys={used="UI_SM_494",clean="UI_SM_076",disinfected="UI_SM_116",sterile="UI_SM_116"}
 local sizeKeys={tiny="UI_SM_SizeTiny",small="UI_SM_422",medium="UI_SM_245",large="UI_SM_222",xl="UI_SM_SizeXL",xxl="UI_SM_SizeXXL",xxxl="UI_SM_SizeXXXL"}

@@ -282,7 +282,7 @@ function Mini:infoLines()
     local action=M.runtimeFor(self.character).action
     local target=action and M.find(state,action.id)
     if action and (part==nil or (target and target.part==part)) then
-        lines[#lines+1]="";lines[#lines+1]=M.treatmentLabels[action.key]
+        lines[#lines+1]="";lines[#lines+1]=M.treatmentLabel(action.key,target)
     end
     return lines,styles
 end

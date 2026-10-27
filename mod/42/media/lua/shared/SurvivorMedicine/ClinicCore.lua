@@ -102,7 +102,7 @@ function C.apply(player,target,key,quality,careful)
     return M.Lab.apply(player,target,key,quality,careful)
 end
 function C.duration(player,key)
-    return (M.Cold.part(key) and 12 or key=="sterilize" and 180 or key=="study" and 120 or 45)*48*M.option("Duration")/(1+.04*player:getPerkLevel(Perks.Doctor))
+    return (M.Cold.part(key) and 12 or key=="sterilize" and 180 or key=="study" and 120 or 45)*48*M.option("Duration")/(1+.3*player:getPerkLevel(Perks.Doctor))
 end
 C.Job={}
 function C.Job:isValid() return (self.careful or not M.requiresClinicMinigame(self.key)) and C.check(self.character,self.target,self.key) end

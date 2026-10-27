@@ -204,6 +204,11 @@ antiseptic or poultice cannot overwrite poor surgery's healing/reopening grade.
 Reworking a poor deep repair unlocks repair again; only actual repair/closure
 can replace the corresponding grade. Ordinary native-imported wounds without
 recorded surgical grades use their general wound quality.
+Tissue repair fixes deeper structures; closure stitches the skin edges. Grades
+below 40% show separate Tissue repair needs review / Stitches need review
+warnings. Correcting one does not hide poor work in the other. These warnings
+come from current saved grades and disappear when corrected or the injury fully
+heals and is removed. Poor work slows healing; it does not permanently block it.
 
 ## Bleeding and dressings
 
@@ -297,12 +302,23 @@ IDs and regional devices through the existing snapshot/save protocol.
 
 ## Cleaning, infection and support
 
-Clean wound groups water, water + soap, automatic irrigation and Carefully
-irrigate wound. Surface washing consumes 0.25 L clean carried water and, when
-selected, one soap use. It removes surface dirt without granting antisepsis,
-extracting material, draining an abscess or completing deep irrigation. Deep
-contamination cannot be erased by repeatedly surface-washing a wound. Remove
-covering dressings/casts before access; deeper work may require reopening.
+Clean wound groups Wash, Irrigate and Disinfect. Washing with water or soap is
+for scratches, abrasions and lacerations. Deep punctures, bites, gunshots,
+avulsions and opened cavities use irrigation, with automatic and Careful choices.
+Burns have a Clean burn action. Surface washing spends 0.25 L clean carried
+water and, when selected, one soap use. Herbal applications have their own
+Apply poultice menu.
+
+After examination, Dirty wound identifies a cleaning need; the suggested button
+says Wash, Irrigate or Clean burn. An opened unclean cavity also needs irrigation.
+Disinfection cannot substitute for required deep irrigation, even if it reduces
+the dirt/germ level. Required cleaning must be completed before closing a wound.
+Remove covering dressings/casts before access; closed wounds may need reopening.
+Wash, Irrigate and Clean burn appear only when cleaning is needed. Disinfection
+is available only when Antiseptic protection is absent or expired.
+Physical cleaning grants no Antiseptic protection and preserves any protection
+already supplied by alcohol or iodine. Bullets/glass, abscesses and dead tissue
+remain separate problems requiring their own treatments.
 
 Careful minigames briefly show the saved step quality as Excellent, Good, Fair
 or Poor, with a matching color. The final result shows the overall average for
@@ -311,12 +327,23 @@ starting-quality explanation: First Aid, wound cleanliness, equipment, lighting,
 posture and active pain relief contribute. Supply cleanliness and tool sterility
 are tracked separately; performance and mistakes modify the final quality.
 
-Careful irrigation builds pressure while held and releases it when let go.
-Keep the gauge in its green band and sweep steadily over the debris. Cleaning
-is gradual; fast passes are ineffective and excess pressure causes modest local
-trauma and lowers quality. First Aid widens the pressure band. Debris placement
-is seeded inside the wound, with more pockets in bites and gunshots. Cleaned
-patches remain clean during the current stage; completed stages remain saved.
+Careful irrigation has one set of individually varied grit, splinters and fibers.
+Move the nozzle freely over debris while holding left mouse or Space to rinse. Every piece
+inside the spray footprint moves left, matching the nozzle, and clears once
+outside. Sweep between pieces without clicking or choosing an angle. Keep the
+pressure gauge green; release the held controls to lower pressure. Either input
+keeps rinsing active while held; releasing one does not cancel the other. First Aid slows pressure
+buildup and widens its safe band. Excess pressure causes modest local trauma
+and lowers quality. There are no repeat dirt waves.
+
+Bleeding-control timing slows with First Aid (1.8 sweeps/second at level 0,
+1.0 at level 10). Per-frame advancement is bounded to avoid jumps after slow
+frames. The wound camera is capped at 1.4x and fits all active targets.
+
+Space-based procedures temporarily suppress the treating player's native
+hand-to-hand input so a timing press or irrigation hold cannot also shove and
+cancel treatment. Closing restores the previous permission after Space is
+released. Movement and Escape still interrupt care.
 
 Native character washing helps only eligible exposed regions actually washed,
 using clean water and the native resource consumption. This does not imply
@@ -376,7 +403,11 @@ execution; they cannot be bypassed by changing treatment mode.
 ## Quick and Careful procedures
 
 Quick procedures are automatic timed actions. The major-surgery stages total a
-10-minute baseline before skill and duration modifiers. Careful procedures have
+10-minute baseline before skill and duration modifiers. Quick treatment and
+medical preparation times divide by `1 + 0.3 * First Aid`: level 10 takes one
+quarter of the level-0 time. Alcohol wound disinfection starts at 20 seconds
+and takes 5 seconds at level 10; the Field Medical Pack bonus applies separately
+after skill scaling (3.75 seconds at level 10). Careful procedures have
 no procedure countdown: they take as long as the player needs to complete the
 interactive work while the world remains active at 1x. First Aid, preparation,
 lighting, pain and relevant tools affect preparation/precision.
@@ -443,9 +474,14 @@ not repeatedly count its own contact as cross-contamination. Preparation belongs
 to each tool or dressing and is preserved when items move between containers.
 
 A needle can be made at a crafting surface from one paperclip and one retained
-hammer/club hammer, file or whetstone. The recipe outputs the standard Base.Needle
+hammer/club hammer, file or whetstone. Alternatively, use one fishing hook and a
+retained file at a crafting surface. Both recipes output the standard Base.Needle
 for vanilla recipes and medical-tool compatibility. No manual or skill unlock is
 required; ordinary washing and disinfection rules still apply.
+
+Removing stitches/preparing for rework requires a retained scalpel, scissors
+or small knife (Small Knife, Paring Knife or Pocket Knife), without consuming
+dressings. These tools use the usual washing/disinfection and contact rules.
 
 The reusable Field Medical Pack has capacity 8, weight 0.1 and 60% weight reduction.
 Craft it at a suitable surface with two clean ripped sheets, one thread use
@@ -705,18 +741,18 @@ All Careful procedures use the visible instrument position for scoring. Continuo
 
 | Procedure | Controls and quality |
 |---|---|
-| Suturing | Place the needle accurately, follow its curved pass, then hold knot tension steady in the marked range. Wound geometry sets the entry and exit tolerances. |
-| Bleeding control | In a magnified view, move the pointer around the bleeding vessel to rotate its forceps and click the green handle target. Follow the needle path and stabilize the ligature tension. One reusable forceps is used for each source in turn. |
-| Exploration | Retract into the safe opening range and release. Inspect each interior area steadily; right-dragging around the retractor adjusts opening. Over-retraction and probing outside the opening reduce quality. |
+| Suturing | Place the needle accurately, follow its curved pass, then click or press Space when the moving knot marker reaches green. Wound geometry sets the entry and exit tolerances. |
+| Bleeding control | In a magnified view, move the pointer around the vessel at half rotation sensitivity and click the green X. Start the needle pass at its green X, guide the smaller needle tip along the arrow into the outlined finish square, then click or press Space when the moving tension marker reaches green. First Aid slows the sweep from 1.8 bar widths per second at level 0 to 1.0 at level 10. The slightly wider camera fits each vessel’s targets. Only the current step’s instructions and targets are shown; cursor feedback is green, yellow or red. Releasing early or leaving the needle path resets that pass to its original X; completed vessels and quality penalties remain saved. One reusable forceps is used for each source in turn. |
+| Exploration | Pull the wound edge to the arrow and release. Click an unusual tissue detail, then stop its moving bar in green with Space. A one-way sweep takes about 0.21 seconds at First Aid 0 and 0.33 seconds at 10. First Aid also widens the safe range; misses reduce quality and can be retried. Retraction uses stronger hand tremor; right-dragging around the retractor adjusts opening. Over-retraction reduces quality. Inspection points look like bruised tissue, frayed fibres and small vessel irregularities; examined details become subdued. A small circle marks the retractor grab point. Retraction keeps its direction arrow and vertical wound-opening guide; the moving explorer has a plain rod tip. |
 | Debridement | Follow the entire unhealthy-tissue boundary before lifting. An unfinished cut remains attached; it can be resumed. Healthy-tissue contact and rough lifting reduce quality. |
-| Tissue repair | Actually translate the tissue into alignment, then pass the needle and secure the knot. A click at the original position cannot complete alignment. |
+| Tissue repair | Actually translate the tissue into alignment, then pass the needle and stop the moving knot bar with click or Space. Successful timing animates the tissue closing and the thread settling. A click at the original position cannot complete alignment. Failed drags and interrupted needle passes reset that attempt at the visible grab marker; saved work and quality penalties are retained. |
 | Joint reduction | Hold and release to balance traction, right-drag around the bone for rotation, and advance gently through the three joint-specific motions. Position is preserved when easing off. |
-| Fracture support | Align each fragment and the support; right-drag around the tool for rotation, then stabilize strap tension. The rendered fragments and support rotate with the controls. |
-| Irrigation | Right-drag around the nozzle to rotate it and sweep outward toward the wound edge. Angle, outward motion, pressure and exposure determine cleaning; arbitrary oscillation does not substitute for directed flow. |
-| Dressing | Position the pad, trace each wrap in order with overlap, and stabilize comfortable strap tension. Wrap accuracy contributes to quality. |
+| Fracture support | Align each fragment and the support; right-drag around the tool for rotation, then click or press Space in the moving tension bar's green range. The rendered fragments and support rotate with the controls. |
+| Irrigation | Sweep freely over one set of dirt. Hold left mouse or Space to push debris left, matching the nozzle; it clears after crossing the wound edge. Keep pressure green by holding and releasing. Pressure rises at 1.8 per second at First Aid 0 and 0.9 at 10; it falls at 2.1 per second on release. Both rise and fall are three times faster than before. Releasing all held rinse controls stops washing immediately. |
+| Dressing | Position the pad, trace each wrap in order with overlap, then click or press Space in the moving tension bar's green range. Wrap accuracy contributes to quality. |
 | Abscess drainage | Trace the incision, open the cavity and pulse gentle pressure to drain it. Then guide a narrow gauze wick into place. Excess pressure and inaccurate insertion reduce quality. |
 | Colony preparation | Cut the full colony perimeter, lift the freed plug and follow the transfer route while avoiding contaminants and the receiving rim. Layouts remain fixed across retries. |
-| Batch assay | Match each batch-specific reference bracket and hold the reading steady before release. The position bracket remains usable without relying on color alone. |
+| Batch assay | Click or press Space when the moving reading reaches each batch-specific reference bracket. The position bracket remains usable without relying on color alone. |
 
 The progress arc around a tension handle shows steadiness. Force gauges show safe traction, opening or drainage pressure; angle guides share the exact target used for scoring. Tremor remains visible and depends on the character's existing skill and condition modifiers. Surgical procedures require finer control than dressing and assay tasks.
 

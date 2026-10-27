@@ -1,5 +1,22 @@
 local M=require "SurvivorMedicine/Procedures"
 local C={};M.Care=C
+function C.cleaningKind(w)
+    if w.kind=="burn" then return "burn" end
+    if w.cavityOpen then return "irrigate" end
+    if w.kind=="scratch" or w.kind=="cut" then return "wash" end
+    if M.catalog[w.kind].open or w.kind=="necrosis" or w.kind=="maggots" then return "irrigate" end
+end
+function C.needsCleaning(w)
+    local kind=C.cleaningKind(w)
+    if not kind or w.stages.close then return false end
+    return w.contamination>.25 or (w.cavityOpen and not w.cavityClean)
+        or (kind=="irrigate" and w.irrigationNeeded==true)
+        or (kind=="burn" and M.burnNeedsWash(w))
+        or (w.kind=="maggots" and not w.cleaned)
+end
+function C.noteCleaningNeed(w)
+    if C.cleaningKind(w)=="irrigate" and C.needsCleaning(w) then w.irrigationNeeded=true end
+end
 C.supports={
     ["Base.Splint"]={labelKey="UI_SM_242",rigid=true,benefit=.22,pain=.65},
     ["SurvivorMedicine.Sling"]={labelKey="UI_SM_421",rigid=false,benefit=.08,pain=.82},
@@ -85,6 +102,7 @@ function C.extraPlan(player,key,items)
     return plan
 end
 function C.wash(w,soap)
+    C.noteCleaningNeed(w)
     -- Surface washing cannot satisfy exploration, cavity irrigation, source
     -- control or antisepsis; it never changes closure, bleeding or dressings.
     local deep=w.cavityOpen or M.catalog[w.kind].major or w.kind=="bite"

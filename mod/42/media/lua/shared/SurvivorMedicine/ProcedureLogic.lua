@@ -2,6 +2,7 @@ local M=require "SurvivorMedicine/Procedures"
 local P=M.P
 local L={}
 P.Logic=L
+P.timingKinds={control=true,repair=true,suture=true,fracture=true,dress=true,test=true}
 local function clamp(x,a,b) return M.clamp(x,a,b) end
 local function distance(a,b) return math.sqrt((a.x-b.x)^2+(a.y-b.y)^2) end
 local function point(x,y) return {x=x,y=y} end
@@ -175,6 +176,7 @@ function L:configureChallenge()
     self.traceProgress=0;self.traceTravel=0;self.traceTip=nil
     self.hitRadius=.018+self.radius*.12
     self.toolAngle=0;self.resistance=0
+    self.tensionClock=0;self.tensionCooldown=0
     if k=="suture" then
         local span=distance(self.points[1],self.points[2])
         self.hitRadius=math.max(.006,math.min(.014+self.radius*.06,span*.20))
@@ -192,6 +194,7 @@ function L:configureChallenge()
         self.hitRadius=.014;self.lane=.009+self.radius*.10
     elseif k=="explore" then
         self.hitRadius=.022;self.inspectionRadius=math.min(.025+self.radius*.12,distance(self.points[3],self.points[5])*.28)
+        self.exploreTiming=nil
     elseif k=="reduce" then
         self.lane=.020+self.radius*.18;self.hitRadius=.028
         self.toolAngle=P.reductionPoint(self.work,self.unit,0).angle+.35
@@ -211,21 +214,19 @@ function L:configureChallenge()
         local center=self:assayReference(self.unit)
         self.tensionBand={center-.05,center+.05};self.phase="tension"
     elseif k=="clean" then
-        self.cleanAngles={};self.cleanStroke={};self.cleanDirectedMotion=0
-        for i,p in ipairs(self.points) do
-            local region=P.woundAt(self.work,(p.y-P.shape(self.work).top)/(P.shape(self.work).bottom-P.shape(self.work).top))
-            local left=p.x<region.x
-            local tilt=self.work.profile=="bite" and (i%2==0 and .45 or -.45) or self.work.profile=="puncture" and .35 or 0
-            self.cleanAngles[i]=(left and math.pi or 0)+tilt;self.cleanStroke[i]=0
+        self.cleanDebris={}
+        self.toolAngle=math.pi
+        for i=1,#self.points do
+            self.cleanDebris[i]={kind=1+math.floor(jitter(seed,i+91)*3),size=.8+.5*jitter(seed,i+101),
+                angle=jitter(seed,i+111)*math.pi*2,tone=jitter(seed,i+121)}
         end
-        self.toolAngle=self.cleanAngles[1]+.45
+        self.feedback=getText("UI_SM_IrrigationHold")
     end
 end
 
 function L:reset()
     self.unit=P.next(self.work); self.done=self.unit>self.work.total
     self.held=false; self.phase="place"; self.covered={}; self.travel=0; self.deviation=0
-    self.cleanInputTravel=0;self.cleanInputLast=point(self.mouse.x,self.mouse.y)
     self.tension=.1; self.last=nil
     self.points={}
     -- Preserve source positions while the final paid ligature finishes animating.
@@ -291,10 +292,10 @@ function L:reset()
         elseif self.unit==3 then self.points={point(.91,.5),point(.6,.5)}
         else self.points={point(.5,.5)}; self.tensionBand={.5,.72} end
     elseif k=="clean" then
-        self.cleanPressure=0;self.cleanSpeed=0;self.cleanMotion=0;self.cleanPenalty=0
-        self.cleanExposure=0;self.cleanRunoff=0;self.cleanLoads={}
+        self.cleanPressure=0;self.cleanPenalty=0
+        self.cleanExposure=0;self.cleanRunoff=1;self.cleanLoads={}
         self.cleanBand={math.max(.28,.43-self.traits.skill*.009),math.min(.8,.66+self.traits.skill*.009)}
-        self.cleanRadius=.023+self.radius*.3
+        self.cleanRadius=.035+self.radius*.3
         local count=self.work.profile=="bite" and 5 or self.work.profile=="puncture" and 4 or 3
         for i=1,count do
             local t=.13+.74*((i-1+.2+.6*jitter(seed,i))/(count))
@@ -338,6 +339,12 @@ function L:positionTip()
     -- All wobble is visible and the exact same tip is used for hit testing.
     -- There is no random displacement added secretly at click/release time.
     local amp=self.traits.wobble
+    if self.work.kind=="explore" then amp=amp*1.8 end
+    if self.work.kind=="repair" and self.phase~="tension" then
+        -- Small internal repair sites must remain controllable at First Aid 0.
+        local span=distance(self.points[self.phase=="secure" and 3 or 1],self.points[2])
+        amp=math.min(amp,(self.phase=="secure" and self.lane or self.hitRadius)*.3,span*.025)
+    end
     if self.work.kind=="extract" then
         amp=amp*1.4
         local seed=self.work.seed or 1
@@ -345,8 +352,9 @@ function L:positionTip()
             clamp(self.mouse.y+amp*(.55*math.sin(self.time*6.3+.7)+.25*math.sin(self.time*13.1+seed)),0,1))
         return
     end
-    self.tip=point(clamp(self.mouse.x+amp*math.sin(self.time*3.1),0,1),
-        clamp(self.mouse.y+amp*.7*math.sin(self.time*4.3+.7),0,1))
+    local offset=self.repairGrabOffset
+    self.tip=point(clamp(self.mouse.x+amp*math.sin(self.time*3.1)+(offset and offset.x or 0),0,1),
+        clamp(self.mouse.y+amp*.7*math.sin(self.time*4.3+.7)+(offset and offset.y or 0),0,1))
 end
 -- Continuous procedure controls. Geometry is shared by scoring and drawing.
 function L:targetAngle()
@@ -363,11 +371,6 @@ function L:targetAngle()
     end
     if k=="reduce" then return P.reductionPoint(self.work,self.unit,self.traceProgress).angle end
     if k=="fracture" then return 0 end
-    if k=="clean" then
-        local best,index=math.huge,1
-        for i,p in ipairs(self.points) do local d=distance(self.tip,p);if d<best then best,index=d,i end end
-        return self.cleanAngles[index]
-    end
     return 0
 end
 function L:turnTool(delta)
@@ -378,16 +381,40 @@ function L:turnTool(delta)
     end
     self.toolAngle=self.toolAngle+delta
 end
+function L:stopExploration()
+    local t=self.exploreTiming
+    if self.done or self.blocked or self.work.kind~="explore" or not t or t.cooldown>0 then return false end
+    if self.opening<.5 or self.opening>.85 then return false end
+    if t.value<t.low or t.value>t.high then
+        t.cooldown=.3;self.challengePenalty=math.min(.4,self.challengePenalty+.025)
+        self:bad(getText("UI_SM_ControlTimingMiss"),.12);return false
+    end
+    self.covered[t.index]=true;self.observed[t.index]=1
+    self.observationError=self.observationError+math.abs(t.value-(t.low+t.high)/2)/((t.high-t.low)/2)
+    self.observationTime=self.observationTime+1;self.exploreTiming=nil;self.feedback=nil
+    if self.covered[3] and self.covered[4] and self.covered[5] then
+        self:accept(clamp(1-.15*self.observationError/self.observationTime-self.challengePenalty,.3,1))
+    end
+    return true
+end
 function L:controlHandle(rotation)
     local source=self.points[1]
-    local heading=(rotation or self.toolAngle)+math.atan(-.57/.82)
+    local target=self:targetAngle()
+    -- A half-speed rotation requires twice the pointer arc. Invert that same
+    -- mapping for the click handle so drawing and hit testing agree.
+    local heading=target+math.atan(-.57/.82)+((rotation or self.toolAngle)-target)*2
     return point(source.x+.15*math.cos(heading),source.y+.15*math.sin(heading)*(self.aspect or 1))
 end
 function L:pointerOrientation()
     if self.work.kind~="control" or self.phase~="place" then return end
     local source=self.points[1]
+    if distance(source,self.mouse)<.06 then return end
     local heading=angle(source,point(self.mouse.x,source.y+(self.mouse.y-source.y)/(self.aspect or 1)))
-    if heading then self.toolAngle=heading-math.atan(-.57/.82) end
+    if heading then
+        local target=self:targetAngle();local delta=heading-target-math.atan(-.57/.82)
+        if delta>math.pi then delta=delta-math.pi*2 elseif delta< -math.pi then delta=delta+math.pi*2 end
+        self.toolAngle=target+delta*.5
+    end
 end
 function L:colonyEntryAngle()
     return angle(self.points[2],self.work.colonyLayout.transfer or point(.62,.34))
@@ -418,8 +445,48 @@ function L:route(t)
 end
 function L:resetTrace()
     self.traceProgress=0;self.traceTip=nil;self.traceTravel=0;self.contactLoad=0
+    self.challengeContact=0;self.resistance=0;self.faultLock=0;self.needleReady=false
+end
+function L:resetRepairAttempt()
+    -- Retry geometry must match the visible tissue/needle marker. Preserve the
+    -- work receipt, alignment grade and accumulated quality penalties.
+    local faultLock=self.faultLock
+    self:resetTrace();self.faultLock=faultLock
+    self.held=false;self.last=nil;self.travel=0;self.force=0;self.forceLoad=0;self.repairGrabOffset=nil
+end
+function L:controlMarkerState()
+    if self.phase=="place" then
+        local target=self:controlHandle(self:targetAngle())
+        local ratio=math.max(distance(self.tip,target)/self.hitRadius,
+            angleError(self.toolAngle,self:targetAngle())/(.28+self.radius))
+        return ratio<=1 and "good" or ratio<=1.8 and "warn" or "bad"
+    elseif self.phase=="ligate" then
+        local best,t=math.huge,0
+        for i=1,32 do
+            local d,f=nearestSegment(self.tip,self:route((i-1)/32),self:route(i/32))
+            if d<best then best,t=d,(i-1+f)/32 end
+        end
+        local ratio=best/self.lane
+        if t>self.traceProgress+.12 then ratio=math.max(ratio,1.5) end
+        return ratio<=1 and "good" or ratio<=1.8 and "warn" or "bad"
+    end
+    local band=self.tensionBand
+    if self.tension<band[1] or self.tension>band[2] then return "bad" end
+    return "good"
+end
+function L:stopTension()
+    if not P.timingKinds[self.work.kind] or self.phase~="tension" or self.done or self.blocked or self.tensionCooldown>0 then return false end
+    local band=self.tensionBand
+    if self.tension<band[1] or self.tension>band[2] then
+        self.tensionCooldown=.35;self:bad(getText("UI_SM_ControlTimingMiss"),.4);return false
+    end
+    local center=(band[1]+band[2])/2
+    local score=clamp(1-math.abs(self.tension-center)/(band[2]-band[1])*.6,.4,1)
+    self.held=false;self:accept(score*self.stageScore*(self.entryScore or 1));return true
 end
 function L:challengeFault(message,amount)
+    if self.work.kind=="suture" or self.work.kind=="control" and self.phase=="ligate" then self:resetTrace() end
+    if self.work.kind=="repair" then self:resetRepairAttempt() end
     self:bad(getText(message),amount or .5);self.held=false
 end
 function L:trace(previous,current,lane)
@@ -449,9 +516,14 @@ function L:trace(previous,current,lane)
     if worst<=lane then self.traceTip=point(current.x,current.y) end
     return reached>=.97 and worst<=lane
 end
+function L:needleDropRadius()
+    return self.work.kind=="repair" and math.max(.022,self.hitRadius) or self.hitRadius
+end
 function L:needleFinished()
     self.stageScore=self.stageScore*clamp(1-.35*self.deviation/math.max(.001,self.lane),.3,1)
     self.held=false;self.phase="tension";self.tension=.1;self.stable=0
+    if P.timingKinds[self.work.kind] then self.tensionClock=.1;self.tensionCooldown=0 end
+    self.resistance=0;self.contactLoad=0;self.challengeContact=0;self.faultLock=0;self.feedback=nil
 end
 function L:press(x,y)
     if self.done or self.blocked then return end
@@ -459,22 +531,34 @@ function L:press(x,y)
     local k=self.work.kind
     self:pointerOrientation()
     if k=="extract" then return self:extractionPress() end
-    if self.phase=="tension" then
-        if self:near(point(.18+.64*self.tension,.86),.025) then self.held=true;self.stable=0 end
+    if self.phase=="tension" then return self:stopTension() end
+    if k=="clean" then
+        self.held=true;return
+    end
+    if k=="explore" and self.phase=="inspect" then
+        self.held=false
+        if self.opening<.5 or self.opening>.85 then return end
+        local selected,best=nil,self.inspectionRadius
+        for i=3,5 do
+            local d=distance(self.mouse,self.points[i])
+            if not self.covered[i] and d<=best then selected,best=i,d end
+        end
+        if selected then
+            local center=.35+.3*jitter(self.work.seed or 1,selected+151)
+            local half=.09+.003*clamp(self.traits.skill,0,10)
+            self.exploreTiming={index=selected,clock=.1,value=.1,low=center-half,high=center+half,cooldown=0}
+            self.feedback=nil
+        end
         return
     end
-    if k=="clean" then
-        self.held=true;self.cleanInputLast=point(x,y);self.cleanMotion=0;self.cleanDirectedMotion=0;return
-    end
-    if k=="explore" and self.phase=="inspect" then self.held=true;self.last=point(self.tip.x,self.tip.y);return end
     if k=="drain" and self.phase=="drain" then
         if self:near(self.points[2],.025) then self.held=true;self.last=point(self.tip.x,self.tip.y) end
         return
     end
     local start
-    if k=="control" and self.phase=="place" then start=self:controlHandle()
-    elseif k=="repair" and self.phase=="secure" then start=self.traceTip or self.points[3]
-    elseif k=="control" then start=self.traceTip or self.points[2]
+    if k=="control" and self.phase=="place" then start=self:controlHandle(self:targetAngle())
+    elseif k=="repair" then start=self.phase=="secure" and self.points[3] or self.points[1]
+    elseif k=="control" then start=self.points[2]
     elseif k=="debride" and self.phase=="lift" then start=self.points[3]
     elseif k=="isolate" and self.unit==1 then start=self.cutTip or self.points[1]
     elseif k=="reduce" then start=self.reductionPoint
@@ -484,6 +568,7 @@ function L:press(x,y)
     local hit=distance(self.tip,start)
     if hit>radius then
         if k=="isolate" then self:bad(getText("UI_SM_ColonyContact"),.6) end
+        if k=="control" and self.phase=="place" then self:bad(getText("UI_SM_ChallengeAngle"),.25) end
         return
     end
     if k=="control" and self.phase=="place" then
@@ -491,6 +576,20 @@ function L:press(x,y)
         if error>.28+self.radius then self:bad(getText("UI_SM_ChallengeAngle"),.25);return end
         self.stageScore=clamp(1-hit/radius*.3-error*.25,.4,1)
         self.phase="ligate";self.feedback=nil;self:resetTrace();return
+    end
+    if k=="control" or k=="suture" then
+        -- Each grab is a new needle pass. Completed vessels and quality faults
+        -- live in the work receipt and are not reset here.
+        self:resetTrace()
+    end
+    if k=="repair" then
+        self:resetRepairAttempt();self.faultLock=0
+        if self.phase=="place" then
+            -- Preserve where the user grabbed the tissue; do not jump it to
+            -- an off-centre click or ask them to compensate at the drop point.
+            self.repairGrabOffset=point(start.x-self.tip.x,start.y-self.tip.y)
+            self:positionTip()
+        end
     end
     self.held=true;self.last=point(self.tip.x,self.tip.y);self.travel=0
     self.feedback=nil
@@ -516,19 +615,16 @@ function L:move(x,y)
             local off=self:extractionProjection(self.tip);self.extractionOff=math.max(self.extractionOff or 0,off);return
         end
     elseif k=="clean" then
-        local dx,dy=self.mouse.x-self.cleanInputLast.x,self.mouse.y-self.cleanInputLast.y
-        self.cleanMotion=self.cleanMotion+math.sqrt(dx*dx+dy*dy)
-        self.cleanDirectedMotion=(self.cleanDirectedMotion or 0)+math.max(0,dx*math.cos(self.toolAngle)+dy*math.sin(self.toolAngle))
-        self.cleanInputLast=point(self.mouse.x,self.mouse.y);return
+        return
     end
     if not self.held then return end
-    if self.phase=="tension" then
-        local nextValue=clamp((self.tip.x-.18)/.64,0,1)
-        if math.abs(nextValue-self.tension)>.015 then self.stable=0 end
-        self.tension=nextValue;return
-    end
+    if self.phase=="tension" then return end
     local previous=self.last or self.tip;local delta=distance(previous,self.tip)
-    self.last=point(self.tip.x,self.tip.y);self.travel=self.travel+delta
+    self.last=point(self.tip.x,self.tip.y)
+    -- Rendered hand tremor is not deliberate dragging. update() also invokes
+    -- move() while the pointer is stationary, so tip travel accumulates forever.
+    local travelDelta=k=="repair" and self.phase=="place" and distance(previousMouse,self.mouse) or delta
+    self.travel=self.travel+travelDelta
     if delta>.16 then self:challengeFault("UI_SM_248",.7);return end
     if k=="extract" then self:extractionMove();return end
     if k=="isolate" then
@@ -622,25 +718,25 @@ function L:release(x,y)
     if not self.held then return end
     self.held=false;local k=self.work.kind
     if k=="clean" or k=="reduce" then return end
-    if self.phase=="tension" then
-        local band=self.tensionBand;local center=(band[1]+band[2])/2
-        local value=clamp((self.tip.x-.18)/.64,0,1)
-        if math.abs(value-self.tension)>.015 then self.stable=0 end
-        self.tension=value
-        if self.stable<(k=="test" and .5 or .25) then self.feedback=getText("UI_SM_ChallengeSteady");return end
-        if value<band[1] or value>band[2] then self:bad(getText("UI_SM_486"),.4);return end
-        local score=clamp(1-math.abs(value-center)/(band[2]-band[1])*.6,.4,1)
-        self:accept(score*self.stageScore*(self.entryScore or 1));return
-    end
+    if self.phase=="tension" then return end
     if k=="suture" or k=="control" and self.phase=="ligate" or k=="repair" and self.phase=="secure" then
-        if not self.needleReady or not self:near(self:route(1),self.hitRadius) then self:bad(getText("UI_SM_435"),.4);return end
+        local ready=self.needleReady
+        if k=="repair" and self.traceProgress>=.85
+            and self.traceTravel>=distance(self:route(0),self:route(1))*.75 then ready=true end
+        if not ready or not self:near(self:route(1),self:needleDropRadius()) then
+            if k=="control" or k=="suture" then self:resetTrace() end
+            if k=="repair" then self:resetRepairAttempt() end
+            self:bad(getText(k=="control" and "UI_SM_ControlRetry" or "UI_SM_435"),.4);return
+        end
         self:needleFinished();return
     end
     if k=="repair" then
         local span=distance(self.points[1],self.points[2]);local off=distance(self.tip,self.points[2])
-        if self.travel<span*.8 or distance(self.tip,self.points[1])<span*.8 or off>self.hitRadius or self.travel>span*2.5 then self:bad(getText("UI_SM_ChallengeAlignment"),.5);return end
+        if self.travel<span*.8 or distance(self.tip,self.points[1])<span*.8 or off>self.hitRadius or self.travel>span*2.5 then
+            self:resetRepairAttempt();self:bad(getText("UI_SM_ChallengeAlignment"),.5);return
+        end
         self.alignScore=clamp(1-off/self.hitRadius*.35-self.challengePenalty,.3,1)
-        self.stageScore=self.alignScore;self.phase="secure";self:resetTrace();self.needleReady=false;return
+        self.stageScore=self.alignScore;self.phase="secure";self.repairGrabOffset=nil;self:resetTrace();self.needleReady=false;return
     end
     if k=="explore" then
         if self.phase=="place" then
@@ -669,26 +765,24 @@ end
 
 function L:irrigate(dt)
     dt=clamp(dt,0,.1);if dt<=0 then return end
-    local motion=self.cleanMotion;local directed=self.cleanDirectedMotion or 0
-    local speed=motion/dt;self.cleanMotion=0;self.cleanDirectedMotion=0
-    self.cleanSpeed=self.cleanSpeed+(speed-self.cleanSpeed)*math.min(1,dt*12)
-    self.cleanPressure=clamp(self.cleanPressure+dt*(self.held and .48 or -.7),0,1)
-    local pressure=self.cleanPressure;if pressure<.08 then return end
+    local build=1.8-.09*clamp(self.traits.skill,0,10)
+    self.cleanPressure=clamp(self.cleanPressure+dt*(self.held and build or -2.1),0,1)
+    local pressure=self.cleanPressure
+    if not self.held or pressure<.08 then self.feedback=getText("UI_SM_IrrigationHold");return end
     local low,high=self.cleanBand[1],self.cleanBand[2]
     local flow=clamp(pressure/low,0,1)
-    local sweep=clamp(self.cleanSpeed/.045,0,1)*clamp((.48-self.cleanSpeed)/.26,0,1)
     local contact=false
+    -- Rinse every piece within the spray footprint. The cursor can sweep
+    -- freely between pieces; the nozzle and debris consistently flow left.
     for i,p in ipairs(self.points) do
         if self.cleanLoads[i]>0 and self:near(p,self.cleanRadius) then
             contact=true
-            local angular=angleError(self.toolAngle,self.cleanAngles[i])
-            local direction=motion>.00001 and clamp(directed/motion,0,1) or 0
-            local alignment=clamp(1-angular/.55,0,1)
-            local efficiency=(pressure>high and .35 or 1)*direction*alignment
-            self.cleanStroke[i]=self.cleanStroke[i]+directed*alignment
-            if self.cleanStroke[i]>.028 then self.cleanLoads[i]=math.max(0,self.cleanLoads[i]-dt*flow*sweep*efficiency/.85) end
+            local efficiency=pressure>high and .35 or 1
+            local travel=dt*flow*efficiency*.1
+            p.x=p.x-travel
+            self.cleanLoads[i]=P.insideWound(self.work,p) and 1 or 0
             self.covered[i]=self.cleanLoads[i]<=0
-            if angular>.8 then self.feedback=getText("UI_SM_ChallengeFlow") end
+            self.feedback=getText("UI_SM_IrrigationFlushing")
         end
     end
     self.cleanRunoff=0
@@ -696,13 +790,15 @@ function L:irrigate(dt)
     if contact then
         self.cleanExposure=self.cleanExposure+dt
         if pressure>high then self.cleanPenalty=self.cleanPenalty+dt*(pressure-high)*2;self:bad(getText("UI_SM_IrrigationPressure"),.12) end
-    end
+    else self.feedback=getText("UI_SM_IrrigationAim") end
     if self.cleanRunoff<=.0001 then self.held=false;self:accept(clamp(1-self.cleanPenalty/math.max(1,self.cleanExposure),.35,1)) end
 end
 function L:update(dt)
-    dt=math.max(0,math.min(dt,.1));self.time=self.time+dt
+    local limit=P.timingKinds[self.work.kind] and self.phase=="tension" and .25 or .1
+    dt=math.max(0,math.min(dt,limit));self.time=self.time+dt
     self.faultLock=math.max(0,self.faultLock-dt);self:positionTip()
     if self.done or self.blocked or dt<=0 then return end
+    self:pointerOrientation()
     self.challengeDt=dt;local k=self.work.kind
     if k=="clean" then self:irrigate(dt);return end
     if k=="extract" then
@@ -710,17 +806,12 @@ function L:update(dt)
         return
     end
     if self.phase=="tension" then
-        if self.held then
-            local previous=self.tension;self:move(self.mouse.x,self.mouse.y)
-            local band=self.tensionBand
-            if self.tension>=band[1] and self.tension<=band[2] and math.abs(previous-self.tension)<.015 then self.stable=self.stable+dt
-            else self.stable=0 end
-            if self.tension>band[2]+.12 then
-                self.challengePenalty=math.min(.4,self.challengePenalty+dt*.1)
-                self.stageScore=math.max(.3,1-self.challengePenalty)
-                self:bad(getText("UI_SM_ChallengeStretch"),.15)
-            end
-        end
+        if self.tensionCooldown>0 then self.tensionCooldown=math.max(0,self.tensionCooldown-dt);return end
+        local speed=(k=="control" and 1 or 2)*(1.8-.08*clamp(self.traits.skill,0,10))
+        -- Bound long frames so the marker cannot skip the whole target range.
+        local advance=math.min(dt,1/45)*speed
+        self.tensionClock=(self.tensionClock+advance)%2
+        self.tension=self.tensionClock<=1 and self.tensionClock or 2-self.tensionClock
         return
     end
     self.force=clamp(self.force+dt*(self.held and .42 or -.65),0,1)
@@ -735,25 +826,12 @@ function L:update(dt)
         if self.travel>span*1.5 then self.challengePenalty=math.min(.4,self.challengePenalty+dt*.2);self.resistance=clamp(self.challengePenalty*3,0,1) end
     elseif k=="explore" then
         if self.opening>.85 then self.challengePenalty=math.min(.4,self.challengePenalty+dt*.08) end
-        if self.phase=="inspect" and self.held and self.opening>=.5 and self.opening<=.85 then
-            local shape=P.shape(self.work);local t=(self.tip.y-shape.top)/(shape.bottom-shape.top)
-            local region=P.woundAt(self.work,clamp(t,0,1));local half=(region.right-region.left)*self.opening*.5
-            if t<0 or t>1 or math.abs(self.tip.x-region.x)>half+.006 then
-                self.challengePenalty=math.min(.4,self.challengePenalty+dt*.10)
-                self.resistance=math.min(1,(self.resistance or 0)+dt*2)
-            else self.resistance=math.max(0,(self.resistance or 0)-dt) end
-            local speed=distance(self.lastObservationTip or self.tip,self.tip)/dt
-            self.lastObservationTip=point(self.tip.x,self.tip.y)
-            for i=3,5 do
-                local off=distance(self.tip,self.points[i])
-                if off<=self.inspectionRadius and speed<.12 then
-                    self.observed[i]=(self.observed[i] or 0)+dt
-                    self.observationError=self.observationError+dt*off/self.inspectionRadius
-                    self.observationTime=self.observationTime+dt;self.covered[i]=self.observed[i]>=.30
-                end
-            end
-            if self.covered[3] and self.covered[4] and self.covered[5] then
-                self.held=false;self:accept(clamp(1-.3*self.observationError/math.max(.01,self.observationTime)-self.challengePenalty,.3,1))
+        if self.phase=="inspect" and self.exploreTiming then
+            local t=self.exploreTiming
+            t.cooldown=math.max(0,t.cooldown-dt)
+            if self.opening>=.5 and self.opening<=.85 then
+                t.clock=(t.clock+math.min(dt,1/45)*(4.8-.18*clamp(self.traits.skill,0,10)))%2
+                t.value=t.clock<=1 and t.clock or 2-t.clock
             end
         end
     elseif k=="drain" and self.phase=="drain" then

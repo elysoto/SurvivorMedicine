@@ -488,6 +488,7 @@
   "UI_SM_SummaryRepair": "修复质量较差",
   "UI_SM_SummarySore": "治疗后酸痛",
   "UI_SM_SummaryLasts": "剩余 %.1f 小时",
+  "UI_SM_TreatmentAlreadyQueued": "?????????????????????",
   "UI_SM_ResumeTreatment": "继续治疗",
   "UI_SM_ApplyPressure": "按压止血",
   "UI_SM_Bandage": "包扎",

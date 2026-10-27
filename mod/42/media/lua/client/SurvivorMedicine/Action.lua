@@ -394,20 +394,37 @@ function M.resumePressure(player)
     runtime.pressureReturn=nil
     if M.T.check(player,M.state(patient),wound,"direct",false) then M.togglePressure(player,pending.id,patient) end
 end
+local function queuedTreatment(player,id,key,patient)
+    local queue=ISTimedActionQueue.getTimedActionQueue(player)
+    local actions=queue and queue.queue or {}
+    for _,action in ipairs(actions) do
+        local request=action.smTreatmentRequest
+        if request and request.active and request.id==id and request.key==key and request.patient==patient then return true end
+        if action.Type=="SMTreatmentAction" and not action.cancelled and not action.finished
+            and action.id==id and action.key==key and (action.patient or player)==patient then return true end
+    end
+    local active=M.runtimeFor(player).treatmentAction
+    return active and not active.cancelled and not active.finished and active.id==id and active.key==key
+        and (active.patient or player)==patient
+end
 function M.queue(player,id,key,careful,patient,material)
     patient=patient or player
     if key=="direct" then return M.togglePressure(player,id,patient) end
     local state=M.state(patient)
     local w=M.find(state,id)
     careful=careful or M.requiresMinigame(w,key)
+    if queuedTreatment(player,id,key,patient) then M.tell(player,getText("UI_SM_TreatmentAlreadyQueued"));return false end
     local ok,reason,plan,steps=M.T.preview(player,state,w,key,careful,nil,material)
     if not ok then M.tell(player,reason); return end
     if #steps>0 then
         local step=steps[1]
         local removal=A:new(player,step.id,step.key,false,patient)
+        local request={id=id,key=key,patient=patient,active=true}
         local nextAction=ISQueueActionsAction:new(player,function(actor)
+            request.active=false
             if removal.committed then M.queue(actor,id,key,careful,patient,material) end
         end)
+        nextAction.smTreatmentRequest=request
         -- perform() can advance the queue before complete() commits removal.
         -- The continuation waits for that acknowledgement, then replans from
         -- live state (including regional casts, lost tools and new wounds).
@@ -427,7 +444,16 @@ function M.queue(player,id,key,careful,patient,material)
     end
     local pack=not careful and M.T.packForTreatment(player,key,w,plan)
     if pack and pack:getContainer()~=player:getInventory() then
-        ISTimedActionQueue.queueActions(player,queuePreparedTreatment,id,key,patient,material)
+        local request={id=id,key=key,patient=patient,active=true}
+        local function prepare(actor,...)
+            request.active=false
+            queuePreparedTreatment(actor,...)
+        end
+        ISTimedActionQueue.queueActions(player,prepare,id,key,patient,material)
+        local queue=ISTimedActionQueue.getTimedActionQueue(player)
+        for _,action in ipairs(queue and queue.queue or {}) do
+            if action.addActionsFunction==prepare then action.smTreatmentRequest=request;break end
+        end
     else
         ISTimedActionQueue.add(A:new(player,id,key,careful==true,patient,material))
     end

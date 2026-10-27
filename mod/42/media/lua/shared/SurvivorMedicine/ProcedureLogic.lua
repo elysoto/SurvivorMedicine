@@ -55,21 +55,31 @@ function L:gripHandle()
     return point(self.fragment.x+.115*math.cos(self.gripAngle),self.fragment.y+.115*math.sin(self.gripAngle))
 end
 function L:resetExtraction(seed)
-    local length=.30+.14*jitter(seed,7)
-    local direction=(jitter(self.work.seed,6)*math.pi*2+(self.unit-1)*2.1)%(math.pi*2)
-    local start=point(.46+.08*jitter(seed,3),.42+.16*jitter(seed,4))
+    -- Place the fragment in the actual opening, then withdraw through a nearby
+    -- side edge. Fixed board-sized paths send narrow punctures far across skin.
+    local region=P.woundAt(self.work,.35+.30*jitter(seed,4))
+    local start=point(region.x+(jitter(seed,3)-.5)*(region.right-region.left)*.25,region.y)
+    local side=jitter(self.work.seed,6)>.5 and 0 or math.pi
+    local direction=(side+(self.unit-1)*math.pi+(jitter(seed,7)-.5)*1.1)%(math.pi*2)
     local function advance(p,d,heading)
-        return point(clamp(p.x+d*math.cos(heading),.13,.87),clamp(p.y+d*math.sin(heading),.15,.84))
+        return point(clamp(p.x+d*math.cos(heading),.08,.92),clamp(p.y+d*math.sin(heading),.08,.92))
     end
+    local edgeDistance=.001
+    for i=1,500 do
+        edgeDistance=i*.001
+        if not P.insideWound(self.work,advance(start,edgeDistance,direction)) then break end
+    end
+    local length=edgeDistance+.04
+    self.extractionExitEdge=advance(start,edgeDistance,direction)
     self.curve=nil
     if self.work.material=="glass" then
-        local bend=advance(start,length*.45,direction)
         local turn=(.55+.4*jitter(seed,8))*(jitter(seed,9)>.5 and 1 or -1)
-        local finish=advance(bend,length*.55,direction+turn)
+        local finish=advance(start,length,direction)
+        local bend=advance(start,length*.5,direction+turn*.65)
         self.curve={start,bend,finish}
         self.points={start,point((start.x+2*bend.x+finish.x)/4,(start.y+2*bend.y+finish.y)/4),finish}
     else self.points={start,advance(start,length,direction)} end
-    self.lane=(self.work.material=="glass" and .014 or .019)+self.radius*.25
+    self.lane=((self.work.material=="glass" and .014 or .019)+self.radius*.25)*4/3
     self.segment=1;self.routeProgress=0;self.extractProgress=0;self.resistance=0
     self.fragment=point(start.x,start.y);self.fragmentAngle=self:extractionAngle()
     self.gripAngle=self.fragmentAngle+.65+.6*jitter(seed,10)
@@ -453,6 +463,10 @@ function L:resetRepairAttempt()
     local faultLock=self.faultLock
     self:resetTrace();self.faultLock=faultLock
     self.held=false;self.last=nil;self.travel=0;self.force=0;self.forceLoad=0;self.repairGrabOffset=nil
+    -- Failed paths are graded through saved faults, not a second permanent
+    -- worst-deviation penalty on the next otherwise clean needle pass.
+    self.deviation=0;self.needleScore=nil
+    if self.phase=="place" then self.challengePenalty=0;self.alignScore=nil;self.stageScore=1 end
 end
 function L:controlMarkerState()
     if self.phase=="place" then
@@ -482,7 +496,13 @@ function L:stopTension()
     end
     local center=(band[1]+band[2])/2
     local score=clamp(1-math.abs(self.tension-center)/(band[2]-band[1])*.6,.4,1)
-    self.held=false;self:accept(score*self.stageScore*(self.entryScore or 1));return true
+    local performance=score*self.stageScore*(self.entryScore or 1)
+    if self.work.kind=="repair" then
+        -- Alignment, needle entry, needle path and knot timing contribute
+        -- equally. Multiplication compounds ordinary small errors too harshly.
+        performance=((self.alignScore or 1)+(self.needleScore or 1)+(self.entryScore or 1)+score)/4
+    end
+    self.held=false;self:accept(performance);return true
 end
 function L:challengeFault(message,amount)
     if self.work.kind=="suture" or self.work.kind=="control" and self.phase=="ligate" then self:resetTrace() end
@@ -520,7 +540,9 @@ function L:needleDropRadius()
     return self.work.kind=="repair" and math.max(.022,self.hitRadius) or self.hitRadius
 end
 function L:needleFinished()
-    self.stageScore=self.stageScore*clamp(1-.35*self.deviation/math.max(.001,self.lane),.3,1)
+    local needleScore=clamp(1-.35*self.deviation/math.max(.001,self.lane),.3,1)
+    if self.work.kind=="repair" then self.needleScore=needleScore
+    else self.stageScore=self.stageScore*needleScore end
     self.held=false;self.phase="tension";self.tension=.1;self.stable=0
     if P.timingKinds[self.work.kind] then self.tensionClock=.1;self.tensionCooldown=0 end
     self.resistance=0;self.contactLoad=0;self.challengeContact=0;self.faultLock=0;self.feedback=nil

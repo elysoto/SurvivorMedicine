@@ -110,7 +110,10 @@ function C.Job:pay()
     local ok,reason,plan=C.check(self.character,self.target,self.key)
     if not ok then M.tell(self.character,reason); return false end
     if not M.T.consume(plan) then return false end
-    if plan.water then plan.water:getFluidContainer():adjustAmount(plan.water:getFluidContainer():getAmount()-plan.waterAmount) end
+    if plan.water then
+        if M.Net and M.Net.markInventoryItem then M.Net.markInventoryItem(plan.water) end
+        plan.water:getFluidContainer():adjustAmount(plan.water:getFluidContainer():getAmount()-plan.waterAmount)
+    end
     if self.key=="culture" and self.target:getFullType()~="SurvivorMedicine.ProductionBatch" then
         local vessel=self.character:getInventory():AddItem("SurvivorMedicine.ProductionBatch")
         vessel:getModData().SM_Batch=self.batch

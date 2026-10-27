@@ -488,6 +488,7 @@
   "UI_SM_SummaryRepair": "Poor repair quality",
   "UI_SM_SummarySore": "Sore after treatment",
   "UI_SM_SummaryLasts": "%.1f hours remaining",
+  "UI_SM_TreatmentAlreadyQueued": "That treatment is already queued. Cancel it before choosing another method.",
   "UI_SM_ResumeTreatment": "Resume treatment",
   "UI_SM_ApplyPressure": "Apply pressure",
   "UI_SM_Bandage": "Bandage",

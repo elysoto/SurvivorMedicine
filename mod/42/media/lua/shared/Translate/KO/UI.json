@@ -488,6 +488,7 @@
   "UI_SM_SummaryRepair": "수복 상태 불량",
   "UI_SM_SummarySore": "치료 후 통증",
   "UI_SM_SummaryLasts": "%.1f시간 남음",
+  "UI_SM_TreatmentAlreadyQueued": "?? ?? ?? ?????. ?? ??? ???? ?? ?????.",
   "UI_SM_ResumeTreatment": "치료 재개",
   "UI_SM_ApplyPressure": "압박하기",
   "UI_SM_Bandage": "붕대 감기",

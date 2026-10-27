@@ -72,7 +72,7 @@ T.defs={
     dress={label=getText("UI_SM_448"),fraction=.05,materials={{"dressing",2}}},
 }
 T.order={"examine","direct","adhesive","ordinary","pressure","packing","tourniquet","release","remove",
-    "wash","washSoap","clean","disinfect","iodine","plantain","garlic","comfrey","support","elastic","sling","cast","uncast","unsupport","warm","reduce","extract","drain","debride","rework","control","explore","repair","close","dress"}
+    "disinfect","iodine","wash","washSoap","clean","plantain","garlic","comfrey","support","elastic","sling","cast","uncast","unsupport","warm","reduce","extract","drain","debride","rework","control","explore","repair","close","dress"}
 T.stages={"control","explore","repair","close","dress"}
 
 function T.inventory(container,result)
@@ -244,6 +244,7 @@ function T.consume(plan,source)
         if (entry.group=="fluid" or entry.group=="antiseptic") and item:getFluidContainer() and item:getFluidContainer():getAmount()<.05 then return false end
     end
     for _,entry in ipairs(plan) do
+        if M.Net and M.Net.markInventoryItem then M.Net.markInventoryItem(entry.item) end
         if entry.consume then
             local item=entry.item
             if entry.group=="washWater" then
@@ -258,7 +259,7 @@ function T.consume(plan,source)
                 local container=item:getContainer();container:Remove(item)
                 if isServer() and not (M.Net and M.Net.operator) then sendRemoveItemFromContainer(container,item) end
             end
-            if isServer() and item:getContainer() then
+            if isServer() and item:getContainer() and not (M.Net and M.Net.inventoryChanges) then
                 item:syncItemFields()
                 if M.Net and M.Net.operator then syncItemModData(M.Net.operator,item) end
             end

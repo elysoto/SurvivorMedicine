@@ -45,7 +45,7 @@ function M.treatmentLabel(key,w)
     return M.treatmentLabels[key]
 end
 function M.buttonLabel(key,w)
-    if key=="clean" and w and w.kind=="burn" then return getText("UI_SM_CleanBurn") end
+    if key=="clean" and w and w.kind=="burn" then return getText("UI_SM_076") end
     return M.buttonLabels[key]
 end
 return M

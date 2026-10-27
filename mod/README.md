@@ -192,7 +192,9 @@ Retained bullets/glass are independent of repair and do not automatically
 create infection. Known internal injuries and retained material require
 examination before their diagnostic treatment options appear.
 
-Blood volume and red cells recover separately. Ongoing bleeding reduces both;
+Blood volume and red cells recover separately. At default settings, red cells
+regenerate 12.5 percentage points per 24 hours before infection/sepsis penalties;
+the Blood Recovery sandbox multiplier scales this rate. Ongoing bleeding reduces both;
 restoring volume does not instantly remove anemia. Recovery settings are
 independent from bleeding severity. Rest and sleep do not become exertion
 merely because the character carries too much. Overloaded movement, running,
@@ -737,6 +739,11 @@ Careful extraction uses a narrow route with visible hand tremor. Withdraw slowly
 
 ### Careful procedure controls
 
+Controlled extraction starts inside the actual wound opening and ends just
+beyond its nearest side edge. Path length follows the wound silhouette; narrow
+punctures no longer require a long withdrawal across healthy skin. Glass keeps
+a smooth curved path and manual orientation changes.
+
 All Careful procedures use the visible instrument position for scoring. Continuous cuts and wraps require ordered coverage; reaching the endpoint alone does not complete them. Brief edge contact allows correction, while large deviations or sustained scraping cause local faults. Completed checkpoints and their supplies remain saved as before. Quick care remains automatic unless Require minigames is enabled.
 
 | Procedure | Controls and quality |
@@ -745,7 +752,7 @@ All Careful procedures use the visible instrument position for scoring. Continuo
 | Bleeding control | In a magnified view, move the pointer around the vessel at half rotation sensitivity and click the green X. Start the needle pass at its green X, guide the smaller needle tip along the arrow into the outlined finish square, then click or press Space when the moving tension marker reaches green. First Aid slows the sweep from 1.8 bar widths per second at level 0 to 1.0 at level 10. The slightly wider camera fits each vessel’s targets. Only the current step’s instructions and targets are shown; cursor feedback is green, yellow or red. Releasing early or leaving the needle path resets that pass to its original X; completed vessels and quality penalties remain saved. One reusable forceps is used for each source in turn. |
 | Exploration | Pull the wound edge to the arrow and release. Click an unusual tissue detail, then stop its moving bar in green with Space. A one-way sweep takes about 0.21 seconds at First Aid 0 and 0.33 seconds at 10. First Aid also widens the safe range; misses reduce quality and can be retried. Retraction uses stronger hand tremor; right-dragging around the retractor adjusts opening. Over-retraction reduces quality. Inspection points look like bruised tissue, frayed fibres and small vessel irregularities; examined details become subdued. A small circle marks the retractor grab point. Retraction keeps its direction arrow and vertical wound-opening guide; the moving explorer has a plain rod tip. |
 | Debridement | Follow the entire unhealthy-tissue boundary before lifting. An unfinished cut remains attached; it can be resumed. Healthy-tissue contact and rough lifting reduce quality. |
-| Tissue repair | Actually translate the tissue into alignment, then pass the needle and stop the moving knot bar with click or Space. Successful timing animates the tissue closing and the thread settling. A click at the original position cannot complete alignment. Failed drags and interrupted needle passes reset that attempt at the visible grab marker; saved work and quality penalties are retained. |
+| Tissue repair | Actually translate the tissue into alignment, then pass the needle and stop the moving knot bar with click or Space. Successful timing animates the tissue closing and the thread settling. A click at the original position cannot complete alignment. Alignment, needle entry, needle path and knot timing are graded evenly rather than multiplied. Failed attempts reset their trace deviation at the visible grab marker; saved work and recorded mistake penalties remain. |
 | Joint reduction | Hold and release to balance traction, right-drag around the bone for rotation, and advance gently through the three joint-specific motions. Position is preserved when easing off. |
 | Fracture support | Align each fragment and the support; right-drag around the tool for rotation, then click or press Space in the moving tension bar's green range. The rendered fragments and support rotate with the controls. |
 | Irrigation | Sweep freely over one set of dirt. Hold left mouse or Space to push debris left, matching the nozzle; it clears after crossing the wound edge. Keep pressure green by holding and releasing. Pressure rises at 1.8 per second at First Aid 0 and 0.9 at 10; it falls at 2.1 per second on release. Both rise and fall are three times faster than before. Releasing all held rinse controls stops washing immediately. |

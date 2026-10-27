@@ -488,6 +488,7 @@
   "UI_SM_SummaryRepair": "Reparación deficiente",
   "UI_SM_SummarySore": "Dolor tras el tratamiento",
   "UI_SM_SummaryLasts": "Quedan %.1f h",
+  "UI_SM_TreatmentAlreadyQueued": "Ese tratamiento ya est? en cola. Canc?lalo antes de elegir otro m?todo.",
   "UI_SM_ResumeTreatment": "Reanudar tratamiento",
   "UI_SM_ApplyPressure": "Aplicar presión",
   "UI_SM_Bandage": "Vendar",

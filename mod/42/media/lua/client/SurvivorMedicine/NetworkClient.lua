@@ -114,7 +114,7 @@ function N.checkpoint(action,score)
         if game then
             game:recordQuality(unit)
             game.logic.blocked=false;game.logic.pending=nil;game.logic.feedback=nil;game.logic:reset()
-            if action.work.kind=="suture" or action.work.kind=="control" then game:startSutureFinish(unit) end
+            if action.work.kind=="suture" or action.work.kind=="control" or action.work.kind=="repair" then game:startSutureFinish(unit) end
             if action.work.kind=="reduce" and action.committed then game.reductionFinish={elapsed=0} end
         end
     end)

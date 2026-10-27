@@ -224,7 +224,7 @@ function handlers.checkpoint(player,a)
     if not s or not s.careful or a.step~=s.nextStep or not N.number(a.score,0,1) or clock()-s.lastStep<.1 then return {ok=false,reason="invalid"} end
     local ok=N.transaction(player,function()
         local ok
-    if s.job then ok=s.job:checkpoint(a.score);s.committed=s.job.committed
+    if s.job then N.markInventoryItem(s.job.target);ok=s.job:checkpoint(a.score);N.markInventoryItem(s.job.target);s.committed=s.job.committed
     else
         ok=M.T.commitWork(player,M.state(s.patient),M.find(M.state(s.patient),s.injury),s.key,s.work,a.score,s.traits.preparation,s.material)
         s.committed=ok and #s.work.units==s.work.total
@@ -260,14 +260,14 @@ function handlers.finish(player,a)
             end,function() return M.medicineConsumed(item,before) end,M.state(player))
             ok=ok and M.medicineConsumed(item,before)
         end
-    elseif s.job then ok=s.job:finish()
+    elseif s.job then N.markInventoryItem(s.job.target);ok=s.job:finish();N.markInventoryItem(s.job.target)
     else
         local state=M.state(s.patient);local w=M.find(state,s.injury)
         local valid,reason,plan=M.T.check(player,state,w,s.key,false,nil,nil,s.material)
         ok=valid and M.T.finish(player,state,w,s.key,s.quality,plan)
     end
         return ok
-    end)
+    end,s.key=="medicine")
     s.committed=ok==true
     -- A terminal failure must stop the client, not invite another finish request
     -- for a session that has already released its locks and inventory reservation.

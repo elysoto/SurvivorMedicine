@@ -31,7 +31,8 @@ function N.snapshotValid(s)
     for _,key in ipairs({"bullet","glass","infected","burnWash","covered","dirty","splint"}) do
         if type(s[key])~="boolean" then return false end
     end
-    return s.dressingType==nil or (type(s.dressingType)=="string" and #s.dressingType<160)
+    return (s.dressingType==nil or (type(s.dressingType)=="string" and #s.dressingType<160))
+        and (s.splintItem==nil or (type(s.splintItem)=="string" and #s.splintItem<160))
 end
 function N.findItem(player,id)
     for _,item in ipairs(M.T.inventory(player:getInventory())) do if item:getID()==id then return item end end
@@ -40,25 +41,31 @@ function N.inventory(player)
     local result={};for _,item in ipairs(M.T.inventory(player:getInventory())) do result[item:getID()]={item=item,container=item:getContainer()} end
     return result
 end
-function N.syncInventory(player,before)
+function N.markInventoryItem(item)
+    if N.inventoryChanges and item then N.inventoryChanges[item:getID()]=true end
+end
+function N.syncInventory(player,before,dirty,full)
     local after=N.inventory(player)
     for id,entry in pairs(before) do
-        if not after[id] then sendRemoveItemFromContainer(entry.container,entry.item) end
+        if not after[id] or after[id].container~=entry.container then sendRemoveItemFromContainer(entry.container,entry.item) end
     end
     for id,entry in pairs(after) do
         local item=entry.item
-        if not before[id] then sendAddItemToContainer(entry.container,item) end
-        item:syncItemFields();syncItemModData(player,item)
+        local added=not before[id] or before[id].container~=entry.container
+        if added then sendAddItemToContainer(entry.container,item) end
+        if added or full or (dirty and dirty[id]) then item:syncItemFields();syncItemModData(player,item) end
     end
 end
-function N.transaction(player,invoke)
+function N.transaction(player,invoke,full)
     local before=N.inventory(player)
-    local previous=N.operator;N.operator=player
+    local previous,previousChanges=N.operator,N.inventoryChanges
+    local dirty={};N.operator=player;N.inventoryChanges=dirty
     local ok,result=pcall(invoke)
-    N.operator=previous
+    N.operator=previous;N.inventoryChanges=previousChanges
+    if previousChanges then for id in pairs(dirty) do previousChanges[id]=true end end
     -- A callback may fail after spending a supply. Publish that partial outcome
     -- as well as successful work; never roll paid items back or leave a ghost copy.
-    local synced,syncError=pcall(N.syncInventory,player,before)
+    local synced,syncError=pcall(N.syncInventory,player,before,dirty,full or not ok)
     if not ok then
         if not synced then print("[SurvivorMedicine] inventory synchronization failed: "..tostring(syncError)) end
         error(result,0)

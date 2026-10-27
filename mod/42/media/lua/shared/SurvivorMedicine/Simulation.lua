@@ -207,12 +207,20 @@ function M.step(state,minutes,env)
     local worstInfection=0
     for _,w in ipairs(state.injuries) do worstInfection=math.max(worstInfection,w.infection) end
     local production=M.clamp(1-state.sepsis-.5*worstInfection,0,1)
-    state.cells=math.min(100,state.cells+minutes/60*.15*production*M.option("BloodRecovery"))
+    state.cells=math.min(100,state.cells+minutes/1440*12.5*production*M.option("BloodRecovery"))
     if state.blood<25 then damage=damage+minutes*M.bloodDamage(state.blood) end
     if state.sepsis>.8 then damage=damage+minutes*(state.sepsis-.8)*.3 end
     for i=#state.injuries,1,-1 do
         local w=state.injuries[i]
         if w.progress>=1 and w.infection<.05 and w.numbness<.01 and not w.retained and not M.hasInfectionSource(w) and not M.tourniquet(state,w) then
+            if w.dressing.kind~="none" then
+                state.pendingBandageSync=state.pendingBandageSync or {}
+                state.pendingBandageSync[w.part]=true
+            end
+            if w.kind=="fracture" and w.supported then
+                state.pendingSplintSync=state.pendingSplintSync or {}
+                state.pendingSplintSync[w.part]=true
+            end
             M.removeInjury(state,i)
         end
     end

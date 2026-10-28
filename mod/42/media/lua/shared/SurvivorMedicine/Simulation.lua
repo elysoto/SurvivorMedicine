@@ -108,7 +108,11 @@ function M.step(state,minutes,env)
     for _,w in ipairs(state.injuries) do
         local def=M.catalog[w.kind]
         local d=w.dressing
-        local active=env.strain and w.progress<.75
+        local dressingActive=env.strain and w.progress<.75
+        -- Minor superficial wounds tolerate exertion; a stitched laceration
+        -- remains vulnerable until its closure has substantially healed.
+        local minor=w.kind=="scratch" or (w.kind=="cut" and not w.stages.close)
+        local active=dressingActive and not minor
         w.treatmentPain=math.max(0,(w.treatmentPain or 0)-minutes/60)
         w.trauma=math.max(0,(w.trauma or 0)-minutes/14400)
         local rate=M.bleedRate(w,env.pressure==w.id,state)
@@ -116,7 +120,7 @@ function M.step(state,minutes,env)
         if d.kind~="none" then
             d.clean=M.clamp(d.clean-minutes/1440,0,1)
             d.saturation=M.clamp(d.saturation+rate*minutes/(12*M.dressingCapacity(d)),0,1)
-            if active then d.security=M.clamp(d.security-minutes/1800,0,1) end
+            if dressingActive then d.security=M.clamp(d.security-minutes/1800,0,1) end
         end
         local device=M.tourniquet(state,w)
         if device then
@@ -136,7 +140,7 @@ function M.step(state,minutes,env)
         end
         M.infectionStep(w,minutes,coveredMinutes,now,infectionMultiplier)
         if def.open and w.bleed>0 and not device and w.kind~="internal" then
-            local speed=M.clamp(state.blood/50,.25,1)*(env.strain and .5 or 1)
+            local speed=M.clamp(state.blood/50,.25,1)*(env.strain and not minor and .5 or 1)
             local needed=math.max(0,M.unclottedBleed(w)-M.clotCapacity(w))
             -- Every external wound gains the same absolute bleeding reduction.
             -- Low blood and exertion slow it; flow itself has no cutoff. Stop

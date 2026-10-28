@@ -246,6 +246,19 @@ local function circulation(state)
         or state.cells<70 and "mild" or nil
     return blood,anemia
 end
+local function activityWarning(player,state,blood,anemia)
+    if blood or anemia then return true end
+    local pressure=M.runtimeFor(player).pressure
+    for _,w in ipairs(state.injuries) do
+        local def=M.catalog[w.kind]
+        if M.bleedRate(w,pressure==w.id,state)>=.05 then return true end
+        if w.progress<1 and def then
+            if def.major or def.orthopedic or w.kind=="concussion" then return true end
+            if w.progress<.75 and (w.kind=="bite" or w.kind=="burn" or (w.kind=="cut" and w.stages.close)) then return true end
+        end
+    end
+    return false
+end
 function H.header(panel,width)
     local player=panel:getPatient();local state=M.state(player);local f=font()
     local x=panel.healthPanel:getRight()+10
@@ -263,7 +276,7 @@ function H.header(panel,width)
     if bloodWarning then
         add(getText("UI_SM_BloodLoss_"..blood),{1,.3,.3},"blood")
     elseif warning then add(warning,{1,.4,.45},kind)
-    elseif #state.injuries>0 or blood or anemia then add(getText("UI_SM_285"),{1,.8,.45},"activity")
+    elseif activityWarning(player,state,blood,anemia) then add(getText("UI_SM_285"),{1,.8,.45},"activity")
     else
         local tint=math.max((100-M.Native.health(player:getBodyDamage()))/100,.2)
         add(panel.healthPanel.javaObject:getDamageStatusString(),{1,1-tint,1-tint})

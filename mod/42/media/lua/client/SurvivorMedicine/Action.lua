@@ -103,7 +103,7 @@ function A:start()
     M.startTreatmentAnim(self)
     if self.careful then
         self.work=M.T.beginCareful(w,self.key)
-        self.traits=M.T.traits(self.character,w,self.key)
+        self.traits=M.T.traits(self.character,w,self.key,plan)
         self.game=M.ProcedureGame:new(self)
         self.game:initialise(); self.game:addToUIManager()
     end

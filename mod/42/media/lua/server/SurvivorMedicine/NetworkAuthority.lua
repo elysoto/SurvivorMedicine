@@ -220,7 +220,7 @@ function handlers.begin(player,a)
     local s,why=reserve(player,patient,a.injury,nil,a.key,a.careful==true)
     if not s then return {ok=false,reason=why} end
     s.material=a.material
-    s.quality=M.T.preparation(player,w);s.traits=M.T.traits(player,w,a.key)
+    s.quality=M.T.preparation(player,w);s.traits=M.T.traits(player,w,a.key,plan)
     s.careful=s.careful and M.P.kind(w,a.key)~=nil
     s.duration=s.careful and 0 or M.T.duration(player,a.key,false,w,plan)
     if s.careful then s.work=M.T.beginCareful(w,a.key);s.nextStep=#s.work.units+1 end

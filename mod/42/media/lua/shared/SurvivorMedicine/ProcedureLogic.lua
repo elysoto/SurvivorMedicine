@@ -19,6 +19,26 @@ local function jitter(seed,n)
     local value=math.sin(seed*12.9898+n*78.233)*43758.5453
     return value-math.floor(value)
 end
+-- Neat's normal crowbar makes one revolution in two seconds. Our bar makes
+-- a round trip in two seconds, so double the angular widths to preserve the
+-- time spent in each target on a single pass.
+function P.timingZones(skill,center)
+    local tier=clamp(math.floor(tonumber(skill) or 0),1,10)
+    local green=(6+4*(tier-1))/180
+    local yellow=(34+4*(tier-1))/180
+    center=clamp(center,yellow/2+.025,1-yellow/2-.025)
+    return {center-yellow/2,center+yellow/2},{center-green/2,center+green/2}
+end
+local function timingScore(value,band,green)
+    if value<band[1] or value>band[2] then return nil end
+    local center=(band[1]+band[2])/2
+    if not green then return clamp(1-math.abs(value-center)/(band[2]-band[1])*.6,.4,1) end
+    local distanceFromCenter=math.abs(value-center)
+    local greenHalf=(green[2]-green[1])/2
+    if distanceFromCenter<=greenHalf then return 1-.15*distanceFromCenter/greenHalf end
+    local yellowHalf=(band[2]-band[1])/2
+    return .65+.2*(1-(distanceFromCenter-greenHalf)/(yellowHalf-greenHalf))
+end
 local function nearestSegment(p,a,b)
     local dx,dy=b.x-a.x,b.y-a.y
     local t=clamp(((p.x-a.x)*dx+(p.y-a.y)*dy)/math.max(.00000001,dx*dx+dy*dy),0,1)
@@ -30,149 +50,99 @@ function L.new(work,traits,commit,fault)
         held=false,phase="place",covered={},travel=0,deviation=0,feedback=getText("UI_SM_334"),faultLock=0}
     setmetatable(o,{__index=L})
     o:reset()
+    if not o.done and work.kind~="extract" and work.openingRequired then
+        local region=P.region(work,2)
+        o.retractPoints={point(region.x-.08,region.y),point(region.x-.29,region.y)}
+        o.returnPhase=o.phase;o.phase="retract";o.opening=0
+    end
     return o
 end
-function L:extractionAngle(segment,t)
-    segment=segment or self.segment
-    t=t or self.routeProgress or 0
-    if self.curve then
-        local u=(segment-1+t)/2
-        local c=self.curve
-        return angle(point(0,0),point((1-u)*(c[2].x-c[1].x)+u*(c[3].x-c[2].x),
-            (1-u)*(c[2].y-c[1].y)+u*(c[3].y-c[2].y)))
-    end
-    return angle(self.points[segment],self.points[segment+1])
-end
+-- The cutaway route is shared by drawing and hit testing. Progress starts
+-- at the skin and ends at the fragment; withdrawal retraces the same curve.
 function L:extractionPoint(segment,t)
-    local a,b=self.points[segment],self.points[segment+1]
-    if not self.curve then return point(a.x+(b.x-a.x)*t,a.y+(b.y-a.y)*t) end
-    local u=(segment-1+t)/2;local v=1-u
-    local c=self.curve
-    return point(v*v*c[1].x+2*v*u*c[2].x+u*u*c[3].x,
-                 v*v*c[1].y+2*v*u*c[2].y+u*u*c[3].y)
+    local c=self.curve;local v=1-t
+    return point(v*v*c[1].x+2*v*t*c[2].x+t*t*c[3].x,
+                 v*v*c[1].y+2*v*t*c[2].y+t*t*c[3].y)
 end
-function L:gripHandle()
-    return point(self.fragment.x+.115*math.cos(self.gripAngle),self.fragment.y+.115*math.sin(self.gripAngle))
+function L:extractionAngle(segment,t)
+    t=t or self.routeProgress or 0
+    local a=self:extractionPoint(1,math.max(0,t-.01))
+    local b=self:extractionPoint(1,math.min(1,t+.01))
+    return angle(a,b) or math.pi*.5
 end
 function L:resetExtraction(seed)
-    -- Place the fragment in the actual opening, then withdraw through a nearby
-    -- side edge. Fixed board-sized paths send narrow punctures far across skin.
-    local region=P.woundAt(self.work,.35+.30*jitter(seed,4))
-    local start=point(region.x+(jitter(seed,3)-.5)*(region.right-region.left)*.25,region.y)
-    local side=jitter(self.work.seed,6)>.5 and 0 or math.pi
-    local direction=(side+(self.unit-1)*math.pi+(jitter(seed,7)-.5)*1.1)%(math.pi*2)
-    local function advance(p,d,heading)
-        return point(clamp(p.x+d*math.cos(heading),.08,.92),clamp(p.y+d*math.sin(heading),.08,.92))
-    end
-    local edgeDistance=.001
-    for i=1,500 do
-        edgeDistance=i*.001
-        if not P.insideWound(self.work,advance(start,edgeDistance,direction)) then break end
-    end
-    local length=edgeDistance+.04
-    self.extractionExitEdge=advance(start,edgeDistance,direction)
-    self.curve=nil
-    if self.work.material=="glass" then
-        local turn=(.55+.4*jitter(seed,8))*(jitter(seed,9)>.5 and 1 or -1)
-        local finish=advance(start,length,direction)
-        local bend=advance(start,length*.5,direction+turn*.65)
-        self.curve={start,bend,finish}
-        self.points={start,point((start.x+2*bend.x+finish.x)/4,(start.y+2*bend.y+finish.y)/4),finish}
-    else self.points={start,advance(start,length,direction)} end
-    self.lane=((self.work.material=="glass" and .014 or .019)+self.radius*.25)*4/3
-    self.segment=1;self.routeProgress=0;self.extractProgress=0;self.resistance=0
-    self.fragment=point(start.x,start.y);self.fragmentAngle=self:extractionAngle()
-    self.gripAngle=self.fragmentAngle+.65+.6*jitter(seed,10)
-    self.angleTolerance=.18+self.radius*2;self.gripQuality=1
-    self.pullLoad=0;self.contactLoad=0;self.pullTime=self.time
-    self.phase="align";self.feedback=getText("UI_SM_Extract_alignHelp")
+    local glass=self.work.material=="glass"
+    local depth=glass and (self.work.cutawayDeep and .28 or .25) or .31
+    -- Keep the approach gradual so the grip remains above the wound.
+    local bend=(jitter(seed,8)-.5)*.04
+    local entry=point(.5,.16)
+    local finish=point(.5+bend*.6,depth)
+    self.curve={entry,point(.5+bend,(entry.y+depth)*.5),finish}
+    self.points={entry,finish};self.segment=1
+    self.lane=.034+self.traits.skill*.0015+self.traits.preparation*.007
+    self.routeProgress=0;self.extractProgress=0;self.resistance=0
+    self.fragment=point(finish.x,finish.y);self.fragmentAngle=math.pi*.5
+    self.gripAngle=math.pi*.5;self.toolTip=entry
+    self.contactLoad=0;self.pullLoad=0;self.pullTime=self.time
+    self.phase="descend";self.feedback=getText("UI_SM_Extract_DescendHelp")
 end
-function L:extractionSlip(message,amount)
-    self:bad(message,amount);self.held=false
-    self.phase=self.segment>1 and "rotate" or "align"
+function L:extractionResetAttempt(message)
+    local finish=self.points[2]
+    self.held=false;self.phase="descend";self.routeProgress=0
+    self.extractProgress=0;self.contactLoad=0;self.pullLoad=0;self.resistance=0
+    self.fragment=point(finish.x,finish.y);self.toolTip=point(self.points[1].x,self.points[1].y)
+    self.feedback=getText(message)
 end
 function L:extractionPress()
-    if self.phase=="align" or self.phase=="rotate" then
-        if self:near(self:gripHandle(),math.min(.05,self.radius*1.2)) then self.held=true end
-    elseif self.phase=="withdraw" and self:near(self.fragment,self.radius*1.3) then
-        self.held=true;self.last=point(self.tip.x,self.tip.y)
-        self.pullTime=self.time;self.pullLoad=0;self.contactLoad=0;self.extractionTravel=0;self.extractionOff=0
+    if self.phase=="descend" and self:near(self.points[1],math.max(.045,self.lane)) then
+        self.held=true;self.pullTime=self.time;self.last=point(self.tip.x,self.tip.y)
+        self.extractionTravel=0;self.extractionOff=0;self.feedback=nil
     end
 end
-function L:turnExtraction(delta)
-    if self.work.kind~="extract" or self.phase~="withdraw" or not self.held or self.done or self.blocked then return end
-    self.gripAngle=self.gripAngle+delta
-    self.fragmentAngle=self.gripAngle
-end
-function L:extractionRotate()
-    local heading=angle(self.fragment,self.tip)
-    if heading and distance(self.fragment,self.tip)>.04 then
-        self.gripAngle=heading
-        if self.phase=="rotate" then self.fragmentAngle=heading end
-    end
-end
+function L:turnExtraction(delta) end
 function L:extractionRelease()
     if not self.held then return end
-    self.held=false
-    if self.phase=="align" or self.phase=="rotate" then
-        self:extractionRotate()
-        local error=angleError(self.gripAngle,self:extractionAngle())
-        if error>self.angleTolerance then self:bad(getText("UI_SM_Extract_angleMiss"),.3);return end
-        self.gripQuality=math.min(self.gripQuality,1-.15*error/self.angleTolerance)
-        self.fragmentAngle=self.gripAngle;self.phase="withdraw"
-        self.feedback=getText("UI_SM_Extract_pullHelp")
-    else
-        self.phase=self.segment>1 and "rotate" or "align"
-        self.feedback=getText("UI_SM_Extract_released")
-    end
+    self:extractionResetAttempt("UI_SM_Extract_RetryHelp")
 end
 function L:extractionProjection(p)
-    -- Score the same sampled curve that is drawn; a decorative curved guide
-    -- over straight hit corridors would penalise players following the artwork.
     local off,t=math.huge,0
-    for i=1,24 do
-        local d,f=nearestSegment(p,self:extractionPoint(self.segment,(i-1)/24),self:extractionPoint(self.segment,i/24))
-        if d<off then off,t=d,(i-1+f)/24 end
+    for i=1,48 do
+        local d,f=nearestSegment(p,self:extractionPoint(1,(i-1)/48),self:extractionPoint(1,i/48))
+        if d<off then off,t=d,(i-1+f)/48 end
     end
     return off,t
 end
 function L:extractionMove()
-    local a,b=self.points[self.segment],self.points[self.segment+1]
     local off,t=self:extractionProjection(self.tip)
     off=math.max(off,self.extractionOff or 0);self.extractionOff=0
     local elapsed=math.max(0,self.time-self.pullTime);self.pullTime=self.time
-    local previous=self.fragment
-    local travel=math.max(distance(previous,self.tip),self.extractionTravel or 0);self.extractionTravel=0
-    -- A forward yank loads the grip; easing off lets resistance settle. Time
-    -- comes from the update clock, never the number of mouse events received.
-    self.pullLoad=math.max(0,self.pullLoad-elapsed*.65)+math.max(0,travel-.14*elapsed)*7
-    local heading=self:extractionAngle(self.segment,t)
-    local alignment=heading and angleError(self.gripAngle,heading)/self.angleTolerance or 0
-    local contact=math.max(off/self.lane,alignment)
-    self.contactLoad=math.max(0,self.contactLoad+elapsed*(contact>1 and (contact-1)*3 or -.8))
-    self.resistance=clamp(math.max(off/self.lane*.75,alignment*.65,self.pullLoad,self.contactLoad),0,1)
-    if off>self.lane*2 or alignment>2.4 or self.pullLoad>=1 or self.contactLoad>=.6 then
-        self:extractionSlip(getText("UI_SM_Extract_slip"),1);return
+    local travel=self.extractionTravel or 0;self.extractionTravel=0
+    self.contactLoad=math.max(0,self.contactLoad+elapsed*(off>self.lane and (off/self.lane-1)*2 or -1))
+    if self.phase=="withdraw" then
+        self.pullLoad=math.max(0,self.pullLoad-elapsed*1.4)+math.max(0,travel-elapsed*.65)*2
     end
-    -- Do not mistake normal visible hand wobble for deliberately pushing a
-    -- fragment deeper. Judge backtracking in field distance, not a fraction of
-    -- a short glass segment, which otherwise makes small oscillations punitive.
-    local backwards=(self.routeProgress-t)*distance(a,b)
-    if backwards>math.max(.035,self.traits.wobble*2.2) then
-        self:extractionSlip(getText("UI_SM_Extract_backwards"),.4);return
+    self.resistance=clamp(math.max(off/self.lane*.65,self.contactLoad,self.pullLoad),0,1)
+    if off>self.lane*2 or self.contactLoad>.7 or self.pullLoad>=1 then
+        self:bad(getText(self.phase=="descend" and "UI_SM_Extract_Tissue" or "UI_SM_Extract_slip"),.7)
+        self:extractionResetAttempt(self.phase=="descend" and "UI_SM_Extract_Tissue" or "UI_SM_Extract_slip")
+        return
     end
-    self.deviation=math.max(self.deviation,off,self.lane*clamp(alignment*.6+self.pullLoad*.4,0,1))
-    self.routeProgress=math.max(self.routeProgress,t)
-    self.fragment=point(self.tip.x,self.tip.y)
-    -- Keep the player's orientation. Scrolling or releasing and regripping
-    -- corrects it; the path must never rotate the instrument automatically.
-    self.extractProgress=(self.segment-1+self.routeProgress)/(#self.points-1)
-    if t>=.98 and self:near(b,self.radius) and contact<=1 and self.pullLoad<.65 then
-        self.fragment=point(b.x,b.y);self.held=false
-        if self.segment<#self.points-1 then
-            self.segment=self.segment+1;self.routeProgress=0;self.phase="rotate"
-            self.feedback=getText("UI_SM_Extract_turnHelp")
-        else self:accept(self.gripQuality*(1-.45*clamp(self.deviation/self.lane,0,1))) end
+    self.deviation=math.max(self.deviation,off)
+    self.routeProgress=t
+    self.toolTip=point(self.tip.x,self.tip.y)
+    self.gripAngle=self:extractionAngle(1,t)
+    if self.phase=="descend" then
+        if t>=.97 and off<=self.lane then
+            self.phase="withdraw";self.gripTime=self.time;self.routeProgress=1;self.toolTip=point(self.points[2].x,self.points[2].y)
+            self.feedback=getText("UI_SM_Extract_WithdrawHelp");self.pullLoad=0
+        end
+    else
+        self.fragment=point(self.tip.x,self.tip.y);self.fragmentAngle=self.gripAngle
+        self.extractProgress=1-t
+        if t<=.03 and off<=self.lane then
+            self.held=false
+            self:accept(clamp(1-.4*self.deviation/self.lane,.3,1))
+        end
     end
 end
 function L:assayReference(index) return .26+.48*jitter(self.work.seed+index*19,54) end
@@ -197,8 +167,8 @@ function L:configureChallenge()
         self.hitRadius=.012+self.radius*.07;self.lane=.009+self.radius*.08
         self.toolAngle=self:targetAngle()+.55;self.tensionBand={.54,.69}
     elseif k=="repair" then
-        self.hitRadius=math.max(.006,math.min(.014,distance(self.points[1],self.points[2])*.23))
-        self.lane=math.max(.006,math.min(.012,distance(self.points[2],self.points[3])*.23))
+        self.hitRadius=math.max(.009,math.min(.020,distance(self.points[1],self.points[2])*.30))
+        self.lane=math.max(.008,math.min(.018,distance(self.points[2],self.points[3])*.32))
         self.tensionBand={.48,.65}
     elseif k=="debride" then
         self.hitRadius=.014;self.lane=.009+self.radius*.10
@@ -232,6 +202,10 @@ function L:configureChallenge()
         end
         self.feedback=getText("UI_SM_IrrigationHold")
     end
+    if self.tensionBand and k~="test" then
+        local center=.25+.5*jitter(seed,203)
+        self.tensionBand,self.tensionGreen=P.timingZones(self.traits.skill,center)
+    else self.tensionGreen=nil end
 end
 
 function L:reset()
@@ -400,7 +374,8 @@ function L:stopExploration()
         self:bad(getText("UI_SM_ControlTimingMiss"),.12);return false
     end
     self.covered[t.index]=true;self.observed[t.index]=1
-    self.observationError=self.observationError+math.abs(t.value-(t.low+t.high)/2)/((t.high-t.low)/2)
+    local grade=timingScore(t.value,{t.low,t.high},t.green)
+    self.observationError=self.observationError+(1-grade)/.35
     self.observationTime=self.observationTime+1;self.exploreTiming=nil;self.feedback=nil
     if self.covered[3] and self.covered[4] and self.covered[5] then
         self:accept(clamp(1-.15*self.observationError/self.observationTime-self.challengePenalty,.3,1))
@@ -413,7 +388,7 @@ function L:controlHandle(rotation)
     -- A half-speed rotation requires twice the pointer arc. Invert that same
     -- mapping for the click handle so drawing and hit testing agree.
     local heading=target+math.atan(-.57/.82)+((rotation or self.toolAngle)-target)*2
-    return point(source.x+.15*math.cos(heading),source.y+.15*math.sin(heading)*(self.aspect or 1))
+    return point(source.x+.195*math.cos(heading),source.y+.195*math.sin(heading)*(self.aspect or 1))
 end
 function L:pointerOrientation()
     if self.work.kind~="control" or self.phase~="place" then return end
@@ -486,6 +461,7 @@ function L:controlMarkerState()
     end
     local band=self.tensionBand
     if self.tension<band[1] or self.tension>band[2] then return "bad" end
+    if self.tensionGreen and (self.tension<self.tensionGreen[1] or self.tension>self.tensionGreen[2]) then return "warn" end
     return "good"
 end
 function L:stopTension()
@@ -494,8 +470,7 @@ function L:stopTension()
     if self.tension<band[1] or self.tension>band[2] then
         self.tensionCooldown=.35;self:bad(getText("UI_SM_ControlTimingMiss"),.4);return false
     end
-    local center=(band[1]+band[2])/2
-    local score=clamp(1-math.abs(self.tension-center)/(band[2]-band[1])*.6,.4,1)
+    local score=timingScore(self.tension,band,self.tensionGreen)
     local performance=score*self.stageScore*(self.entryScore or 1)
     if self.work.kind=="repair" then
         -- Alignment, needle entry, needle path and knot timing contribute
@@ -537,7 +512,7 @@ function L:trace(previous,current,lane)
     return reached>=.97 and worst<=lane
 end
 function L:needleDropRadius()
-    return self.work.kind=="repair" and math.max(.022,self.hitRadius) or self.hitRadius
+    return self.work.kind=="repair" and math.max(.030,self.hitRadius) or self.hitRadius
 end
 function L:needleFinished()
     local needleScore=clamp(1-.35*self.deviation/math.max(.001,self.lane),.3,1)
@@ -552,6 +527,10 @@ function L:press(x,y)
     self.mouse=point(clamp(x,0,1),clamp(y,0,1));self:positionTip()
     local k=self.work.kind
     self:pointerOrientation()
+    if self.phase=="retract" then
+        if distance(self.tip,self.retractPoints[1])<=.04 then self.held=true;self.feedback=nil end
+        return
+    end
     if k=="extract" then return self:extractionPress() end
     if self.phase=="tension" then return self:stopTension() end
     if k=="clean" then
@@ -566,9 +545,9 @@ function L:press(x,y)
             if not self.covered[i] and d<=best then selected,best=i,d end
         end
         if selected then
-            local center=.35+.3*jitter(self.work.seed or 1,selected+151)
-            local half=.09+.003*clamp(self.traits.skill,0,10)
-            self.exploreTiming={index=selected,clock=.1,value=.1,low=center-half,high=center+half,cooldown=0}
+            local center=.25+.5*jitter(self.work.seed or 1,selected+151)
+            local band,green=P.timingZones(self.traits.skill,center)
+            self.exploreTiming={index=selected,clock=.1,value=.1,low=band[1],high=band[2],green=green,cooldown=0}
             self.feedback=nil
         end
         return
@@ -629,8 +608,14 @@ function L:move(x,y)
     self.mouse=point(clamp(x,0,1),clamp(y,0,1));self:positionTip()
     local k=self.work.kind
     self:pointerOrientation()
+    if self.phase=="retract" then
+        if self.held then
+            local a,b=self.retractPoints[1],self.retractPoints[2]
+            self.opening=clamp((a.x-self.tip.x)/(a.x-b.x),0,1.15)
+        end
+        return
+    end
     if k=="extract" then
-        if self.phase=="align" or self.phase=="rotate" then if self.held then self:extractionRotate() end;return end
         if not self.held then return end
         if not self.extractionTick then
             self.extractionTravel=(self.extractionTravel or 0)+distance(previousMouse,self.mouse)
@@ -647,7 +632,11 @@ function L:move(x,y)
     -- move() while the pointer is stationary, so tip travel accumulates forever.
     local travelDelta=k=="repair" and self.phase=="place" and distance(previousMouse,self.mouse) or delta
     self.travel=self.travel+travelDelta
-    if delta>.16 then self:challengeFault("UI_SM_248",.7);return end
+    if delta>.16 then
+        if k=="extract" then self:bad(getText("UI_SM_Extract_Tissue"),.7);self:extractionResetAttempt("UI_SM_Extract_Tissue")
+        else self:challengeFault("UI_SM_248",.7) end
+        return
+    end
     if k=="extract" then self:extractionMove();return end
     if k=="isolate" then
         if self.unit==3 then
@@ -736,6 +725,16 @@ end
 function L:release(x,y)
     if self.done or self.blocked then return end
     self.mouse=point(clamp(x,0,1),clamp(y,0,1));self:positionTip()
+    if self.phase=="retract" then
+        if not self.held then return end
+        self.held=false
+        local a,b=self.retractPoints[1],self.retractPoints[2]
+        self.opening=clamp((a.x-self.tip.x)/(a.x-b.x),0,1.15)
+        if self.opening<.50 then self.feedback=getText("UI_SM_ChallengeOpen");return end
+        if self.opening>.85 then self:bad(getText("UI_SM_ChallengeStretch"),.4);return end
+        self.phase=self.returnPhase;self.returnPhase=nil;self.feedback=nil
+        return
+    end
     if self.work.kind=="extract" then return self:extractionRelease() end
     if not self.held then return end
     self.held=false;local k=self.work.kind
@@ -743,8 +742,8 @@ function L:release(x,y)
     if self.phase=="tension" then return end
     if k=="suture" or k=="control" and self.phase=="ligate" or k=="repair" and self.phase=="secure" then
         local ready=self.needleReady
-        if k=="repair" and self.traceProgress>=.85
-            and self.traceTravel>=distance(self:route(0),self:route(1))*.75 then ready=true end
+        if k=="repair" and self.traceProgress>=.80
+            and self.traceTravel>=distance(self:route(0),self:route(1))*.65 then ready=true end
         if not ready or not self:near(self:route(1),self:needleDropRadius()) then
             if k=="control" or k=="suture" then self:resetTrace() end
             if k=="repair" then self:resetRepairAttempt() end
@@ -828,10 +827,9 @@ function L:update(dt)
         return
     end
     if self.phase=="tension" then
-        if self.tensionCooldown>0 then self.tensionCooldown=math.max(0,self.tensionCooldown-dt);return end
-        local speed=(k=="control" and 1 or 2)*(1.8-.08*clamp(self.traits.skill,0,10))
-        -- Bound long frames so the marker cannot skip the whole target range.
-        local advance=math.min(dt,1/45)*speed
+        if self.tensionCooldown>0 then self.tensionCooldown=math.max(0,self.tensionCooldown-dt) end
+        -- Match Neat's 33 ms hitch cap; normal 30/60/144 FPS keep their speed.
+        local advance=math.min(dt,.033)
         self.tensionClock=(self.tensionClock+advance)%2
         self.tension=self.tensionClock<=1 and self.tensionClock or 2-self.tensionClock
         return
@@ -852,7 +850,7 @@ function L:update(dt)
             local t=self.exploreTiming
             t.cooldown=math.max(0,t.cooldown-dt)
             if self.opening>=.5 and self.opening<=.85 then
-                t.clock=(t.clock+math.min(dt,1/45)*(4.8-.18*clamp(self.traits.skill,0,10)))%2
+                t.clock=(t.clock+math.min(dt,.033))%2
                 t.value=t.clock<=1 and t.clock or 2-t.clock
             end
         end

@@ -73,7 +73,7 @@ T.defs={
 }
 T.order={"examine","direct","adhesive","ordinary","pressure","packing","tourniquet","release","remove",
     "disinfect","iodine","wash","washSoap","clean","plantain","garlic","comfrey","support","elastic","sling","cast","uncast","unsupport","warm","reduce","extract","drain","debride","rework","control","explore","repair","close","dress"}
-T.stages={"control","explore","repair","close","dress"}
+T.stages={"control","repair","close","dress"}
 
 function T.inventory(container,result)
     result=result or {}
@@ -270,7 +270,8 @@ end
 function T.required(w,key)
     local def=M.catalog[w.kind]
     if key=="control" then return def.major==true and w.bleed>0 end
-    if key=="explore" or key=="repair" then return def.major==true end
+    if key=="explore" then return false end
+    if key=="repair" then return def.major==true end
     if key=="close" then return (def.major or def.open) and w.kind~="burn" and w.kind~="scratch" and w.kind~="bite" end
     -- Final dressing protects completed surgical work. Routine open wounds
     -- (scratches, burns, unclosed bites/cuts) are covered by ordinary or
@@ -291,12 +292,20 @@ local function indicated(state,w,key)
     if not w then return false,getText("UI_SM_264") end
     local def=M.catalog[w.kind]
     if key=="examine" then return true end
+    -- A completed final dressing needs no replacement while it remains clean,
+    -- secure and absorbent. Removal stays available for inspection or care.
+    if (key=="ordinary" or key=="adhesive" or key=="pressure" or key=="packing")
+        and w.stages.dress and w.dressing.kind~="none"
+        and w.dressing.clean>.5 and w.dressing.saturation<=.8 and w.dressing.security>=.5 then
+        return false,getText("UI_SM_428")
+    end
     -- Covering an open external wound remains useful after bleeding stops;
     -- this belongs to the basic dressing, not a separate closure treatment.
     if key=="ordinary" or key=="adhesive" then return def.open==true and not def.internal,getText("UI_SM_286") end
     -- Packing fills a deep wound or an open cavity (drained abscess). A
     -- shallow wound has nothing to pack; it is bandaged instead.
     if key=="packing" then
+        if w.stages.close then return false,getText("UI_SM_145") end
         return def.open and not def.internal and (def.major or w.cavityOpen==true) and w.bleed>0,getText("UI_SM_PackNotIndicated")
     end
     -- A scratch barely bleeds; compression beyond a plain bandage is not needed.
@@ -328,7 +337,10 @@ local function indicated(state,w,key)
     if key=="unsupport" then return w.supported==true and w.supportType~="SurvivorMedicine.CastKit",getText("UI_SM_280") end
     if key=="warm" then return w.kind=="frostbite" and not w.protected,getText("UI_SM_283") end
     if key=="reduce" then return w.kind=="dislocation" and M.P.jointForPart[w.part]~=nil and not w.reduced,getText("UI_SM_284") end
-    if key=="extract" then return w.retained==true,getText("UI_SM_275") end
+    if key=="extract" then
+        if w.stages.close then return false,getText("UI_SM_145") end
+        return w.retained==true,getText("UI_SM_275")
+    end
     if key=="drain" then return (w.abscess or 0)>.1,getText("UI_SM_269") end
     if key=="debride" then return (w.kind=="necrosis" and not w.debrided) or (w.deadTissue or 0)>.1,getText("UI_SM_273") end
     if key=="plantain" or key=="garlic" then return def.open==true,getText("UI_SM_367") end
@@ -346,7 +358,8 @@ local function indicated(state,w,key)
         if not T.required(w,key) and not electiveBite then return false,getText("UI_SM_429") end
         if w.stages[key] then return false,getText("UI_SM_428") end
         if key=="explore" and w.bleed>0 and not w.stages.control then return false,getText("UI_SM_094") end
-        if key=="repair" and not w.stages.explore then return false,getText("UI_SM_143") end
+        if key=="repair" and w.stages.close then return false,getText("UI_SM_145") end
+        if key=="repair" and w.bleed>0 and not w.stages.control then return false,getText("UI_SM_094") end
         if key=="close" and state.examined[w.id]~=nil
             and ((w.abscess or 0)>.1 or (w.deadTissue or 0)>.1 or w.infection>.25) then return false,getText("UI_SM_357") end
         if key=="close" and M.Care.needsCleaning(w) then
@@ -586,6 +599,9 @@ function T.apply(player,state,w,key,quality,meta)
         w.stages.dress=nil;M.P.invalidate(w,"dress")
         T.syncBandage(patient,state,w.part)
     elseif key=="adhesive" or key=="ordinary" or key=="pressure" or key=="packing" or key=="control" or key=="dress" then
+        if key~="dress" and w.stages.dress then
+            w.stages.dress=nil;M.P.invalidate(w,"dress")
+        end
         local kind=(key=="control" or key=="dress") and "pressure" or key
         applyDressing(player,w,kind,quality,meta)
         w.doctorSkill=player:getPerkLevel(Perks.Doctor)
@@ -680,7 +696,7 @@ function T.finish(player,state,w,key,quality,plan)
     end
     return T.apply(player,state,w,key,quality,meta)
 end
-function T.traits(player,w,key)
+function T.traits(player,w,key,plan)
     local skill=player:getPerkLevel(Perks.Doctor)
     local prep=T.preparation(player,w)
     local stats=player:getStats()
@@ -695,6 +711,19 @@ function T.traits(player,w,key)
     end
     local work=T.activeWork(w,key)
     if work and work.sutureMethod=="suture" and (work.paid.suture or 0)>0 then needle=.003 end
+    if key=="extract" and plan then
+        -- Handling reflects the instrument actually selected, not another tool
+        -- merely present in the inventory or in a different medical pack.
+        precision=0
+        for _,entry in ipairs(plan) do
+            if entry.group=="forceps" and entry.item then
+                local id=entry.item:getFullType()
+                if id=="Base.SutureNeedleHolder" or id=="Base.Tweezers" then precision=.004
+                elseif id=="Base.Tweezers_Forged" or id=="Base.Forceps_Forged" then precision=.001 end
+                break
+            end
+        end
+    end
     if key=="close" or key=="repair" then precision=precision+needle end
     return {preparation=prep,skill=skill,tolerance=.035+skill*.002+prep*.012+precision,
         wobble=math.max(.001,.012-skill*.0008+fatigue*.004+stress*.003+pain*.003-precision)}

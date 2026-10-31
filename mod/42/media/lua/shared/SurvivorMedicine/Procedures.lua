@@ -260,8 +260,17 @@ function P.work(w,key)
         work.total=1;work.units={};work.faults={[1]=faults}
     end
     w.procedures[key].profile=P.profile(w)
+    -- Transient opening is performed at the start of each careful session;
+    -- the flag describes anatomy only and is not a paid procedure checkpoint.
+    w.procedures[key].openingRequired=kind=="repair"
+        and (w.kind=="deep" or w.kind=="gunshot" or w.kind=="avulsion")
     if kind=="reduce" then w.procedures[key].joint=P.jointForPart[w.part] end
-    if kind=="extract" then w.procedures[key].material=w.debris and "glass" or "bullet" end
+    if kind=="extract" then
+        w.procedures[key].material=w.debris and "glass" or "bullet"
+        -- Illustrative depth, not a claim about an unseen anatomical finding.
+        w.procedures[key].cutawayDeep=w.kind=="deep" or w.kind=="gunshot" or w.kind=="avulsion"
+        w.procedures[key].cutawayLean=(w.part<=5 or w.part>=11)
+    end
     return w.procedures[key]
 end
 function P.completed(work)

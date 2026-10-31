@@ -56,15 +56,16 @@ local function selectedInstrument(action)
 end
 local reductionPhases={"traction","alignment","seating"}
 local phaseNames={traction=getText("UI_SM_ReduceTraction"),alignment=getText("UI_SM_ReduceAlign"),seating=getText("UI_SM_ReduceSeat"),place=getText("UI_SM_Place"),inspect=getText("UI_SM_135"),lift=getText("UI_SM_229"),
-    secure=getText("UI_SM_412"),ligate=getText("UI_SM_Ligate"),tension=getText("UI_SM_Tension"),align=getText("UI_SM_Extract_align"),
+    secure=getText("UI_SM_412"),ligate=getText("UI_SM_Ligate"),tension=getText("UI_SM_Tension"),descend=getText("UI_SM_Extract_Descend"),align=getText("UI_SM_Extract_align"),
     rotate=getText("UI_SM_Extract_rotate"),withdraw=getText("UI_SM_Extract_withdraw"),drain=getText("UI_SM_ChallengeDrain")}
-local procedurePhases={suture={"place","tension"},extract={"align","rotate","withdraw"},
+local procedurePhases={suture={"place","tension"},extract={"descend","withdraw"},
     control={"place","ligate","tension"},explore={"place","inspect"},debride={"place","lift"},
     repair={"place","secure","tension"},reduce=reductionPhases,fracture={"place","tension"},
     clean={"place"},dress={"place","tension"},drain={"place","drain"},isolate={"place"},
     test={"place","tension"}}
 local controlHelp={place="UI_SM_ControlPlaceHelp",ligate="UI_SM_ControlPassHelp",tension="UI_SM_ControlKnotHelp"}
 local function stepText(work,unit,phase)
+    if phase=="retract" then return getText("UI_SM_RetractStep") end
     if work.kind=="control" then
         local step=phase=="place" and 1 or phase=="ligate" and 2 or 3
         local key=({place="UI_SM_ClampVessel",ligate="UI_SM_PassThread",tension="UI_SM_TightenKnot"})[phase]
@@ -209,6 +210,12 @@ end
 -- Visual retraction follows the existing drag/inspection state. It never writes
 -- to the procedure checkpoint, supplies, pointer state or inspection findings.
 function Game:updateExploration(dt)
+    if self.logic.phase=="retract" then
+        local l=self.logic
+        local target=l.held and M.clamp(l.opening or 0,0,1.1) or 0
+        self.explorationOpening[2]=self.explorationOpening[2]+(target-self.explorationOpening[2])*(1-math.exp(-dt*9))
+        return
+    end
     if self.work.kind~="explore" then return end
     local l=self.logic
     local target=0
@@ -305,6 +312,7 @@ function Game:update()
     -- A mouse-up can arrive while paused. Drop the grip without evaluating a
     -- release/checkpoint, so resuming cannot move a tool the player let go of.
     if self:paused() then
+        if self.work.kind=="extract" and self.logic.held and self.logic.phase~="retract" then self.logic:extractionResetAttempt("UI_SM_Extract_RetryHelp") end
         self.logic.held=false;self.field:setCapture(false)
         if self.work.kind=="control" and self.logic.phase=="ligate" then self.logic:resetTrace() end
     end
@@ -340,7 +348,9 @@ function Game:prerender()
     end
     if not a.subject then self:drawText(M.bleedingText(a.character,w),16,self.statusY,.92,.7,.62,1,UIFont.Small) end
     local instructions=P.instructions[self.work.kind]
-    if self.work.kind~="control" and P.timingKinds[self.work.kind] and self.logic.phase=="tension" then
+    if self.logic.phase=="retract" then
+        self:wrapped(getText("UI_SM_RetractHelp"),16,self.instructionY,self.width-32,.83,.88,.9)
+    elseif self.work.kind~="control" and P.timingKinds[self.work.kind] and self.logic.phase=="tension" then
         self:wrapped(getText("UI_SM_ControlKnotHelp"),16,self.instructionY,self.width-32,.83,.88,.9)
     elseif self.work.kind=="control" then
         local phase=self.sutureFinish and "tension" or self.logic.phase
@@ -433,6 +443,7 @@ function Info:prerender()
 end
 function Field:input(x,y,method)
     if self.owner:paused() or self.owner.actionOwner.finished or self.owner:hasFinishAnimation() then
+        if self.owner.work.kind=="extract" and self.owner.logic.held and self.owner.logic.phase~="retract" then self.owner.logic:extractionResetAttempt("UI_SM_Extract_RetryHelp") end
         self.owner.logic.held=false;self:setCapture(false)
         if self.owner:paused() and self.owner.work.kind=="control" and self.owner.logic.phase=="ligate" then self.owner.logic:resetTrace() end
         return true
@@ -486,7 +497,7 @@ function Field:onMouseUpOutside(x,y) return self:onMouseUp(self:getMouseX(),self
 function Field:onRightMouseDown(x,y)
     local l=self.owner.logic;local kind=l.work.kind
     if self.owner:paused() or self.owner.actionOwner.finished or self.owner:hasFinishAnimation() or l.done or l.blocked then return false end
-    if kind~="extract" and kind~="reduce" and kind~="fracture" and kind~="explore" then return false end
+    if kind~="reduce" and kind~="fracture" and kind~="explore" then return false end
     local pivot=kind=="extract" and l.fragment or kind=="reduce" and l.reductionPoint or l.tip
     local px,py=pivot.x*self.width,pivot.y*self.height
     local dx,dy=x-px,y-py;local length=math.sqrt(dx*dx+dy*dy)
@@ -500,6 +511,12 @@ function Field:onRightMouseUpOutside(x,y) return self:onRightMouseUp(x,y) end
 function Field:onMouseWheel(delta) return false end
 function Field:controlView()
     local l=self.owner.logic
+    if l.phase=="retract" then return nil end
+    if l.work.kind=="extract" then
+        -- Show the cross-section as an inset over the wound, with the same
+        -- transformation used for both drawing and mouse input.
+        return {scale=1.7,x=.5,y=.10/1.7}
+    end
     if l.work.kind=="repair" then
         return {scale=1.4,x=.5,y=.5-.07/1.4}
     end
@@ -704,7 +721,9 @@ function Field:tension(l)
     local view=self.view;self.view=nil
     local band=l.tensionBand or {.48,.7}
     self:drawRect(.18*self.width,.84*self.height,.64*self.width,14,1,.2,.24,.25)
-    self:drawRect((.18+.64*band[1])*self.width,.84*self.height,.64*(band[2]-band[1])*self.width,14,.9,.32,.72,.45)
+    self:drawRect((.18+.64*band[1])*self.width,.84*self.height,.64*(band[2]-band[1])*self.width,14,.95,.78,.61,.22)
+    local green=l.tensionGreen or band
+    self:drawRect((.18+.64*green[1])*self.width,.84*self.height,.64*(green[2]-green[1])*self.width,14,.95,.32,.72,.45)
     local x=(.18+.64*l.tension)*self.width
     self:drawRect(x-4,.84*self.height-5,8,24,1,.025,.035,.03)
     local color=self:controlColor(l)
@@ -792,24 +811,26 @@ function Field:clamp(p,secured,side,opening,rotation)
         local c,s=math.cos(rotation),math.sin(rotation)
         dx,dy=dx*c-dy*s,dx*s+dy*c
     end
-    local length=self.width*.15
+    local kind=self.owner.work.kind
+    local size=(kind=="repair" or kind=="control" or kind=="drain") and 1.3 or 1
+    local length=self.width*.15*size
     local function point(t,offset)
-        return {x=p.x+(dx*length*t-dy*offset)/self.width,
-                y=p.y+(dy*length*t+dx*offset)/self.height}
+        return {x=p.x+(dx*length*t-dy*offset*size)/self.width,
+                y=p.y+(dy*length*t+dx*offset*size)/self.height}
     end
     local gap=opening or (secured and 1.2 or 2.8)
     for _,s in ipairs({-1,1}) do
-        self:metal(point(0,s*gap),point(.28,s*2),3)
-        self:metal(point(.28,s*2),point(.43,0),4)
-        self:metal(point(.43,0),point(.73,s*9),4)
-        self:metal(point(.73,s*9),point(.9,s*12),3)
+        self:metal(point(0,s*gap),point(.28,s*2),3*size)
+        self:metal(point(.28,s*2),point(.43,0),4*size)
+        self:metal(point(.43,0),point(.73,s*9),4*size)
+        self:metal(point(.73,s*9),point(.9,s*12),3*size)
         local ring=point(.94,s*14)
-        self:arc(ring,8/self.width,10/self.height,0,math.pi*2,{.15,.22,.25},5)
-        self:arc(ring,8/self.width,10/self.height,0,math.pi*2,C.tool,2)
+        self:arc(ring,8*size/self.width,10*size/self.height,0,math.pi*2,{.15,.22,.25},5*size)
+        self:arc(ring,8*size/self.width,10*size/self.height,0,math.pi*2,C.tool,2*size)
         for j=1,4 do self:stroke(point(.035*j,s*gap-1),point(.035*j,s*gap+1),{.25,.36,.38},1) end
     end
     local hinge=point(.43,0)
-    self:oval(hinge,4/self.width,4/self.height,{.29,.4,.42})
+    self:oval(hinge,4*size/self.width,4*size/self.height,{.29,.4,.42})
     self:stroke(point(.41,-2),point(.45,2),C.tool,1)
     self:metal(point(.7,-7),point(.7,7),2)
     if secured then self:stroke(point(.68,-2),point(.72,2),C.gold,2) end
@@ -821,31 +842,48 @@ function Field:vessel(a,b,width,c,bow,cut)
         local p={x=a.x+(b.x-a.x)*t+math.sin(t*math.pi)*(bow or .008),y=a.y+(b.y-a.y)*t}
         -- Broad, tapered vessel walls with a soft tissue shadow and muted
         -- central volume. Fine bright edge strokes made these read as sutures.
-        local w=math.max(3,math.floor(width*(1-.32*t)+math.sin(t*math.pi)))
+        local w=math.max(3,width*(1-.20*t)+.7*math.sin(t*math.pi)+.35*math.sin(t*math.pi*5))
         segments[i]={a=previous,b=p,width=w}
         previous=p
     end
-    -- Complete each shading layer before the next one. Segment-by-segment
-    -- shadows overpaint neighbouring vessel walls and create a wire-like hatch.
-    for _,s in ipairs(segments) do self:stroke(s.a,s.b,{.12,.025,.05},s.width+5,.28) end
-    for _,s in ipairs(segments) do self:stroke(s.a,s.b,{c[1]*.65,c[2]*.65,c[3]*.7},s.width+2) end
-    for _,s in ipairs(segments) do self:stroke(s.a,s.b,c,s.width) end
-    for _,s in ipairs(segments) do self:stroke(s.a,s.b,{c[1]+.055,c[2]+.035,c[3]+.04},math.max(2,math.floor(s.width*.45)),.65) end
+    -- Layer translucent, rounded walls before adding small, irregular surface
+    -- highlights. Keep all shadows together to avoid segment-shaped banding.
+    for _,s in ipairs(segments) do self:stroke(s.a,s.b,{.12,.035,.055},s.width+6,.22) end
+    for _,s in ipairs(segments) do self:stroke(s.a,s.b,{c[1]*.53,c[2]*.52,c[3]*.58},s.width+2,.9) end
+    for _,s in ipairs(segments) do self:stroke(s.a,s.b,{c[1]*.82,c[2]*.78,c[3]*.82},s.width,.95) end
+    for i,s in ipairs(segments) do
+        local variation=.91+.09*math.sin(i*1.7)
+        self:stroke(s.a,s.b,{c[1]*variation,c[2]*variation,c[3]*variation},s.width*.7,.8)
+    end
+    for i,s in ipairs(segments) do
+        if i%4==1 then
+            local dx,dy=(s.b.x-s.a.x)*self.width,(s.b.y-s.a.y)*self.height
+            local len=math.max(.001,math.sqrt(dx*dx+dy*dy))
+            local ox,oy=-dy/len*s.width*.16/self.width,dx/len*s.width*.16/self.height
+            self:stroke({x=s.a.x+ox,y=s.a.y+oy},{x=s.b.x+ox,y=s.b.y+oy},
+                {math.min(1,c[1]+.12),math.min(1,c[2]+.065),math.min(1,c[3]+.06)},1,.38)
+        end
+    end
     if cut then
         local r=math.max(3,width*.38)
-        self:oval(b,r/self.width,r*.65/self.height,{c[1]+.08,c[2]+.02,c[3]+.025})
-        self:oval(b,r*.55/self.width,r*.35/self.height,{.12,.025,.045})
+        self:oval(b,r/self.width,r*.70/self.height,{c[1]*.72,c[2]*.65,c[3]*.68})
+        self:oval(b,r*.64/self.width,r*.43/self.height,{.16,.035,.055})
+        self:oval({x=b.x-r*.12/self.width,y=b.y-r*.10/self.height},r*.28/self.width,r*.16/self.height,{.27,.075,.09},.75)
     end
 end
 function Field:tweezers(l)
     -- Build the instrument in pixels so its steel arms keep their proportions
     -- at every field aspect ratio. Only the tips follow the scoring position.
-    local p=l.fragment
+    local p=l.toolTip or l.fragment
     local dx,dy=math.cos(l.gripAngle)*self.width,math.sin(l.gripAngle)*self.height
     local magnitude=math.sqrt(dx*dx+dy*dy)
     dx,dy=dx/magnitude,dy/magnitude
-    local length=self.width*.14
-    local opening=l.phase=="align" and 3.5 or 1.2
+    -- The grip remains above the skin; only the working tips enter.
+    local depth=math.max(0,(p.y-l.points[1].y)*self.height)
+    local length=math.max(self.width*.18,(depth+14)/math.max(.35,dy))
+    -- The closed jaws straddle the fragment instead of overlapping its centre.
+    local grip=l.phase=="withdraw" and M.clamp(((l.time or 0)-(l.gripTime or 0))/.25,0,1) or 0
+    local opening=8-(8-(l.work.material=="glass" and 6 or 5))*grip
     local function point(t,offset)
         return {x=p.x+(-dx*length*(1-t)-dy*offset)/self.width,
                 y=p.y+(-dy*length*(1-t)+dx*offset)/self.height}
@@ -875,15 +913,17 @@ end
 function Field:extractionTool(l)
     local tool=selectedInstrument(self.owner.actionOwner)
     if not tool or tool=="Base.Tweezers" or tool=="Base.Tweezers_Forged" then self:tweezers(l);return end
-    local p=l.fragment
+    local p=l.toolTip or l.fragment
     local dx,dy=math.cos(l.gripAngle)*self.width,math.sin(l.gripAngle)*self.height
     local magnitude=math.sqrt(dx*dx+dy*dy);dx,dy=dx/magnitude,dy/magnitude
-    local length=self.width*.15
+    local depth=math.max(0,(p.y-l.points[1].y)*self.height)
+    local length=math.max(self.width*.18,(depth+25)/(.92*math.max(.35,dy)))
     local function point(t,offset)
         return {x=p.x+(-dx*length*(1-t)-dy*offset)/self.width,
                 y=p.y+(-dy*length*(1-t)+dx*offset)/self.height}
     end
-    local opening=l.phase=="align" and 4 or 1.5
+    local grip=l.phase=="withdraw" and M.clamp(((l.time or 0)-(l.gripTime or 0))/.25,0,1) or 0
+    local opening=8-(8-(l.work.material=="glass" and 6 or 5))*grip
     for _,side in ipairs({-1,1}) do
         self:metal(point(.14,side*10),point(.55,0),4)
         self:metal(point(.55,0),point(.85,side*opening),3)
@@ -1040,7 +1080,8 @@ function Field:needle(tip,anchor,slack)
     local action=self.owner.actionOwner
     local method=action.work.sutureMethod or (action.plan and action.plan.sutureMethod)
     local straight=method=="needle"
-    local factor=action.work.kind=="control" and 1/(self.view and self.view.scale or 1) or 1
+    local factor=(action.work.kind=="control" or action.work.kind=="repair") and 1.3 or 1
+    if action.work.kind=="control" then factor=factor/(self.view and self.view.scale or 1) end
     local function point(t)
         local x,y
         if straight then x,y=34*t,-45*t
@@ -1099,11 +1140,11 @@ function Field:instrument(l,k)
         self:stroke({x=p.x+.013,y=p.y-.034},p,{.55,.72,.75},1)
     elseif k=="clean" then
         local dx,dy=math.cos(l.toolAngle),math.sin(l.toolAngle)
-        local rear={x=p.x-dx*.16,y=p.y-dy*.16};local neck={x=p.x-dx*.045,y=p.y-dy*.045}
-        self:stroke(rear,neck,{.42,.61,.64},12)
-        self:stroke(rear,neck,{.82,.9,.85},8)
-        self:stroke(rear,neck,{.3,.69,.8},3)
-        self:metal(neck,p,2)
+        local rear={x=p.x-dx*.208,y=p.y-dy*.208};local neck={x=p.x-dx*.0585,y=p.y-dy*.0585}
+        self:stroke(rear,neck,{.42,.61,.64},15.6)
+        self:stroke(rear,neck,{.82,.9,.85},10.4)
+        self:stroke(rear,neck,{.3,.69,.8},3.9)
+        self:metal(neck,p,2.6)
         if l.held and (l.cleanPressure or 0)>.08 then
             local dirty=l.cleanRunoff or 1
             local flowColor={.52-dirty*.18,.85-dirty*.35,.93-dirty*.48}
@@ -1144,9 +1185,11 @@ function Field:fragmentPolygon(origin,heading,vertices,color,alpha)
 end
 function Field:explorationTiming(l)
     local t=l.exploreTiming
-    local color=t.value>=t.low and t.value<=t.high and C.good or C.blood
+    local color=(t.value<t.low or t.value>t.high) and C.blood or C.gold
+    if t.value>=t.green[1] and t.value<=t.green[2] then color=C.good end
     self:drawRect(.18*self.width,.84*self.height,.64*self.width,14,1,.2,.24,.25)
-    self:drawRect((.18+.64*t.low)*self.width,.84*self.height,.64*(t.high-t.low)*self.width,14,.95,.32,.72,.45)
+    self:drawRect((.18+.64*t.low)*self.width,.84*self.height,.64*(t.high-t.low)*self.width,14,.95,.78,.61,.22)
+    self:drawRect((.18+.64*t.green[1])*self.width,.84*self.height,.64*(t.green[2]-t.green[1])*self.width,14,.95,.32,.72,.45)
     local x=(.18+.64*t.value)*self.width
     self:drawRect(x-4,.84*self.height-5,8,24,1,.025,.035,.03)
     self:drawRect(x-2,.84*self.height-4,4,22,1,color[1],color[2],color[3])
@@ -1184,19 +1227,25 @@ function Field:dirtPiece(l,index)
     end
 end
 function Field:extraction(l)
-    for i=1,#l.points-1 do
-        local color=i<l.segment and C.good or C.guide
-        local alpha=i==l.segment and .5 or .2
-        for j=1,48 do
-            local a,b=l:extractionPoint(i,(j-1)/48),l:extractionPoint(i,j/48)
-            local dx,dy=b.x-a.x,b.y-a.y;local length=math.sqrt(dx*dx+dy*dy)
-            local nx,ny=-dy/length*l.lane,dx/length*l.lane
-            if (j-1)%4<2 then
-                self:stroke({x=a.x+nx,y=a.y+ny},{x=b.x+nx,y=b.y+ny},color,1,alpha)
-                self:stroke({x=a.x-nx,y=a.y-ny},{x=b.x-nx,y=b.y-ny},color,1,alpha)
-            end
-        end
-        self:extractionGate(l,i)
+    -- An illustrative cross-section, not a diagnostic image.
+    -- The artwork is scaled vertically to align its surface and muscle with
+    -- the interactive entry point and fragment depth. The field stencil crops
+    -- the zoomed image at the panel edges.
+    local x,y=self:project(0,0)
+    local scale=self.view and self.view.scale or 1
+    self:drawTextureScaled(getTexture("media/textures/ProcedureExtraction/TissueSoft.png"),
+        x,y,self.width*scale,self.height*scale*.75,1,1,1,1)
+    local opening=l.held and (.8+.2*math.min(1,(l.routeProgress or 0)*3)) or .8
+    self:oval(l.points[1],.024*opening,.013*opening,{.38,.12,.11})
+    self:oval(l.points[1],.018*opening,.009*opening,{.18,.035,.035})
+    self:oval(l.points[1],.011*opening,.0055*opening,{.055,.012,.015})
+    for i=1,24 do
+        local a,b=l:extractionPoint(1,(i-1)/24),l:extractionPoint(1,i/24)
+        -- Uneven tissue is visual only; scoring follows the smooth centreline.
+        local da=.002*math.sin((i-1)*2.4)
+        local db=.002*math.sin(i*2.4)
+        self:stroke({x=a.x+da,y=a.y},{x=b.x+db,y=b.y},{.18,.045,.055},32+(i%3),.9)
+        self:stroke(a,b,{.29,.075,.08},22,.9)
     end
     local p=l.fragment;local heading=l.fragmentAngle
     local dx,dy=math.cos(heading),math.sin(heading);local nx,ny=-dy,dx
@@ -1230,33 +1279,25 @@ function Field:extraction(l)
     else
         local a,b={x=p.x-dx*.025,y=p.y-dy*.025},{x=p.x+dx*.02,y=p.y+dy*.02}
         outline(a,b,14)
-        -- A spent projectile, not a cartridge: flattened exposed lead nose,
-        -- crumpled copper jacket and a flat base, with no brass case or primer.
-        self:fragmentPolygon(p,heading,{{-.033,-.012},{.003,-.014},{.014,-.021},{.026,-.018},{.031,-.007},{.027,.006},{.031,.014},{.016,.02},{.005,.013},{-.033,.011}}, {.12,.14,.14})
-        self:fragmentPolygon(p,heading,{{-.031,-.01},{.005,-.012},{.013,-.017},{.021,-.015},{.014,-.005},{.019,.008},{.006,.012},{-.031,.009}}, {.57,.32,.18})
-        self:fragmentPolygon(p,heading,{{.004,-.008},{.015,-.019},{.025,-.016},{.028,-.006},{.023,.003},{.028,.012},{.016,.017},{.007,.01},{.012,0}}, {.43,.46,.44})
-        self:fragmentPolygon(p,heading,{{.012,-.009},{.017,-.016},{.024,-.013},{.024,-.006},{.017,-.002}}, {.66,.68,.63})
+        -- A deformed projectile: a rounded copper jacket with an irregular
+        -- exposed lead tip, distinct from an unfired brass cartridge.
+        self:fragmentPolygon(p,heading,{{-.034,-.008},{-.032,-.012},{-.025,-.015},{-.006,-.014},{.005,-.017},{.016,-.020},{.024,-.016},{.030,-.010},{.031,-.002},{.028,.004},{.030,.011},{.022,.017},{.011,.019},{.002,.014},{-.023,.013},{-.032,.010}}, {.13,.105,.09})
+        self:fragmentPolygon(p,heading,{{-.031,-.008},{-.026,-.011},{-.009,-.011},{.004,-.014},{.012,-.016},{.017,-.011},{.014,-.004},{.017,.005},{.010,.012},{-.024,.010},{-.031,.007}}, {.49,.255,.14})
+        self:fragmentPolygon(p,heading,{{-.029,-.008},{-.018,-.009},{.002,-.011},{.008,-.009},{.004,-.005},{-.025,-.004}}, {.70,.42,.24},.85)
+        self:fragmentPolygon(p,heading,{{-.029,.004},{-.002,.006},{.009,.004},{.008,.010},{-.024,.009}}, {.30,.15,.10},.7)
+        self:fragmentPolygon(p,heading,{{.008,-.009},{.015,-.017},{.023,-.014},{.027,-.007},{.024,-.002},{.027,.007},{.020,.014},{.012,.015},{.008,.009},{.012,.002}}, {.38,.38,.34})
+        self:fragmentPolygon(p,heading,{{.014,-.010},{.018,-.015},{.023,-.012},{.025,-.007},{.020,-.005},{.017,-.002}}, {.64,.62,.55})
+        self:fragmentPolygon(p,heading,{{.014,.005},{.020,.003},{.024,.007},{.019,.012},{.013,.012}}, {.48,.46,.40})
         self:stroke({x=p.x-dx*.028-nx*.005,y=p.y-dy*.028-ny*.005},
             {x=p.x+dx*.004-nx*.007,y=p.y+dy*.004-ny*.007},{.82,.55,.32},2,.9)
-        for _,t in ipairs({-.026,-.019}) do
+        for _,t in ipairs({-.027,-.021}) do
             self:stroke({x=p.x+dx*t-nx*.009,y=p.y+dy*t-ny*.009},
                 {x=p.x+dx*t+nx*.009,y=p.y+dy*t+ny*.009},{.27,.17,.12},1,.8)
         end
         self:stroke({x=p.x+dx*.013,y=p.y+dy*.013},
             {x=p.x+dx*.023+nx*.006,y=p.y+dy*.023+ny*.006},{.20,.22,.22},1)
     end
-    if l.phase=="align" or l.phase=="rotate" then
-        local target=l:extractionAngle()
-        for dash=0,23 do
-            local start=-math.pi+dash*math.pi/12
-            self:arc(p,.115,.115,start,start+math.pi/24,{.47,.61,.61},1)
-        end
-        self:arc(p,.115,.115,target-l.angleTolerance,target+l.angleTolerance,C.good,4)
-        local handle=l:gripHandle()
-        self:stroke(p,handle,C.gold,1)
-        self:oval(handle,.015,.015,C.gold)
-        self:arc(handle,.024,.024,-math.pi,math.pi,C.tool,1)
-    else self:ring(p,l.radius,C.guide) end
+
 end
 function Field:debridementPiece(index,variant,position,scale)
     local work=self.owner.work
@@ -1430,10 +1471,10 @@ function Field:abscess(l,variant)
     end
     if l.unit==1 then
         local p=l.held and l.tip or path[1]
-        local handle={x=p.x+.075,y=p.y-.115}
-        self:metal(handle,{x=p.x+.018,y=p.y-.030},7)
-        self:stroke({x=p.x+.018,y=p.y-.03},p,{.89,.91,.86},4)
-        self:stroke({x=p.x+.012,y=p.y-.025},p,{.51,.62,.64},1)
+        local handle={x=p.x+.0975,y=p.y-.1495}
+        self:metal(handle,{x=p.x+.0234,y=p.y-.039},9.1)
+        self:stroke({x=p.x+.0234,y=p.y-.039},p,{.89,.91,.86},5.2)
+        self:stroke({x=p.x+.0156,y=p.y-.0325},p,{.51,.62,.64},1.3)
     elseif l.unit==2 then
         local p=l.held and l.tip or l.phase=="drain" and path[2] or path[1]
         self:clamp(p,false,1,1.2+3.5*progress,.62*progress)
@@ -1508,7 +1549,7 @@ function Field:woundSkin(variant,horizontal,active,closure)
 end
 function Field:challengeOverlay(l)
     local k=l.work.kind
-    if k=="extract" then return end
+    if k=="extract" and l.phase~="retract" then return end
     if k=="control" then
         if self.owner:hasFinishAnimation() then return end
         if l.phase=="place" then
@@ -1567,11 +1608,12 @@ function Field:challengeOverlay(l)
         self:stroke(center,finish,C.gold,2,.9)
         self:mark(finish,nil,false,"finish",center)
     end
-    local pressure=k=="reduce" or k=="drain" and l.phase=="drain" or k=="explore"
+    local pressure=k=="reduce" or k=="drain" and l.phase=="drain" or k=="explore" or l.phase=="retract"
     if pressure then
-        local value=k=="explore" and l.opening or l.force
-        local low=k=="explore" and .50 or k=="reduce" and .32 or .30
-        local high=k=="explore" and .85 or k=="reduce" and .78 or .70
+        local retract=k=="explore" or l.phase=="retract"
+        local value=retract and l.opening or l.force
+        local low=retract and .50 or k=="reduce" and .32 or .30
+        local high=retract and .85 or k=="reduce" and .78 or .70
         local x,y,w,h=.93*self.width,.22*self.height,9,.34*self.height
         self:drawRect(x,y,w,h,.8,.16,.2,.21)
         self:drawRect(x,y+h*(1-high),w,h*(high-low),.85,.32,.72,.45)
@@ -1599,10 +1641,10 @@ function Field:prerender()
     self:setStencilRect(0,0,self.width,self.height)
     local variant=1+math.floor(l.work.seed)%3
     local activeClosure=k=="suture" and l.phase=="tension" and M.clamp(l.tension/.6,0,1) or 0
-    if P.bodyKinds[k] then
+    if P.bodyKinds[k] and k~="extract" then
         local suffix=k=="suture" and "_horizontal" or ""
         self:anatomyTexture(getTexture("media/textures/ProcedureWounds/"..l.work.profile.."_"..variant..suffix..".png"))
-        if k=="explore" then self:woundSkin(variant,false)
+        if k=="explore" or l.phase=="retract" then self:woundSkin(variant,false)
         elseif k=="suture" then self:woundSkin(variant,true,activeClosure)
         elseif k=="dress" and l.unit==1 then
             -- Once placed, the opaque pad covers the entire closure. Avoid
@@ -1618,7 +1660,7 @@ function Field:prerender()
         end
     elseif k=="reduce" then
         self:drawTextureScaled(getTexture("media/textures/ProcedureJoints/"..l.work.joint.."_"..variant.."_fixed_tissue.png"),0,0,self.width,self.height,1,1,1,1)
-    elseif k~="fracture" and k~="drain" then
+    elseif k~="fracture" and k~="drain" and k~="extract" then
         self:drawTextureScaled(getTexture("media/textures/ProcedureScenes/"..k.."_"..variant..".png"),0,0,self.width,self.height,1,1,1,1)
     end
     -- Quality feedback may keep the window visible after logic has cleared its
@@ -1628,7 +1670,16 @@ function Field:prerender()
         self:drawTextCentre(getText("UI_SM_321"),self.width/2,self.height/2,.5,.9,.65,1,UIFont.Medium)
         self.view=nil;self:clearStencilRect();return
     end
-    if k=="isolate" or k=="test" then
+    if l.phase=="retract" then
+        local a,b=l.retractPoints[1],l.retractPoints[2]
+        local edge=P.shape(l.work).edges[math.floor(a.y*512/4)+1]
+        local amount=.14+.86*self.owner.explorationOpening[2]
+        local center=(edge[1]+edge[2])/2
+        local lip={x=center-(center-edge[1])*amount,y=a.y}
+        local handle=l.held and l.tip or a
+        self:metal(lip,handle,6);self:ring(handle,7/self.width,C.tool)
+        self:explorationArrow({x=a.x+(b.x-a.x)*.675,y=a.y},a)
+    elseif k=="isolate" or k=="test" then
         self:lab(l)
     elseif k=="drain" then
         self:abscess(l,variant)
@@ -1915,7 +1966,7 @@ function Field:prerender()
             self:clamp(clamp,false,1)
         else self:instrument({tip=tip,threadFrom=time<.64 and exit or nil,threadSlack=5*(1-ease(time/.64))},"suture") end
     else
-        if k~="reduce" and k~="control" and k~="clean" and k~="explore" then self:ring(l.tip,.009,C.tool) end
+        if l.phase~="retract" and k~="extract" and k~="reduce" and k~="control" and k~="clean" and k~="explore" then self:ring(l.tip,.009,C.tool) end
         if (k=="suture" or k=="control" or k=="repair") and l.phase=="tension" then
             local exit
             if k=="control" then local a,b=P.ligaturePair(l.objects[l.unit]);exit=b
@@ -1924,7 +1975,7 @@ function Field:prerender()
             local closure=self.owner.sutureClosure[l.unit]
             local tip={x=exit.x+.01+.035*closure,y=exit.y-.02-.055*closure}
             self:instrument({tip=tip,threadFrom=exit,threadSlack=8*(1-closure)},"suture")
-        elseif k~="reduce" and l.phase~="tension" and not l.done and not (k=="explore" and l.phase=="place")
+        elseif l.phase~="retract" and k~="reduce" and l.phase~="tension" and not l.done and not (k=="explore" and l.phase=="place")
             and not (k=="control" and (l.phase=="place" or (l.phase=="ligate" and not l.held))) then self:instrument(l,k) end
     end
     if not l.done then self:challengeOverlay(l) end

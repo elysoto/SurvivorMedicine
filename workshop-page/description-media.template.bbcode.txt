@@ -4,7 +4,7 @@
 Blood loss, infection and recovery replace ongoing wound damage. Hits still hurt.
 
 [b]Quick treatment and optional Careful minigames to improve your chances.[/b]
-Quick care is automatic; First Aid speeds treatment. Optional Careful minigames can improve treatment quality. Completed steps survive interruptions.
+Quick care is automatic; First Aid speeds treatment. Optional Careful minigames can improve treatment quality. Completed steps remain.
 
 [h2]Familiar Health controls[/h2]
 Native Health adds colored injuries, emergency buttons and expandable details. Right-click to treat. Fitness stays; Medicines lists medicines.
@@ -82,6 +82,6 @@ Competing overhauls may trigger automatic exclusion.
 [h2]Options and languages[/h2]
 Sandbox: bleeding, recovery, infection, timing, minigames and Mini Health. Sounds: Options > Survivor Medicine. English, Russian, Simplified Chinese, Korean, Japanese and Spanish.
 
-[b]Single-player and multiplayer.[/b] Live multiplayer validation pending. Back up saves; restart after updates; enable one copy.
+[b]Single-player and multiplayer.[/b] Back up saves; restart after updates; enable one copy.
 
 Mod ID: SurvivorMedicine

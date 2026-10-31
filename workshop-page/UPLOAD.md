@@ -1,4 +1,4 @@
-# Survivor Medicine — Workshop upload
+# Survivor Medicine â€” Workshop upload
 
 The local page preview is `index.html`. It includes minigames, Mini Health animation, UI examples, inventory items and textured model examples. Every image links to its full-size file.
 
@@ -6,7 +6,7 @@ The local page preview is `index.html`. It includes minigames, Mini Health anima
 
 - `description.bbcode.txt`: full text-only Workshop description, ready to paste.
 - `description-media.template.bbcode.txt`: shorter page that embeds six images (Health tab, blood-loss tooltip, treatment menus, Mini Health figure, new items and bleeding survival tables). The minigame GIFs are not embedded; upload them to the Workshop gallery.
-- `media/`: 13 looping GIFs and the image boards. `media-manifest.json` records sizes and hashes.
+- `media/`: 12 minigame GIFs and the image boards. `media-manifest.json` records sizes and hashes.
 - `media-urls.json` and `embed_media.py`: assemble the final illustrated description after your media has public URLs.
 - `preview.png` in the Workshop upload folder: static primary preview. The mod's original poster remains unchanged.
 
@@ -29,22 +29,22 @@ The image template is deliberately shorter than the text-only description to lea
 
 ## Gallery uploads
 
-Embedded images count toward the 8,000-byte description limit (about 170 bytes each). Upload these to the Workshop item gallery instead, in this order: `suturing.gif`, `fragment-extraction.gif`, `bleeding-control.gif`, `wound-exploration.gif`, `debridement.gif`, `tissue-repair.gif`, `joint-reduction.gif`, `fracture-alignment.gif`, `irrigation.gif`, `dressing.gif`, `abscess-drainage.gif`, `colony-isolation.gif`, `batch-assay.gif`, `world-items.png`.
+Embedded images count toward the 8,000-byte description limit (about 170 bytes each). Upload these to the Workshop item gallery instead, in this order: `suturing.gif`, `fragment-extraction.gif`, `bleeding-control.gif`, `debridement.gif`, `tissue-repair.gif`, `joint-reduction.gif`, `fracture-alignment.gif`, `irrigation.gif`, `dressing.gif`, `abscess-drainage.gif`, `colony-isolation.gif`, `batch-assay.gif`, `world-items.png`.
 
 ## What the visuals represent
 
 Three images (`health-panel-ingame.png`, `blood-loss-tooltip.png`, `mini-health-figure.png`) are real in-game screenshots; `treatment-menus.png` is rendered from the current menu builders. The rest remain offline renders as described below. The illustrated description embeds the real Health screenshot instead of the offline Health render.
 
-The animations use current shipping Lua drawing code and scripted inputs in a detached PZ Java/Kahlua VM. They complete real procedure checkpoints. Health examples use the mod's actual layout and drawing code. Context-menu entries come from the actual builders; their native-style image chrome is approximated. World-item views are offline textured mesh renders. These are not recordings/screenshots from a running world.
+All 12 minigame animations were refreshed from current Lua drawing code and scripted inputs in a detached PZ Java/Kahlua VM; their fixtures complete procedure checkpoints. Health examples use the mod's actual layout and drawing code. Context-menu entries come from the actual builders; their native-style image chrome is approximated. World-item views are offline textured mesh renders. These are not recordings/screenshots from a running world.
 
 Minigame GIFs were decoded and checked for multiple frames and looping. Captured text layouts report no out-of-window text. The available development suite passed; media capture additionally validated the mod's own clinical/UI routes. A fresh full optional-mod suite was not claimed during media capture because the previously reviewed Proper Vehicle Injuries Workshop download is no longer present.
 
-The game mod remains v1.0.0. No game world, save selection or Workshop source was modified. The upload folder includes a release copy; it is separate from your installed local mod.
+The upload folder contains the current staged mod files; gameplay verification is still pending. No game world or save selection was modified.
 
 
 ## Description size check
 
-Steam permits an 8,000-byte Workshop description. Keep the final UTF-8 payload below that limit, including BBCode, links and newlines. The text-only copy is 7848 bytes. The illustrated template fits six 300-character URLs below the limit; longer real URLs are checked by embed_media.py and may require shorter copy. Check the assembled upload text, not the rendered HTML or the whole workshop.txt file. No live UI test is required by this packaging step.
+Steam permits an 8,000-byte Workshop description. Keep the final UTF-8 payload below that limit, including BBCode, links and newlines. The text-only copy is 7780 bytes. The illustrated template fits six 300-character URLs below the limit; longer real URLs are checked by embed_media.py and may require shorter copy. Check the assembled upload text, not the rendered HTML or the whole workshop.txt file. No live UI test is required by this packaging step.
 
 ## Bleeding survival tables
 

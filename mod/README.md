@@ -437,13 +437,13 @@ saved; continuation does not charge them twice. Switching unfinished work to
 Quick completes only the remaining portion. Native completion callbacks cannot
 double-apply treatment or spend another set of supplies.
 
-Thirteen Careful games cover bleeding control, exploration, extraction,
+Careful games cover bleeding control, extraction,
 debridement, tissue repair, closure, irrigation, abscess drainage, reduction,
 fracture alignment, dressing, colony isolation and batch assay. Instruments,
 wound profiles, stitch locations and orthopedic scenes match the procedure.
 Joint reduction has shoulder, elbow, wrist, hip, knee and ankle variants.
-Extraction varies direction/depth and uses curved glass paths, a grip-angle
-step and an arrow/finish gate. Bleeding control reuses one regular or forged
+Extraction uses a layered cutaway and a dashed channel for controlled insertion
+and withdrawal. Bleeding control reuses one regular or forged
 forceps and secures each vessel with a stitch. Suturing draws thread and the
 actual needle type. Completed physical work accumulates visibly.
 
@@ -618,7 +618,7 @@ belts must be removed first. These alternatives do not alter TOC's recipes.
   region. Its nominal tissue-recovery baseline uses TOC's cicatrization maximum;
   our care/infection modifiers affect that wound. TOC independently retains its
   cicatrization milestone for prosthesis eligibility. Preparing the amputation
-  already fulfills exploration/structural repair, so its queued stitches can
+  already fulfills structural repair, so its queued stitches can
   close that specific stump without repeating those operations. Supplies and
   treatment validity still apply.
 - Repeated saw damage updates one laceration rather than creating a new injury
@@ -735,14 +735,9 @@ inventory actions; their automatic crafting recipes are unavailable.
 
 ### Controlled extraction
 
-Careful extraction uses a narrow route with visible hand tremor. Withdraw slowly: fast pulls build resistance, and sustained scraping or poor alignment can lose the grip. The tool does not automatically turn along glass curves. While holding the fragment, right-drag around the fragment to rotate the instrument, or release and regrip. Brief edge contact allows correction; hard deviations and yanks cause faults. First Aid, preparation, pain, stress and fatigue affect handling through precision and tremor. Glass is drawn as a sharp faceted shard; bullets as deformed projectiles without cartridge cases.
+Careful extraction shows an illustrative cutaway of the injured tissue. Hold at the wound and guide the instrument down the dashed channel; its jaws grip the bullet or glass automatically. Keep holding and retrace the path to withdraw it. Scraping tissue or pulling too abruptly can cause a fault or a lost grip. Releasing resets the current attempt. First Aid, preparation, the selected instrument, pain, stress and fatigue affect handling. The cutaway is an illustration, not an X-ray or a diagnosis of fragment depth.
 
 ### Careful procedure controls
-
-Controlled extraction starts inside the actual wound opening and ends just
-beyond its nearest side edge. Path length follows the wound silhouette; narrow
-punctures no longer require a long withdrawal across healthy skin. Glass keeps
-a smooth curved path and manual orientation changes.
 
 All Careful procedures use the visible instrument position for scoring. Continuous cuts and wraps require ordered coverage; reaching the endpoint alone does not complete them. Brief edge contact allows correction, while large deviations or sustained scraping cause local faults. Completed checkpoints and their supplies remain saved as before. Quick care remains automatic unless Require minigames is enabled.
 
@@ -750,7 +745,7 @@ All Careful procedures use the visible instrument position for scoring. Continuo
 |---|---|
 | Suturing | Place the needle accurately, follow its curved pass, then click or press Space when the moving knot marker reaches green. Wound geometry sets the entry and exit tolerances. |
 | Bleeding control | In a magnified view, move the pointer around the vessel at half rotation sensitivity and click the green X. Start the needle pass at its green X, guide the smaller needle tip along the arrow into the outlined finish square, then click or press Space when the moving tension marker reaches green. First Aid slows the sweep from 1.8 bar widths per second at level 0 to 1.0 at level 10. The slightly wider camera fits each vessel’s targets. Only the current step’s instructions and targets are shown; cursor feedback is green, yellow or red. Releasing early or leaving the needle path resets that pass to its original X; completed vessels and quality penalties remain saved. One reusable forceps is used for each source in turn. |
-| Exploration | Pull the wound edge to the arrow and release. Click an unusual tissue detail, then stop its moving bar in green with Space. A one-way sweep takes about 0.21 seconds at First Aid 0 and 0.33 seconds at 10. First Aid also widens the safe range; misses reduce quality and can be retried. Retraction uses stronger hand tremor; right-dragging around the retractor adjusts opening. Over-retraction reduces quality. Inspection points look like bruised tissue, frayed fibres and small vessel irregularities; examined details become subdued. A small circle marks the retractor grab point. Retraction keeps its direction arrow and vertical wound-opening guide; the moving explorer has a plain rod tip. |
+| Wound opening | During careful extraction and deep tissue repair, drag the retractor toward the arrow and release. Retraction is temporary and must be repeated if the procedure is interrupted. |
 | Debridement | Follow the entire unhealthy-tissue boundary before lifting. An unfinished cut remains attached; it can be resumed. Healthy-tissue contact and rough lifting reduce quality. |
 | Tissue repair | Actually translate the tissue into alignment, then pass the needle and stop the moving knot bar with click or Space. Successful timing animates the tissue closing and the thread settling. A click at the original position cannot complete alignment. Alignment, needle entry, needle path and knot timing are graded evenly rather than multiplied. Failed attempts reset their trace deviation at the visible grab marker; saved work and recorded mistake penalties remain. |
 | Joint reduction | Hold and release to balance traction, right-drag around the bone for rotation, and advance gently through the three joint-specific motions. Position is preserved when easing off. |

@@ -697,6 +697,7 @@
   "UI_SM_ControlPassHelp": "Move the small ring onto the X, hold left, follow the arrow into the outlined square, then release.",
   "UI_SM_ControlKnotHelp": "Click or press Space in green for the best result, or yellow for an acceptable result. First Aid widens the targets.",
   "UI_SM_ControlVessel": "Vessel",
+  "UI_SM_ControlStitch": "Stitch",
   "UI_SM_ControlStop": "Click or Space",
   "UI_SM_ControlTimingMiss": "Missed the green range. Try again.",
   "UI_SM_ControlRetry": "Start again at the X.",

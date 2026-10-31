@@ -101,9 +101,19 @@ function P.dressingWrap(work,index)
     return {{x=math.max(.14,b.left-.10),y=y},{x=b.x,y=y+.035},{x=math.min(.86,b.right+.10),y=y}}
 end
 function P.region(work,index) return P.woundAt(work,.16+(index-1)*.34) end
+function P.repairRegion(work,index)
+    if work.shallowSites then
+        local site=work.deepFirst==false and index-1 or 3-index
+        local base,spacing=.20,.24
+        if work.siteDepthVersion==2 then base,spacing=.23,.20
+        elseif work.siteDepthVersion==3 then base,spacing=.22,.16 end
+        return P.woundAt(work,base+spacing*site)
+    end
+    return P.region(work,work.deepFirst==false and index or 4-index)
+end
 -- Shared by input and rendering: all repair targets follow the real wound opening.
 function P.repairSite(work,index)
-    local p=P.region(work,index)
+    local p=P.repairRegion(work,index)
     local span=p.right-p.left
     return {x=p.x+span*.32,y=p.y},{x=p.x+span*.08,y=p.y},{x=p.x-span*.08,y=p.y}
 end
@@ -236,7 +246,7 @@ function P.count(w,kind)
     if kind=="isolate" or kind=="drain" or kind=="test" then return 3 end
     if kind=="suture" then return 4+math.min(3,math.ceil(w.severity)) end
     if kind=="extract" then return w.debris and 3 or 1 end
-    if kind=="control" then return math.max(2,math.min(4,math.ceil(w.severity*2))) end
+    if kind=="control" then return 2 end
     if kind=="explore" or kind=="repair" or kind=="reduce" then return 3 end
     if kind=="debride" then return 6 end
     if kind=="clean" then return 1 end
@@ -254,16 +264,28 @@ function P.work(w,key)
             clean=1,sterile=false,seed=w.id*37+w.part*11,attempts=0}
     end
     local work=w.procedures[key]
+    if (kind=="control" or kind=="repair") and work.deepFirst==nil then
+        -- Existing partially completed work keeps its original site order.
+        work.deepFirst=#work.units==0
+    end
+    if (kind=="control" or kind=="repair") and work.shallowSites==nil then
+        work.shallowSites=#work.units==0
+    end
+    if (kind=="control" or kind=="repair") and work.siteDepthVersion==nil then
+        work.siteDepthVersion=#work.units==0 and 3 or 1
+    end
+    if kind=="control" and work.singleVessel==nil then
+        work.singleVessel=#work.units==0
+        if work.singleVessel then work.total=2 end
+    end
     if kind=="clean" and work.total~=1 and #work.units<work.total then
         -- Retain already-paid supplies when reopening an unfinished old wash.
         local faults=0;for _,value in pairs(work.faults or {}) do faults=faults+value end
         work.total=1;work.units={};work.faults={[1]=faults}
     end
     w.procedures[key].profile=P.profile(w)
-    -- Transient opening is performed at the start of each careful session;
-    -- the flag describes anatomy only and is not a paid procedure checkpoint.
-    w.procedures[key].openingRequired=kind=="repair"
-        and (w.kind=="deep" or w.kind=="gunshot" or w.kind=="avulsion")
+    -- Old saved work may retain this former transient opening step.
+    w.procedures[key].openingRequired=false
     if kind=="reduce" then w.procedures[key].joint=P.jointForPart[w.part] end
     if kind=="extract" then
         w.procedures[key].material=w.debris and "glass" or "bullet"

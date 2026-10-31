@@ -92,6 +92,7 @@ function Game:new(action)
     local o=ISCollapsableWindow.new(self,math.floor((sw-width)/2),math.floor((sh-height)/2),width,height)
     o.actionOwner=action; o.work=action.work; o.line=line
     o.explorationOpening={0,0,0}
+    o.clampGap=2.8
     o.sutureClosure={}
     for i=1,action.work.total do o.sutureClosure[i]=i<=#action.work.units and 1 or 0 end
     o.title=""; o.resizable=false; o.pin=true; o.last=getTimestampMs()
@@ -267,6 +268,12 @@ function Game:startSutureFinish(unit)
 end
 function Game:updateSuturing(dt)
     if self.work.kind~="suture" and self.work.kind~="control" and self.work.kind~="repair" then return end
+    if self.work.kind=="control" or self.work.kind=="repair" then
+        local closed=self.work.kind=="control" and self.logic.phase~="place"
+            or self.work.kind=="repair" and self.logic.held
+        local target=closed and 1.2 or 2.8
+        self.clampGap=self.clampGap+(target-self.clampGap)*(1-math.exp(-dt*12))
+    end
     local finish=self.sutureFinish
     if finish then finish.elapsed=finish.elapsed+dt end
     local blend=1-math.exp(-dt*10)
@@ -418,7 +425,8 @@ function Info:prerender()
     y=Game.wrapped(self,stepText(work,finish and finish.unit or self.owner.logic.unit,phase),x,y,self.width-22,.94,.86,.68)
     if work.kind=="control" then
         local unit=finish and finish.unit or self.owner.logic.unit
-        y=Game.wrapped(self,getText("UI_SM_ControlVessel").." "..math.min(work.total,unit)..getText("UI_SM_021")..work.total,x,y,self.width-22,.65,.76,.8)
+        local label=work.singleVessel and "UI_SM_ControlStitch" or "UI_SM_ControlVessel"
+        y=Game.wrapped(self,getText(label).." "..math.min(work.total,unit)..getText("UI_SM_021")..work.total,x,y,self.width-22,.65,.76,.8)
     end
     local feedback=self.owner:paused() and getText("UI_SM_298") or self.owner.logic.feedback
     if work.kind=="control" and feedback==getText("UI_SM_334") then feedback=nil end
@@ -518,7 +526,7 @@ function Field:controlView()
         return {scale=1.7,x=.5,y=.10/1.7}
     end
     if l.work.kind=="repair" then
-        return {scale=1.4,x=.5,y=.5-.07/1.4}
+        return {scale=.85,x=.5,y=.5-.25/.85}
     end
     if l.work.kind~="control" then return nil end
     local finish=self.owner.sutureFinish
@@ -528,15 +536,21 @@ function Field:controlView()
     -- Fit the vessel, needle pass and actual rotation target with a screen
     -- margin. A fixed source-centred crop can hide the lower vessel's handle.
     local points={source}
+    -- Keep the skin surface visible above the internal treatment site.
+    points[#points+1]={x=.5,y=.205}
     local entry,exit=P.ligaturePair(source);points[#points+1]=entry;points[#points+1]=exit
     l.aspect=self.width/self.height
     if not finish and not l.done then points[#points+1]=l:controlHandle(l:targetAngle()) end
+    -- Include the full-sized instrument in the framing even when the
+    -- interactive handle target must be clamped within the field.
+    local toolLength=math.max(.375,(source.y-.205+.06)/(.94*l.aspect))
+    points[#points+1]={x=source.x,y=source.y-.94*toolLength*l.aspect-30/self.height}
     local left,right,top,bottom=source.x,source.x,source.y,source.y
     for _,p in ipairs(points) do left=math.min(left,p.x);right=math.max(right,p.x);top=math.min(top,p.y);bottom=math.max(bottom,p.y) end
-    local scale=math.min(1.4,.84/math.max(.001,right-left),.84/math.max(.001,bottom-top))
+    local scale=math.min(.85,.84/math.max(.001,right-left),.84/math.max(.001,bottom-top))
     local view={scale=scale,
         x=M.clamp(source.x,right-.42/scale,left+.42/scale),
-        y=M.clamp(source.y,bottom-.49/scale,top+.35/scale)}
+        y=M.clamp(source.y,bottom-.49/scale,top+.35/scale)-.12/scale}
     self.controlCamera=view
     return view
 end
@@ -806,43 +820,52 @@ end
 function Field:clamp(p,secured,side,opening,rotation)
     -- One ring-handled forceps is reused at each source. Completed vessels
     -- display ligatures, so this instrument is never left behind in the wound.
+    local kind=self.owner.work.kind
     local dx,dy=side==-1 and -.82 or .82,-.57
+    if kind=="repair" or kind=="control" then dx,dy=0,-1 end
     if rotation then
         local c,s=math.cos(rotation),math.sin(rotation)
         dx,dy=dx*c-dy*s,dx*s+dy*c
     end
-    local kind=self.owner.work.kind
-    local size=(kind=="repair" or kind=="control" or kind=="drain") and 1.3 or 1
+    local size=(kind=="repair" or kind=="control") and 2.5 or kind=="drain" and 1.3 or 1
     local length=self.width*.15*size
+    if kind=="repair" or kind=="control" then
+        -- Keep the grip above the skin even when working at the deepest site.
+        length=math.max(length,(p.y-.205+.06)*self.height/.94)
+    end
     local function point(t,offset)
         return {x=p.x+(dx*length*t-dy*offset*size)/self.width,
                 y=p.y+(dy*length*t+dx*offset*size)/self.height}
     end
     local gap=opening or (secured and 1.2 or 2.8)
+    -- Both jaws and handles pivot around the same hinge as the grip opens.
+    local handleSpread=10+2.2*gap
+    local hingePosition=(kind=="repair" or kind=="control") and .55 or .43
+    local jawMiddle=hingePosition*.65
     for _,s in ipairs({-1,1}) do
-        self:metal(point(0,s*gap),point(.28,s*2),3*size)
-        self:metal(point(.28,s*2),point(.43,0),4*size)
-        self:metal(point(.43,0),point(.73,s*9),4*size)
-        self:metal(point(.73,s*9),point(.9,s*12),3*size)
-        local ring=point(.94,s*14)
+        self:metal(point(0,s*gap),point(jawMiddle,s*2),3*size)
+        self:metal(point(jawMiddle,s*2),point(hingePosition,0),4*size)
+        self:metal(point(hingePosition,0),point(.73,s*handleSpread*.64),4*size)
+        self:metal(point(.73,s*handleSpread*.64),point(.9,s*handleSpread*.90),3*size)
+        local ring=point(.94,s*handleSpread)
         self:arc(ring,8*size/self.width,10*size/self.height,0,math.pi*2,{.15,.22,.25},5*size)
         self:arc(ring,8*size/self.width,10*size/self.height,0,math.pi*2,C.tool,2*size)
         for j=1,4 do self:stroke(point(.035*j,s*gap-1),point(.035*j,s*gap+1),{.25,.36,.38},1) end
     end
-    local hinge=point(.43,0)
+    local hinge=point(hingePosition,0)
     self:oval(hinge,4*size/self.width,4*size/self.height,{.29,.4,.42})
-    self:stroke(point(.41,-2),point(.45,2),C.tool,1)
-    self:metal(point(.7,-7),point(.7,7),2)
+    self:stroke(point(hingePosition-.02,-2),point(hingePosition+.02,2),C.tool,1)
+    self:metal(point(.7,-handleSpread*.48),point(.7,handleSpread*.48),2)
     if secured then self:stroke(point(.68,-2),point(.72,2),C.gold,2) end
 end
 function Field:vessel(a,b,width,c,bow,cut)
     local previous=a;local segments={}
     for i=1,18 do
         local t=i/18
-        local p={x=a.x+(b.x-a.x)*t+math.sin(t*math.pi)*(bow or .008),y=a.y+(b.y-a.y)*t}
+        local p={x=a.x+(b.x-a.x)*t,y=a.y+(b.y-a.y)*t+math.sin(t*math.pi)*(bow or .008)}
         -- Broad, tapered vessel walls with a soft tissue shadow and muted
         -- central volume. Fine bright edge strokes made these read as sutures.
-        local w=math.max(3,width*(1-.20*t)+.7*math.sin(t*math.pi)+.35*math.sin(t*math.pi*5))
+        local w=math.max(2,width*(.35+.65*math.min(1,t*4))*(1-.10*t)+.55*math.sin(t*math.pi))
         segments[i]={a=previous,b=p,width=w}
         previous=p
     end
@@ -1037,6 +1060,68 @@ function Field:repairPair(index)
     local dx,dy=(right.x-left.x)*pull,(right.y-left.y)*pull
     return {x=left.x+dx,y=left.y+dy},{x=right.x-dx,y=right.y-dy}
 end
+function Field:surgicalHalf(l,yy)
+    local shape=P.shape(l.work)
+    local top,bottom=.205,math.min(l.work.siteDepthVersion==3 and .62 or .84,shape.bottom+.09)
+    local depth=M.clamp((yy-top)/(bottom-top),0,1)
+    local location=P.woundAt(l.work,M.clamp((yy-shape.top)/(shape.bottom-shape.top),0,1))
+    local profile=l.work.profile
+    local half=.035+.035*math.sqrt(1-depth)
+    if profile=="puncture" then
+        half=half*(.72+.38*math.sin(depth*math.pi))
+    elseif profile=="ragged" or profile=="bite" then
+        half=half*(1.10+.10*math.sin(depth*math.pi*3+l.work.seed*.07))
+    elseif profile=="curved" then
+        half=half*(.92+.13*math.sin(depth*math.pi*1.5))
+    elseif profile=="surface" then
+        half=half*(1.18-.20*depth)
+    end
+    -- Both procedures use the same tapered wound silhouette.
+    half=half*math.min(1,math.sqrt(math.max(0,1-depth)/.16))
+    local closure=0
+    local bottomClosure=0
+    if l.work.kind=="repair" then
+        for n=1,l.work.total do
+            local region=P.repairRegion(l.work,n)
+            local amount=self.owner.sutureClosure[n] or 0
+            if n==l.unit and l.phase=="place" and l.held then
+                local start,finish=P.repairSite(l.work,n)
+                local span=math.max(.001,start.x-finish.x)
+                amount=math.max(amount,M.clamp((start.x-l.tip.x)/span,0,1)*.35)
+            end
+            local distance=(yy-region.y)/.085
+            closure=math.max(closure,amount*math.exp(-distance*distance))
+            -- Closing the deepest stitch also draws the wound's tip shut.
+            if (l.work.deepFirst~=false and n==1 or l.work.deepFirst==false and n==l.work.total)
+                and yy>=region.y then bottomClosure=amount end
+        end
+    end
+    return location.x,half*(1-.82*closure)*(1-bottomClosure)
+end
+function Field:surgicalCutaway(l)
+    -- The same anatomy coordinate system drives targets, stitches and this
+    -- cross-section, so changing the view cannot move any treatment hitboxes.
+    self:drawRect(0,0,self.width,self.height,1,.055,.075,.085)
+    local x,y=self:project(0,0)
+    local scale=self.view and self.view.scale or 1
+    self:drawTextureScaled(getTexture("media/textures/ProcedureExtraction/TissueSoft.png"),
+        x,y,self.width*scale,self.height*scale,1,1,1,1)
+    local shape=P.shape(l.work)
+    local top,bottom=.205,math.min(l.work.siteDepthVersion==3 and .62 or .84,shape.bottom+.09)
+    local rows=96
+    for i=0,rows do
+        local depth=i/rows
+        local yy=top+(bottom-top)*depth
+        local center,half=self:surgicalHalf(l,yy)
+        local seed=l.work.seed or 0
+        local left=half*(1+.08*math.sin(i*.35+seed*.07)+.035*math.sin(i*.91+seed))
+        local right=half*(1+.075*math.sin(i*.29+seed*.11+1)+.04*math.sin(i*.77+seed))
+        local p={x=center-left,y=yy};local q={x=center+right,y=yy}
+        local thickness=(bottom-top)*self.height/rows+1
+        self:stroke(p,q,{.34,.115,.11},thickness,1)
+        self:stroke({x=center-left*.78,y=yy},{x=center+right*.78,y=yy},{.19+.025*depth,.045,.05},thickness,1)
+    end
+end
 function Field:repairTissue(root,tip,seed)
     -- A tapered, irregular tissue lip with folds, not a straight striped bar.
     local segments={};local previous=root
@@ -1080,7 +1165,7 @@ function Field:needle(tip,anchor,slack)
     local action=self.owner.actionOwner
     local method=action.work.sutureMethod or (action.plan and action.plan.sutureMethod)
     local straight=method=="needle"
-    local factor=(action.work.kind=="control" or action.work.kind=="repair") and 1.3 or 1
+    local factor=(action.work.kind=="control" or action.work.kind=="repair") and 2.1 or 1
     if action.work.kind=="control" then factor=factor/(self.view and self.view.scale or 1) end
     local function point(t)
         local x,y
@@ -1120,7 +1205,7 @@ function Field:instrument(l,k)
     if k=="control" and l.phase=="ligate" then k="suture" end
     local p=l.tip;local a={x=math.min(.94,p.x+.09),y=math.max(.06,p.y-.17)}
     if k=="repair" and l.phase~="secure" and l.phase~="tension" then
-        self:clamp(l.held and p or l.points[1],l.held,1)
+        self:clamp(l.held and p or l.points[1],l.held,1,self.owner.clampGap)
     elseif k=="suture" or k=="repair" then
         local anchor=l.threadFrom
         if not anchor and l.held and l.work then
@@ -1641,7 +1726,9 @@ function Field:prerender()
     self:setStencilRect(0,0,self.width,self.height)
     local variant=1+math.floor(l.work.seed)%3
     local activeClosure=k=="suture" and l.phase=="tension" and M.clamp(l.tension/.6,0,1) or 0
-    if P.bodyKinds[k] and k~="extract" then
+    if k=="repair" or k=="control" then
+        self:surgicalCutaway(l)
+    elseif P.bodyKinds[k] and k~="extract" then
         local suffix=k=="suture" and "_horizontal" or ""
         self:anatomyTexture(getTexture("media/textures/ProcedureWounds/"..l.work.profile.."_"..variant..suffix..".png"))
         if k=="explore" or l.phase=="retract" then self:woundSkin(variant,false)
@@ -1705,39 +1792,42 @@ function Field:prerender()
     elseif k=="extract" then
         self:extraction(l)
     elseif k=="control" then
-        for segment=1,6 do
-            self:vessel(P.woundAt(l.work,.05+.9*(segment-1)/6),P.woundAt(l.work,.05+.9*segment/6),10,{.36,.105,.19},-.002)
-        end
-        for i,p in ipairs(l.objects) do
-            local side=i%2==0 and -1 or 1
-            local shape=P.shape(l.work);local span=shape.bottom-shape.top
-            local root=P.woundAt(l.work,(p.y-shape.top)/span-.12)
-            self:vessel(root,{x=p.x,y=p.y-.012},8,{.55,.15,.21},side*.012,true)
-            self:vessel({x=.5+side*.10,y=p.y+.035},{x=p.x,y=p.y+.014},7,{.28,.14,.29},side*.004,true)
-        end
+        if l.work.singleVessel and #l.objects>=2 then
+            local first,last=l.objects[1],l.objects[2]
+            local center,half=self:surgicalHalf(l,first.y)
+            local color={.68,.22,.25}
+            self:vessel({x=center-half*.94,y=first.y-.003},{x=center+half*.94,y=last.y+.003},20,color,.004,false)
+        else for i,p in ipairs(l.objects) do
+            -- The exposed ends stop at the wound walls, rather than being
+            -- painted across the surrounding tissue.
+            local center,half=self:surgicalHalf(l,p.y)
+            local left=math.min(p.x-.015,center-half*.92)
+            local right=math.max(p.x+.015,center+half*.92)
+            self:vessel({x=left,y=p.y-.004},{x=p.x-.009,y=p.y},9,{.42,.105,.14},.006,true)
+            self:vessel({x=right,y=p.y+.004},{x=p.x+.009,y=p.y},9,{.42,.105,.14},-.006,true)
+        end end
         -- Depth order: wound bed, live vessels, then opaque skin/cut edges.
         -- Instruments and interaction cues stay above the skin, so their visible
         -- positions still match the existing pointer targets.
-        self:anatomyTexture(getTexture("media/textures/ProcedureWounds/"..l.work.profile.."_"..variant.."_skin.png"))
         local finish=self.owner.sutureFinish
         for i,p in ipairs(l.objects) do
             if finish and i==finish.unit then
                 local pull=ease(finish.elapsed/.36)
                 self:ligature(p,(3+14*(1-finish.from))*(1-pull)+1.2*pull,ease((finish.elapsed-.3)/.34))
-                if finish.elapsed<.64 then self:clamp(p,true,1) end
+                if finish.elapsed<.64 then self:clamp(p,true,1,self.owner.clampGap) end
             elseif i<l.unit then
                 self:ligature(p,1.2,1)
             elseif not finish and i==l.unit and l.phase~="place" then
                 if l.phase=="tension" then
                     self:ligature(p,3+14*(1-self.owner.sutureClosure[i]),0)
                 end
-                self:clamp(p,true,1,nil,l.toolAngle)
+                self:clamp(p,true,1,self.owner.clampGap,l.toolAngle)
             else
                 local pulse=(1+math.sin(l.time*5+i))/2
                 self:oval(p,.012+.004*pulse,.016+.005*pulse,{.33,.035,.055},.8)
                 self:oval(p,.004+.003*pulse,.007+.003*pulse,C.blood)
                 self:stroke(p,{x=p.x+.003,y=p.y+.014+.012*pulse},C.blood,2,.8)
-                if not finish and i==l.unit then self:clamp(p,false,1,5,l.toolAngle) end
+                if not finish and i==l.unit then self:clamp(p,false,1,self.owner.clampGap,l.toolAngle) end
             end
         end
     elseif k=="explore" then
@@ -1773,17 +1863,14 @@ function Field:prerender()
         for i=1,l.work.total do
             local displaced=P.repairSite(l.work,i)
             local stitch,aligned=self:repairPair(i)
-            local region=P.region(l.work,i)
-            local span=region.right-region.left
+            local region=P.repairRegion(l.work,i)
+            local center,half=self:surgicalHalf(l,region.y)
             local tip=displaced
             if i<l.unit or (i==l.unit and (l.phase=="secure" or l.phase=="tension")) then tip=aligned
             elseif i==l.unit and l.held then tip=l.tip end
-            self:repairTissue({x=region.left+span*.03,y=region.y-.012},stitch,i)
-            self:repairTissue({x=region.right-span*.03,y=region.y+.012},tip,i+7)
+            self:repairTissue({x=center-half*.92,y=region.y-.012},stitch,i)
+            self:repairTissue({x=center+half*.92,y=region.y+.012},tip,i+7)
         end
-        -- Tissue belongs beneath the cut skin margins. Mask before drawing the
-        -- instruments/cues, so dragging a lip cannot paint across healthy skin.
-        self:anatomyTexture(getTexture("media/textures/ProcedureWounds/"..l.work.profile.."_"..variant.."_skin.png"))
         for i=1,#l.work.units do
             local displaced=P.repairSite(l.work,i)
             local stitch,aligned=self:repairPair(i)

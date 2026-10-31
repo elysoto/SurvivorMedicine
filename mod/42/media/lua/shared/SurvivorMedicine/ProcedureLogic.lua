@@ -46,11 +46,24 @@ local function nearestSegment(p,a,b)
 end
 
 function L.new(work,traits,commit,fault)
+    if (work.kind=="control" or work.kind=="repair") and work.deepFirst==nil then
+        work.deepFirst=#work.units==0
+    end
+    if (work.kind=="control" or work.kind=="repair") and work.shallowSites==nil then
+        work.shallowSites=#work.units==0
+    end
+    if (work.kind=="control" or work.kind=="repair") and work.siteDepthVersion==nil then
+        work.siteDepthVersion=#work.units==0 and 3 or 1
+    end
+    if work.kind=="control" and work.singleVessel==nil then
+        work.singleVessel=#work.units==0
+        if work.singleVessel then work.total=2 end
+    end
     local o={work=work,traits=traits,commit=commit,fault=fault,time=0,mouse=point(.5,.5),
         held=false,phase="place",covered={},travel=0,deviation=0,feedback=getText("UI_SM_334"),faultLock=0}
     setmetatable(o,{__index=L})
     o:reset()
-    if not o.done and work.kind~="extract" and work.openingRequired then
+    if not o.done and work.kind~="extract" and work.kind~="repair" and work.openingRequired then
         local region=P.region(work,2)
         o.retractPoints={point(region.x-.08,region.y),point(region.x-.29,region.y)}
         o.returnPhase=o.phase;o.phase="retract";o.opening=0
@@ -243,8 +256,20 @@ function L:reset()
         self:resetExtraction(seed)
     elseif k=="control" then
         for i=1,self.work.total do
-            local p=P.woundAt(self.work,.12+.76*(i-.5)/self.work.total)
-            self.objects[i]=point(p.x+(jitter(self.work.seed,i)-.5)*(p.right-p.left)*.2,p.y)
+            if self.work.singleVessel then
+                local p=P.woundAt(self.work,.50)
+                self.objects[i]=point(p.x+(i==1 and -.024 or .024),p.y)
+            else
+                local t=.12+.76*(i-.5)/self.work.total
+                if self.work.shallowSites then
+                    local base,spread=.20,.60
+                    if self.work.siteDepthVersion==2 then base,spread=.23,.42 end
+                    t=base+spread*(i-.5)/self.work.total
+                end
+                if self.work.deepFirst~=false then t=1-t end
+                local p=P.woundAt(self.work,t)
+                self.objects[i]=point(p.x+(jitter(self.work.seed,i)-.5)*(p.right-p.left)*.2,p.y)
+            end
         end
         local source=self.objects[self.unit]
         local entry,exit=P.ligaturePair(source)
@@ -344,14 +369,8 @@ end
 function L:targetAngle()
     local k=self.work.kind
     if k=="control" then
-        local source=self.objects[self.unit];local shape=P.shape(self.work)
-        local root=P.woundAt(self.work,(source.y-shape.top)/(shape.bottom-shape.top)-.12)
-        local side=self.unit%2==0 and -1 or 1
-        local tangent=angle(point(0,0),point(source.x-root.x-math.pi*side*.012,source.y-.012-root.y)) or math.pi*.5
-        local axis=tangent+math.pi*.5
-        if math.cos(axis)<0 then axis=axis+math.pi end
-        -- The artwork's default handle axis is (.82,-.57); return its rotation.
-        return axis-math.atan(-.57/.82)
+        -- Horizontal vessels are approached from above the cutaway.
+        return 0
     end
     if k=="reduce" then return P.reductionPoint(self.work,self.unit,self.traceProgress).angle end
     if k=="fracture" then return 0 end
@@ -387,8 +406,12 @@ function L:controlHandle(rotation)
     local target=self:targetAngle()
     -- A half-speed rotation requires twice the pointer arc. Invert that same
     -- mapping for the click handle so drawing and hit testing agree.
-    local heading=target+math.atan(-.57/.82)+((rotation or self.toolAngle)-target)*2
-    return point(source.x+.195*math.cos(heading),source.y+.195*math.sin(heading)*(self.aspect or 1))
+    local heading=target-math.pi*.5+((rotation or self.toolAngle)-target)*2
+    local aspect=self.aspect or 1
+    local radius=math.max(.375,(source.y-.205+.06)/(.94*aspect))
+    -- The handle target must remain inside the interactive field at shallow sites.
+    radius=math.min(radius,math.max(.06,(source.y-.04)/aspect))
+    return point(source.x+radius*math.cos(heading),source.y+radius*math.sin(heading)*aspect)
 end
 function L:pointerOrientation()
     if self.work.kind~="control" or self.phase~="place" then return end
@@ -396,7 +419,7 @@ function L:pointerOrientation()
     if distance(source,self.mouse)<.06 then return end
     local heading=angle(source,point(self.mouse.x,source.y+(self.mouse.y-source.y)/(self.aspect or 1)))
     if heading then
-        local target=self:targetAngle();local delta=heading-target-math.atan(-.57/.82)
+        local target=self:targetAngle();local delta=heading-target+math.pi*.5
         if delta>math.pi then delta=delta-math.pi*2 elseif delta< -math.pi then delta=delta+math.pi*2 end
         self.toolAngle=target+delta*.5
     end

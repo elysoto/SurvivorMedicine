@@ -697,6 +697,7 @@
   "UI_SM_ControlPassHelp": "Coloca el anillo pequeño en la X, mantén el botón izquierdo, sigue la flecha hasta el cuadrado y suelta.",
   "UI_SM_ControlKnotHelp": "Haz clic o pulsa Espacio en verde para el mejor resultado, o en amarillo para uno aceptable. Primeros auxilios ampl?a las zonas.",
   "UI_SM_ControlVessel": "Vaso",
+  "UI_SM_ControlStitch": "Punto",
   "UI_SM_ControlStop": "Clic o Espacio",
   "UI_SM_ControlTimingMiss": "Fuera del rango verde. Inténtalo otra vez.",
   "UI_SM_ControlRetry": "Vuelve a empezar en la X.",

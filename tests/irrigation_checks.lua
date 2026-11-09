@@ -1,0 +1,58 @@
+local M=SurvivorMedicine
+local function make(kind,skill,seed)
+ local w={id=seed or 41,part=0,kind=kind or 'deep',severity=1}
+ local work=M.P.work(w,'clean');local score,faults=nil,0
+ local l=M.P.Logic.new(work,{skill=skill or 0,tolerance=.035,wobble=0,preparation=.8},function(value) score=value;return false end,function(value) faults=faults+value end)
+ return l,function() return score,faults end
+end
+local l=make();local last=#l.points;local p=l.points[last]
+l:press(p.x,p.y);l.cleanPressure=.5
+local before=p.x;l:update(.1)
+assert(p.x~=before and l.cleanLoads[1]==1,'any dirt may be pushed first without moving the nozzle')
+local first=l.points[1];l:move(first.x,first.y)
+assert(l.held,'switching dirt must not require releasing')
+local firstX=first.x;l:update(.1);assert(first.x~=firstX)
+local left=first.x;l:release(first.x,first.y);l:update(.1)
+assert(first.x==left,'releasing stops dirt movement even while pressure remains')
+for i,d in ipairs(l.cleanDebris) do assert(d.kind>=1 and d.kind<=3 and d.size>=.8 and d.size<=1.3) end
+l=make();l:press(.05,.05);l.cleanPressure=.5;l:update(.1)
+for _,load in ipairs(l.cleanLoads) do assert(load==1,'aiming away from all dirt cannot wash it') end
+local experienced=make('deep',10);local novice=make('deep',0)
+experienced:press(experienced.points[1].x,experienced.points[1].y);novice:press(novice.points[1].x,novice.points[1].y)
+experienced:update(.1);novice:update(.1)
+assert(math.abs(novice.cleanPressure-.18)<.000001 and math.abs(experienced.cleanPressure-.09)<.000001)
+assert(experienced.cleanBand[1]<novice.cleanBand[1] and experienced.cleanBand[2]>novice.cleanBand[2])
+local read;l,read=make();p=l.points[1];l:press(p.x,p.y);l.cleanPressure=.95;l:update(.1)
+local _,faults=read();assert(faults>0 and l.cleanPenalty>0,'excessive pressure must reduce quality but still rinse')
+local first=make('bite',0,42);local same=make('bite',0,42);local other=make('bite',0,43)
+assert(#first.points==5 and first.points[1].x==same.points[1].x)
+assert(first.points[1].x~=other.points[1].x or first.points[1].y~=other.points[1].y)
+for _,kind in ipairs({'avulsion','gunshot','bite','deep'}) do
+ local game=make(kind)
+ for _,target in ipairs(game.points) do
+  local shape=M.P.shape(game.work);local edge=M.P.woundAt(game.work,(target.y-shape.top)/(shape.bottom-shape.top))
+  assert(target.x>=edge.left and target.x<=edge.right)
+ end
+end
+assert(M.P.count({severity=1},'clean')==1)
+local legacy={id=73,part=0,kind='cut',severity=1,procedures={clean={kind='clean',total=6,units={{quality=.8}},paid={irrigation=1},faults={[1]=.3,[2]=.4}}}}
+local resumed=M.P.work(legacy,'clean');assert(resumed.total==1 and #resumed.units==0 and resumed.paid.irrigation==1 and math.abs(resumed.faults[1]-.7)<.000001)
+l,read=make()
+local work=l.work;assert(work.total==1)
+SM_CHALLENGE.irrigate(l)
+for i,p in ipairs(l.points) do
+ assert(l.cleanLoads[i]==0)
+ assert(not M.P.insideWound(work,p))
+end
+local score=read();assert(score and score>.9,'controlled pressure earns good quality')
+for _,kind in ipairs({'avulsion','gunshot','bite','deep'}) do
+ for seed=1,12 do
+  local game=make(kind,seed%11,seed)
+  SM_CHALLENGE.irrigate(game)
+  assert(game.cleanRunoff<=.0001,'all random exits must be reachable')
+  for i,p in ipairs(game.points) do
+   assert(game.cleanLoads[i]==0 and not M.P.insideWound(game.work,p))
+  end
+ end
+end
+return true

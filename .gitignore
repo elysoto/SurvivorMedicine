@@ -8,6 +8,10 @@
 !/ASSETS.md
 !/mod/
 !/workshop-page/
+!/tests/
+
+/tests/.cache/
+/tests/__pycache__/
 
 /workshop-page/*
 !/workshop-page/index.html

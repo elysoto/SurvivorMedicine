@@ -113,7 +113,7 @@ M.Native.resetSystemic(p)
 assert(s.blood==100 and s.cells==100 and s.sepsis==0 and #s.doses==0)
 """,'systemic admin reset')
 run("""
-SM_ADMIN_OLD={Events=Events,checkPermissions=checkPermissions,Capability=Capability,
+SM_ADMIN_OLD={Events=Events,checkPermissions=checkPermissions,Capability=Capability,isServer=isServer,
  getPlayerByOnlineID=getPlayerByOnlineID,getTimestampMs=getTimestampMs,reset=SurvivorMedicine.Native.resetSystemic}
 SM_ADMIN_HANDLERS={};Events={OnClientCommand={Add=function(fn) SM_ADMIN_HANDLERS[#SM_ADMIN_HANDLERS+1]=fn end}}
 Capability={UseHealthCheat='heal'};SM_ADMIN_TIME=1000;getTimestampMs=function() return SM_ADMIN_TIME end
@@ -122,6 +122,11 @@ checkPermissions=function(p,c) return p.allowed==true and c=='heal' end
 SM_ADMIN_CALLS={};SurvivorMedicine.Native.resetSystemic=function(p) SM_ADMIN_CALLS[#SM_ADMIN_CALLS+1]=p end
 """,'admin test setup')
 admin=(mod/'42/media/lua/server/SurvivorMedicine/AdminHeal.lua').read_text(encoding='utf-8')
+run('isServer=function() return false end','single-player admin observer context')
+run(admin.replace('local M=require "SurvivorMedicine/NetworkAuthority"',
+                  'error("single-player must not load server authority")'),'single-player admin observer')
+run('assert(#SM_ADMIN_HANDLERS==0); isServer=function() return true end',
+    'single-player does not register the server observer')
 run(admin.replace('local M=require "SurvivorMedicine/NetworkAuthority"','local M=SurvivorMedicine'),'admin heal observer')
 run("""
 local h=SM_ADMIN_HANDLERS[1];local args={action='healthFullBody',id=2,bodyPartIndex=0}
@@ -140,6 +145,7 @@ send('onHealthCheatCurrentPlayer',patient);assert(#SM_ADMIN_CALLS==1)
 local own={action='healthFullBody',id=1,bodyPartIndex=0}
 send('onHealthCheatCurrentPlayer',admin,own);assert(#SM_ADMIN_CALLS==2 and SM_ADMIN_CALLS[2]==admin)
 Events=SM_ADMIN_OLD.Events;checkPermissions=SM_ADMIN_OLD.checkPermissions;Capability=SM_ADMIN_OLD.Capability
+isServer=SM_ADMIN_OLD.isServer
 getPlayerByOnlineID=SM_ADMIN_OLD.getPlayerByOnlineID;getTimestampMs=SM_ADMIN_OLD.getTimestampMs
 SurvivorMedicine.Native.resetSystemic=SM_ADMIN_OLD.reset
 """,'authorized admin heal and denied client requests')

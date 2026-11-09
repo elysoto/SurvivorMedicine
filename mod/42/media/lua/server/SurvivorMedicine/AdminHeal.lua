@@ -1,5 +1,6 @@
 -- Observe vanilla's admin-health exchange without replacing its handlers.
 -- A remote target's response is accepted only after an authorized request.
+if not isServer() then return end
 local M=require "SurvivorMedicine/NetworkAuthority"
 local pending={}
 

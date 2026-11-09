@@ -1,5 +1,5 @@
 local M=require "SurvivorMedicine/ClinicCore"
-local N={module="SurvivorMedicine",version=1}
+local N={module="SurvivorMedicine",version=5}
 M.Net=N
 function N.number(value,low,high)
     return type(value)=="number" and value==value and value>=low and value<=high
@@ -26,18 +26,69 @@ function N.snapshotValid(s)
     for _,key in ipairs({"deep","scratch","cut","bite","burn","fracture","bleeding","stitch","infection"}) do
         if not N.number(s[key],0,10000) then return false end
     end
+    -- Fractures are native-owned and must not be recreated from an injury
+    -- report. Keep the zero field for the existing snapshot schema.
+    if s.fracture~=0 then return false end
     if not N.number(s.health,0,100) then return false end
     if not N.number(s.bandageLife,-10000,10000) then return false end
     for _,key in ipairs({"bullet","glass","infected","burnWash","covered","dirty","splint"}) do
         if type(s[key])~="boolean" then return false end
     end
     if s.infectionDelta~=nil then
-        if not N.number(s.infectionDelta,-100,0) then return false end
+        if not N.number(s.infectionDelta,-100,0) or type(s.infectionTargets)~="table"
+            or #s.infectionTargets<1 or #s.infectionTargets>64 then return false end
+        local seen={}
+        for _,target in ipairs(s.infectionTargets) do
+            if type(target)~="table" or not N.number(target.id,1,1000000000)
+                or target.id~=math.floor(target.id) or seen[target.id]
+                or not N.number(target.scale,.001,1000000000) or not N.number(target.level,0,1) then return false end
+            seen[target.id]=true
+        end
+        for _,key in ipairs({"deep","scratch","cut","bite","burn","fracture","bleeding","stitch","infection"}) do
+            if s[key]~=0 then return false end
+        end
+        if s.bullet or s.glass or s.infected then return false end
+    elseif s.infectionTargets~=nil then return false end
+    if s.timerDelta~=nil then
+        local allowed={getScratchTime=true,getCutTime=true,getBiteTime=true,getBurnTime=true,
+            getDeepWoundTime=true,getStitchTime=true}
+        if s.infectionDelta~=nil or not allowed[s.timerGetter] or not N.number(s.timerDelta,-100,100)
+            or not N.number(s.timerWound,1,1000000000) or s.timerWound~=math.floor(s.timerWound)
+            or not N.number(s.timerScale,.001,1000000000) then return false end
+        for _,key in ipairs({"deep","scratch","cut","bite","burn","fracture","bleeding","stitch","infection"}) do
+            if s[key]~=0 then return false end
+        end
+        if s.bullet or s.glass or s.infected then return false end
+    elseif s.timerGetter~=nil or s.timerWound~=nil or s.timerScale~=nil then return false end
+    if s.healingEffect~=nil then
+        local allowed={plantain=true,comfrey=true,garlic=true,burnClean=true,burnDirty=true,burnReference=true}
+        if s.infectionDelta~=nil or s.timerDelta~=nil or not allowed[s.healingEffect]
+            or not N.number(s.effectValue,0,s.healingEffect=="burnReference" and 10000 or 100)
+            or type(s.effectTargets)~="table" or #s.effectTargets<1 or #s.effectTargets>64 then return false end
+        local seen={}
+        for _,target in ipairs(s.effectTargets) do
+            if type(target)~="table" or not N.number(target.id,1,1000000000)
+                or target.id~=math.floor(target.id) or seen[target.id]
+                or not N.number(target.scale,.001,1000000000)
+                or not N.number(target.contamination,0,1) then return false end
+            seen[target.id]=true
+        end
+        for _,key in ipairs({"deep","scratch","cut","bite","burn","fracture","bleeding","stitch","infection"}) do
+            if s[key]~=0 then return false end
+        end
+        if s.bullet or s.glass or s.infected then return false end
+    elseif s.effectValue~=nil or s.effectTargets~=nil then return false end
+    if s.fractureUpdate~=nil then
+        if s.infectionDelta~=nil or s.timerDelta~=nil or s.healingEffect~=nil
+            or not N.number(s.fractureUpdate,.01,10000) then return false end
         for _,key in ipairs({"deep","scratch","cut","bite","burn","fracture","bleeding","stitch","infection"}) do
             if s[key]~=0 then return false end
         end
         if s.bullet or s.glass or s.infected then return false end
     end
+    -- Client injury reports never authorize a full heal.
+    if s.resetWitness~=nil or s.resetRevision~=nil or s.resetImpactSerial~=nil
+        or s.resetWhole~=nil or s.resetParts~=nil then return false end
     return (s.dressingType==nil or (type(s.dressingType)=="string" and #s.dressingType<160))
         and (s.splintItem==nil or (type(s.splintItem)=="string" and #s.splintItem<160))
 end

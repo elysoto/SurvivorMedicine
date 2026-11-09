@@ -7,7 +7,6 @@ local clocks={
     {"cut","getCutTime","setCutTime"},
     {"bite","getBiteTime","setBiteTime"},
     {"burn","getBurnTime","setBurnTime"},
-    {"fracture","getFractureTime","setFractureTime"},
     {"bleeding","getBleedingTime","setBleedingTime"},
     {"stitch","getStitchTime","setStitchTime"},
 }
@@ -19,7 +18,7 @@ function M.capture(part,includeInfection)
     -- mods, so those remain explicit even when the native visual flags are off.
     if not N.read(part,"HasInjury") and N.read(part,"getDeepWoundTime")<=0 and N.read(part,"getBleedingTime")<=0
         and not N.read(part,"haveGlass") and N.read(part,"getStitchTime")<=0 and not nativeInfection then return end
-    local snapshot={health=part:getHealth(),bullet=N.read(part,"haveBullet"),glass=N.read(part,"haveGlass"),
+    local snapshot={health=part:getHealth(),fracture=0,bullet=N.read(part,"haveBullet"),glass=N.read(part,"haveGlass"),
         infection=N.read(part,"getWoundInfectionLevel"),infected=N.read(part,"isInfectedWound"),
         burnWash=N.read(part,"isNeedBurnWash"),covered=N.read(part,"bandaged"),dressingType=N.read(part,"getBandageType"),
         bandageLife=N.read(part,"getBandageLife"),dirty=N.read(part,"isBandageDirty"),splint=N.read(part,"isSplint"),
@@ -43,10 +42,67 @@ function M.capture(part,includeInfection)
     return snapshot
 end
 
+-- Native fractures remain in Java so the game's own movement, combat and
+-- healing calculations see them. The single record per region is only the
+-- treatment/UI mirror; the native timer remains the source of truth.
+function M.syncNativeFractures(player,state,now)
+    local parts=player:getBodyDamage():getBodyParts()
+    for index=0,parts:size()-1 do
+        local part=parts:get(index)
+        local remaining=N.read(part,"getFractureTime")
+        local mirror
+        for _,w in ipairs(M.onPart(state,index)) do
+            if w.kind=="fracture" and w.nativeFracture then mirror=w;break end
+        end
+        if remaining>0 then
+            if not mirror then
+                mirror=M.add(state,"fracture",index,math.max(.1,remaining/40),now)
+                mirror.nativeFracture=true
+                mirror.nativeInitial=remaining
+            end
+            mirror.nativeInitial=math.max(mirror.nativeInitial or remaining,remaining)
+            mirror.progress=M.clamp(1-remaining/mirror.nativeInitial,0,.999999)
+            local splinted=N.read(part,"isSplint")
+            local factor=N.read(part,"getSplintFactor")
+            local item=N.read(part,"getSplintItem")
+            if not splinted then
+                mirror.supported=false;mirror.supportType=nil;mirror.supportMaterial=nil;mirror.supportReturns=nil;mirror.alignmentQuality=nil
+                mirror.nativeSupportFactor=nil;mirror.nativeSupportItem=nil
+            elseif not mirror.supported then
+                mirror.supported=true;mirror.supportType=item;mirror.supportReturns=nil
+                mirror.alignmentQuality=.5
+                mirror.nativeSupportFactor=factor;mirror.nativeSupportItem=item
+            elseif (mirror.nativeSupportFactor and math.abs(factor-mirror.nativeSupportFactor)>.001)
+                or item~=mirror.nativeSupportItem then
+                -- A native action or another mod replaced the support.
+                mirror.supportType=item;mirror.supportMaterial=nil;mirror.supportReturns=nil
+                mirror.alignmentQuality=.5;mirror.nativeSupportFactor=factor;mirror.nativeSupportItem=item
+            end
+        elseif mirror then
+            for i=#state.injuries,1,-1 do
+                if state.injuries[i]==mirror then M.removeInjury(state,i);break end
+            end
+        end
+    end
+end
+
 function M.importPart(player,state,index,now,daysPerUnit,options)
     local part=player:getBodyDamage():getBodyParts():get(index)
     if M.OnlyCure and M.OnlyCure.installed and M.OnlyCure.isMissing(player,index) then
         M.OnlyCure.clear(player,index);return
+    end
+    if isClient() and M.Net and M.Net.hasState(player) then
+        local record=M.Net.clients[player:getPlayerNum()]
+        if record and record.nativeBridge then return M.Net.observeNative(player,index,state,daysPerUnit,options) end
+    end
+    -- The native bridge owns the clocks in single-player. On multiplayer
+    -- clients, the negotiated transport observes rather than clears them.
+    if M.NativeWounds and not isClient() and not isServer() then
+        local opts=options or {}
+        if daysPerUnit then
+            opts={initial=opts.initial,forceDamage=opts.forceDamage,daysPerUnit=daysPerUnit}
+        end
+        return M.NativeWounds.observeOne(player,state,index,now,getGameTime():getMultiplier(),opts)
     end
     if isClient() and (not M.Net or not M.Net.hasState(player)) then return end
     local existingOpen=false
@@ -87,52 +143,110 @@ function M.upgradeImportedSplints(player,state)
         end
     end
 end
+-- Apply the narrow set of native treatment effects used by registered healing
+-- callbacks. The same operation runs locally and on multiplayer authority.
+function M.nativeEffectTargets(state,index,effect)
+    local targets={}
+    local herbal=effect=="plantain" or effect=="comfrey" or effect=="garlic"
+    for _,w in ipairs(M.onPart(state,index)) do
+        if herbal or w.kind=="burn" then
+            targets[#targets+1]={id=w.id,scale=(w.nativeFracture and w.nativeInitial) or w.nativeScale or 40*w.severity,
+                contamination=w.contamination or 0}
+        end
+    end
+    return targets
+end
+function M.applyNativeEffect(state,index,effect,value,now,targets)
+    local applied=false
+    local expected
+    if targets then expected={};for _,target in ipairs(targets) do expected[target.id]=target end end
+    for _,w in ipairs(M.onPart(state,index)) do
+        local target=expected and expected[w.id]
+        local matches=not expected or (target
+            and math.abs(((w.nativeFracture and w.nativeInitial) or w.nativeScale or 40*w.severity)-target.scale)<=.001
+            and ((effect~="burnClean" and effect~="burnReference")
+                or (w.contamination or 0)<=target.contamination+.001))
+        if matches and (effect=="plantain" or effect=="comfrey" or effect=="garlic") then
+            w.topicals=w.topicals or {}
+            w.topicals[effect]={strength=M.clamp(value/100,0,1),expires=now+720}
+            applied=true
+        elseif matches and w.kind=="burn" then
+            if effect=="burnClean" then
+                w.burnWashReference=M.burnSeverity(w);w.contamination=math.min(w.contamination,.24);applied=true
+            elseif effect=="burnDirty" then w.burnWashReference=nil;applied=true
+            elseif effect=="burnReference" and value>0 then w.burnWashReference=value;applied=true end
+        end
+    end
+    return applied
+end
 function M.importSnapshot(player,state,index,s,now,daysPerUnit,options)
-    if s.infectionDelta~=nil then N.adjustInfection(state,index,s.infectionDelta);return end
+    if s.infectionDelta~=nil then N.adjustInfection(state,index,s.infectionDelta,s.infectionTargets);return end
+    if s.timerDelta~=nil then N.adjustTimer(state,index,s.timerGetter,s.timerDelta,s.timerWound,s.timerScale);return end
+    if s.healingEffect~=nil then M.applyNativeEffect(state,index,s.healingEffect,s.effectValue,now,s.effectTargets);return end
+    if s.fractureUpdate~=nil then
+        local part=player:getBodyDamage():getBodyParts():get(index)
+        local current=N.read(part,"getFractureTime")
+        -- A delayed client report must never shorten a newer server fracture.
+        if s.fractureUpdate>current then
+            part:setFractureTime(s.fractureUpdate)
+            -- The authoritative state update reaches the owner through the
+            -- mod's max-only projection. A native fracture packet could arrive
+            -- after another local hit and overwrite that newer fracture.
+        end
+        return
+    end
     local primary,dressingTarget
     local prior=M.onPart(state,index)
-    local existing=#prior>0
+    local existingOpen=false
+    for _,w in ipairs(prior) do if M.catalog[w.kind].open then existingOpen=true;break end end
     local stitchImported=false
-    local supported=false
-    for _,w in ipairs(prior) do if w.kind=="fracture" and w.supported then supported=true end end
-    for _,kind in ipairs({"deep","scratch","cut","bite","burn","fracture"}) do
+    for _,kind in ipairs({"deep","scratch","cut","bite","burn"}) do
         if s[kind]>0 or (kind=="deep" and (s.bullet or s.glass)) then
             local actual=(kind=="deep" and s.bullet) and "gunshot" or kind
             local severity=M.clamp(s[kind]/40,.6,1.6)
             if actual=="gunshot" then severity=math.max(1,severity) end
-            local w=M.add(state,actual,index,severity,now)
-            if daysPerUnit and daysPerUnit[kind] and s[kind]>0 then
-                w.recoveryDays=s[kind]*daysPerUnit[kind]
-            end
+            local recoveryDays=daysPerUnit and daysPerUnit[kind] and s[kind]>0 and s[kind]*daysPerUnit[kind] or nil
+            local w=M.add(state,actual,index,severity,now,recoveryDays and {recoveryDays=recoveryDays} or nil)
             -- Native fragment flags describe the penetrating wound, not every
             -- scratch/cut sharing this body-part snapshot.
-            w.retained=kind=="deep" and (s.bullet or s.glass)
-            w.debris=kind=="deep" and s.glass
+            w.retained=w.retained or (kind=="deep" and (s.bullet or s.glass))
+            if kind=="deep" and s.bullet then w.debris=false
+            elseif kind=="deep" and s.glass then w.debris=true end
             if actual=="burn" and not s.burnWash then w.burnWashReference=M.burnSeverity(w) end
-            w.infection=M.clamp(s.infection/100,0,1)
+            w.infection=math.max(w.infection or 0,M.clamp(s.infection/100,0,1))
             if s.infected then w.infection=math.max(.3,w.infection) end
-            -- Select one open injury by bleeding potential, without changing
-            -- the native import order or assigning one dressing to all wounds.
+            -- Select the strongest open injury as the initial source of the
+            -- single shared regional dressing when importing native coverage.
             if M.catalog[actual].open and (not dressingTarget or w.bleed>dressingTarget.bleed) then dressingTarget=w end
             if options and options.initial and s.bleeding<=0 then w.clot=1 end
-            if kind=="fracture" and s.splint and not supported
-                and not (state.pendingSplintSync and state.pendingSplintSync[index]) then
-                w.supported=true;supported=true
-                nativeSplintMetadata(w,s.splintItem)
-            end
             if (kind=="deep" or kind=="cut") and s.stitch>0 and not stitchImported then
                 w.stages.close=true;stitchImported=true
+            end
+            -- Native has independent bullet and glass flags but only one
+            -- deep-wound timer. Preserve both fragments as distinct detailed
+            -- wound types instead of silently converting the bullet to glass.
+            if kind=="deep" and s.bullet and s.glass then
+                local shard=M.add(state,"deep",index,severity,now,{retained=true,debris=true,recoveryDays=recoveryDays})
+                shard.retained=true;shard.debris=true
+                shard.infection=math.max(shard.infection or 0,M.clamp(s.infection/100,0,1),s.infected and .3 or 0)
+                if options and options.initial and s.bleeding<=0 then shard.clot=1 end
+                if not dressingTarget or shard.bleed>dressingTarget.bleed then dressingTarget=shard end
             end
             primary=primary or w
         end
     end
     if not primary and s.bleeding>0 then
         local existing=M.onPart(state,index)
-        if #existing>0 then
-            local target=existing[1]
+        local target
+        for _,w in ipairs(existing) do
+            if M.catalog[w.kind].open and (w.bleed or 0)>0 then target=w;break end
+        end
+        if target then
             -- TOC's exertion bleed belongs to the surgical stump on this region,
             -- rather than whichever unrelated wound happened to be imported first.
-            for _,w in ipairs(existing) do if w.tocStump then target=w;break end end
+            for _,w in ipairs(existing) do
+                if w.tocStump and M.catalog[w.kind].open and (w.bleed or 0)>0 then target=w;break end
+            end
             target.clot=0
             target.infection=math.max(target.infection,M.clamp(s.infection/100,0,1),s.infected and .3 or 0)
         else
@@ -166,8 +280,9 @@ function M.importSnapshot(player,state,index,s,now,daysPerUnit,options)
             stitchable.stages.close=true;stitchable.reopened=false;stitchable.cavityOpen=nil;stitchable.cavityClean=nil
         end
     end
-    -- A prior region dressing (or one awaiting cleanup) cannot pay for a new wound.
-    if dressingTarget and s.covered and not existing and not (state.pendingBandageSync and state.pendingBandageSync[index]) then
+    -- An existing regional dressing already covers a newly imported wound;
+    -- only import native dressing metadata when this region had no wound.
+    if dressingTarget and s.covered and not existingOpen and not (state.pendingBandageSync and state.pendingBandageSync[index]) then
         local d=dressingTarget.dressing
         local itemType=s.dressingType
         if itemType and not M.dressingClothReturns[itemType] and M.dressingClothReturns["Base."..itemType] then itemType="Base."..itemType end
@@ -215,9 +330,17 @@ function M.applyBurden(player,state,rt)
     for _,w in ipairs(state.injuries) do
         local def=M.catalog[w.kind]
         local burden=(1-w.progress)*w.severity
-        pain[w.part]=(pain[w.part] or 0)+def.pain*burden*M.supportProfile(w).pain+(w.treatmentPain or 0)
-        local strain=M.limb(w.part) and def.limbStrain
-            or ((def.orthopedic or w.kind=="nerve" or w.kind=="concussion") and 15 or 0)
+        if not w.nativeFracture then
+            -- Native wound clocks now supply their own pain in single-player.
+            -- Keep explicit procedure pain, but do not add a second copy of
+            -- the same injury's baseline pain on top of vanilla's calculation.
+            local nativePain=M.NativeWounds and not isClient()
+                and (not isServer() or (M.Net and M.Net.nativeBridge)) and def.open
+            local baseline=nativePain and 0 or def.pain*burden*M.supportProfile(w).pain
+            pain[w.part]=(pain[w.part] or 0)+baseline+(w.treatmentPain or 0)
+        end
+        local strain=not w.nativeFracture and (M.limb(w.part) and def.limbStrain
+            or ((def.orthopedic or w.kind=="nerve" or w.kind=="concussion") and 15 or 0)) or 0
         if strain>0 then stiffness[w.part]=(stiffness[w.part] or 0)+strain*burden end
     end
     local parts=player:getBodyDamage():getBodyParts()
@@ -301,7 +424,7 @@ function M.reconcileHealedBandages(player,state)
         if N.read(part,"getFractureTime")<=0 then
             local supported=false
             for _,w in ipairs(M.onPart(state,index)) do
-                if w.supported and M.catalog[w.kind].orthopedic and M.supportProfile(w).rigid then supported=true;break end
+                if w.supported and M.catalog[w.kind].orthopedic then supported=true;break end
             end
             if not supported then part:setSplint(false,0);part:setSplintItem(nil) end
             state.pendingSplintSync[index]=nil
@@ -315,6 +438,7 @@ function M.update(player)
     local rt=M.runtimeFor(player)
     local parts=player:getBodyDamage():getBodyParts()
     if M.OnlyCure then M.OnlyCure.sync(player) end
+    M.syncNativeFractures(player,state,now)
     if not isServer() then for i=0,parts:size()-1 do M.importPart(player,state,i,now) end end
     M.upgradeImportedSplints(player,state)
     M.reconcileHealedBandages(player,state)

@@ -12,7 +12,7 @@ end
 
 -- Vanilla's last burn wash value is remaining burn severity, not world time.
 function M.burnSeverity(w)
-    return math.max(0,1-w.progress)*40*w.severity
+    return math.max(0,1-w.progress)*(w.nativeScale or 40*w.severity)
 end
 function M.burnNeedsWash(w)
     return w.kind=="burn" and w.progress<1 and (w.burnWashReference==nil
@@ -61,10 +61,22 @@ function M.bleedRate(w,pressure,state)
     if w.kind=="internal" then return rate*M.option("Bleeding") end
     rate=math.max(0,rate-M.clotCapacity(w))
     local d=w.dressing
-    -- Each wound owns its own paid dressing. Dirty affects infection only;
-    -- loosening and saturation diminish capacity, never amplify raw bleeding.
+    -- Dirty affects infection only; loosening and saturation diminish the
+    -- shared regional dressing's capacity, never amplify raw bleeding.
     local integrity=(1-(1-d.security)^2)*(1-M.clamp((d.saturation-.8)/.2,0,1))
     local reduction=dressingReduction[d.kind]*integrity
+    if reduction>0 and state then
+        -- One dressing has one total bleeding-control capacity, not a full
+        -- additional capacity for every wound beneath it. Distribute it by
+        -- each external wound's share of the region's unclotted flow.
+        local regional=0
+        for _,other in ipairs(state.injuries) do
+            if other.part==w.part and other.dressing==d and not M.catalog[other.kind].internal then
+                regional=regional+math.max(0,M.unclottedBleed(other)-M.clotCapacity(other))
+            end
+        end
+        if regional>0 then reduction=reduction*rate/regional end
+    end
     if pressure then reduction=reduction+.3 end
     rate=math.max(0,rate-reduction)
     local device=M.tourniquet(state,w)
@@ -95,10 +107,15 @@ end
 function M.step(state,minutes,env)
     local loss,damage=0,0
     local additions={};local tourniquetInjuries={}
+    local dressings={}
     -- One device affects a region, even when it covers several separate wounds.
     -- Existing markers also prevent delayed/new wounds duplicating its damage.
     for _,w in ipairs(state.injuries) do if w.tourniquetInjury then tourniquetInjuries[w.part]=true end end
     local now=env.now
+    -- Compute flow from one consistent pre-update snapshot. Otherwise healing
+    -- an earlier wound changes the dressing share of later wounds in this step.
+    local rates={}
+    for _,w in ipairs(state.injuries) do rates[w]=M.bleedRate(w,env.pressure==w.id,state) end
     for part,device in pairs(state.tourniquets or {}) do
         if env.strain then device.security=math.max(0,device.security-minutes/1800) end
     end
@@ -115,12 +132,13 @@ function M.step(state,minutes,env)
         local active=dressingActive and not minor
         w.treatmentPain=math.max(0,(w.treatmentPain or 0)-minutes/60)
         w.trauma=math.max(0,(w.trauma or 0)-minutes/14400)
-        local rate=M.bleedRate(w,env.pressure==w.id,state)
+        local rate=rates[w]
         loss=loss+rate*minutes
         if d.kind~="none" then
-            d.clean=M.clamp(d.clean-minutes/1440,0,1)
-            d.saturation=M.clamp(d.saturation+rate*minutes/(12*M.dressingCapacity(d)),0,1)
-            if dressingActive then d.security=M.clamp(d.security-minutes/1800,0,1) end
+            local entry=dressings[d]
+            if not entry then entry={rate=0,active=false};dressings[d]=entry end
+            entry.rate=entry.rate+rate
+            entry.active=entry.active or dressingActive
         end
         local device=M.tourniquet(state,w)
         if device then
@@ -173,7 +191,9 @@ function M.step(state,minutes,env)
         if w.kind=="necrosis" and not w.debrided then care=0 end
         if w.kind=="maggots" and not w.cleaned then care=0 end
         if def.orthopedic and w.supported then care=care*(1+M.supportBenefit(w)*(w.alignmentQuality or 1)) end
-        w.progress=M.clamp(w.progress+minutes*recovery*care*(1+topical),0,1)
+        if not w.nativeFracture then
+            w.progress=M.clamp(w.progress+minutes*recovery*care*(1+topical),0,1)
+        end
         if M.option("ExtendedInjuries") and def.open and w.contamination>.9 and d.kind=="none" and not w.infestationCreated then
             if now-w.created>2880 and env.random()<minutes/1440*.08*M.option("Complications") then
                 w.infestationCreated=true
@@ -181,6 +201,13 @@ function M.step(state,minutes,env)
             end
         end
         if w.infection>.75 then state.sepsis=M.clamp(state.sepsis+minutes/5760*infectionMultiplier,0,1) end
+    end
+    -- A shared regional dressing soils and loosens once per interval; all
+    -- covered wounds contribute to its total absorbed bleeding.
+    for dressing,entry in pairs(dressings) do
+        dressing.clean=M.clamp(dressing.clean-minutes/1440,0,1)
+        dressing.saturation=M.clamp(dressing.saturation+entry.rate*minutes/(12*M.dressingCapacity(dressing)),0,1)
+        if entry.active then dressing.security=M.clamp(dressing.security-minutes/1800,0,1) end
     end
     for _,a in ipairs(additions) do M.add(state,a.kind,a.part,a.severity,now) end
     if antibiotics then
@@ -216,7 +243,7 @@ function M.step(state,minutes,env)
     if state.sepsis>.8 then damage=damage+minutes*(state.sepsis-.8)*.3 end
     for i=#state.injuries,1,-1 do
         local w=state.injuries[i]
-        if w.progress>=1 and w.infection<.05 and w.numbness<.01 and not w.retained and not M.hasInfectionSource(w) and not M.tourniquet(state,w) then
+        if not w.nativeFracture and w.progress>=1 and w.infection<.05 and w.numbness<.01 and not w.retained and not M.hasInfectionSource(w) and not M.tourniquet(state,w) then
             if w.dressing.kind~="none" then
                 state.pendingBandageSync=state.pendingBandageSync or {}
                 state.pendingBandageSync[w.part]=true

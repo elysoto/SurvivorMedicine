@@ -48,6 +48,17 @@ local function select(action,spec,preview)
             return player,state,w,key,true
         end
     end
+    -- Vanilla keeps a healed fracture's splint until the player removes it.
+    -- Permit that native removal even if an unrelated wound shares the part;
+    -- do not bypass an active fracture or another supported orthopedic injury.
+    if spec.class==ISSplint and not action.doIt and M.Native.read(action.bodyPart,"isSplint")
+        and M.Native.read(action.bodyPart,"getFractureTime")<=0 then
+        local supported=false
+        for _,w in ipairs(wounds) do
+            if w.supported and M.catalog[w.kind].orthopedic then supported=true;break end
+        end
+        if not supported then return player,state,nil,key,false end
+    end
     if #wounds>0 then action.smTreatmentOwned=true end
     return player,state,nil,key,action.smTreatmentOwned
 end
@@ -105,7 +116,7 @@ local specs={
         minigame=false,
         accept=function(w) return w.kind=="burn" and M.burnNeedsWash(w) end,
         plan=function(a)
-            if a.bandage and a.bandage:getBandagePower()>=2 then return {{item=a.bandage,consume=true,group=k=="adhesive" and "adhesive" or "dressing"}} end
+            if a.bandage and a.bandage:getBandagePower()>=2 then return {{item=a.bandage,consume=true,group="dressing"}} end
         end,
         finish=function(a,p,s,w,k,quality,supplies)
             local meta=M.T.materials(supplies,M.T.source(p,s,w));meta.mechanicalOnly=true
@@ -205,7 +216,9 @@ for _,spec in ipairs(specs) do
     end
     function class:new(...)
         local action=originalNew(self,...)
-        local player,state,w,key,owned=select(action,spec)
+        -- The owning client can configure movement from its confirmed mirror;
+        -- the server still validates and commits the treatment independently.
+        local player,state,w,key,owned=select(action,spec,true)
         if owned then
             action.maxTime=action:getDuration()
             action.stopOnWalk=not M.canWalkTreatment(player,action.otherPlayer,w,key,false)

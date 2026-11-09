@@ -54,6 +54,21 @@ function A.glassShards(figure,index,alpha,critical)
         end
     end
 end
+-- A soft tied wrap, deliberately distinct from the rigid native splint.  Draw
+-- in the figure's own coordinates so both health panels use the same artwork.
+function A.stabilizationWrap(figure,bp,alpha,critical)
+    local x,y=bp.centerX,bp.centerY
+    local r,g,b=critical and 1 or .82,critical and .3 or .75,critical and .25 or .58
+    -- The darker edges and offset passes give the little cloth strip a fold.
+    for offset=-3,3 do
+        local edge=math.abs(offset)==3
+        local shade=edge and .65 or (offset==0 and 1 or .9)
+        figure:drawLine2(x-5,y-2+offset,x+5,y+2+offset,alpha,r*shade,g*shade,b*shade)
+    end
+    -- A small knot and two short tails make this a wrap rather than a wound.
+    figure:drawLine2(x+2,y+1,x+5,y+4,alpha,r,g,b)
+    figure:drawLine2(x+4,y+2,x+6,y,alpha,r,g,b)
+end
 function A.overlays(figure)
     local panel=figure.parent;local state=M.state(panel:getPatient())
     local sex=panel:getPatient():isFemale() and "female" or "male"
@@ -82,12 +97,14 @@ function A.overlays(figure)
         critical=false
         for _,w in ipairs(wounds) do if A.critical(panel:getPatient(),state,w) then critical=true end end
         pulse=critical and A.pulse() or 1
-        local dressed,dirty,supported,sling,casted,elastic=false,false,false,false,false,false
+        local dressed,dirty,supported,sling,casted,elastic,stabilized=false,false,false,false,false,false,false
         for _,w in ipairs(wounds) do
             if w.dressing.kind~="none" then dressed=true;dirty=dirty or w.dressing.clean<=.5 end
             casted=casted or (w.supported and w.supportType=="SurvivorMedicine.CastKit")
             elastic=elastic or (w.supported and w.supportType=="SurvivorMedicine.ElasticBandage")
-            supported=supported or (w.supported==true and M.supportProfile(w).rigid);sling=sling or w.supportType=="SurvivorMedicine.Sling"
+            local wrapped=w.supported and (w.stabilized==true or w.supportType=="SurvivorMedicine.StabilizationWrap")
+            stabilized=stabilized or wrapped
+            supported=supported or (w.supported==true and not wrapped and M.supportProfile(w).rigid);sling=sling or w.supportType=="SurvivorMedicine.Sling"
         end
         if dressed then layer(index,dirty and "bandagedirty" or "bandage")
         else
@@ -113,6 +130,7 @@ function A.overlays(figure)
             end
         end
         if casted or elastic then layer(index,"bandage") elseif supported then layer(index,"splint") end
+        if stabilized then A.stabilizationWrap(figure,bp,pulse,critical) end
         -- Non-vanilla conditions are distinct symbols/tints on the actual body
         -- mask, not an x-ray of unexamined damage. Dressings hide wound graphics.
         for _,w in ipairs(wounds) do
@@ -120,7 +138,7 @@ function A.overlays(figure)
                 local c=w.kind=="frostbite" and {.5,.7,1} or (w.kind=="bruise" and {.5,.25,.6} or {.35,.4,.25})
                 figure:drawTexture(bp.texture,0,0,.5*pulse,critical and 1 or c[1],critical and .3 or c[2],critical and .25 or c[3])
             end
-            if state.examined[w.id] and M.catalog[w.kind].orthopedic and not supported then layer(index,"bones",.8) end
+            if state.examined[w.id] and M.catalog[w.kind].orthopedic and not supported and not stabilized then layer(index,"bones",.8) end
         end
         if sling then
             local x,y=bp.centerX,bp.centerY

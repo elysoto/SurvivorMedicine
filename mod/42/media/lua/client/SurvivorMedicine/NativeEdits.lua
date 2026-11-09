@@ -3,9 +3,7 @@ local E={}
 M.NativeEdits=E
 local timers={setDeepWoundTime="getDeepWoundTime",setScratchTime="getScratchTime",
     setCutTime="getCutTime",setBiteTime="getBiteTime",setBurnTime="getBurnTime",
-    setFractureTime="getFractureTime",setStitchTime="getStitchTime"}
-local kinds={deep="getDeepWoundTime",gunshot="getDeepWoundTime",scratch="getScratchTime",
-    cut="getCutTime",avulsion="getCutTime",bite="getBiteTime",burn="getBurnTime",fracture="getFractureTime"}
+    setStitchTime="getStitchTime"}
 local herbs={setPlantainFactor="plantain",setComfreyFactor="comfrey",setGarlicFactor="garlic"}
 
 function E.install(player)
@@ -30,36 +28,32 @@ function E.install(player)
                 if before<=0 then return original(part,value,...) end
                 local delta=before-math.max(0,value)
                 if getter=="getStitchTime" and scope.stitchMatures then delta=-delta end
-                for _,w in ipairs(wounds) do
-                    if kinds[w.kind]==getter or (getter=="getStitchTime" and w.stages.close) then
-                        w.progress=M.clamp(w.progress+delta/(40*w.severity),0,1)
-                    end
+                local changed,target,scale
+                if delta~=0 then changed,target,scale=M.Native.adjustTimer(scope.state,part:getIndex(),getter,delta) end
+                if changed and isClient() and M.Net and M.Net.hasState(scope.player) and M.Net.reportTimerAdjustment then
+                    M.Net.reportTimerAdjustment(scope.player,part:getIndex(),part,getter,delta,target,scale)
                 end
             elseif setter=="setWoundInfectionLevel" then
-                local delta=(value-part:getWoundInfectionLevel())/100
-                for _,w in ipairs(wounds) do w.infection=M.clamp(w.infection+delta,0,1) end
-            elseif herbs[setter] then
-                local key=herbs[setter]; local now=M.now()
-                -- Native compress factors are percentage strengths. Reuse our
-                -- existing 12-hour topical model, without creating antibiotic doses.
-                for _,w in ipairs(wounds) do
-                    w.topicals=w.topicals or {}
-                    w.topicals[key]={strength=M.clamp(value/100,0,1),expires=now+720}
+                local delta=M.clamp(value,0,100)-part:getWoundInfectionLevel()
+                local targets=delta<0 and M.Native.infectionTargets(scope.state,part:getIndex()) or nil
+                M.Native.adjustInfection(scope.state,part:getIndex(),delta,targets)
+                if delta<0 and isClient() and M.Net and M.Net.hasState(scope.player)
+                    and M.Net.reportInfectionReduction and #targets>0 then
+                    M.Net.reportInfectionReduction(scope.player,part:getIndex(),part,delta,targets)
                 end
             else
-                for _,w in ipairs(wounds) do
-                    if w.kind=="burn" then
-                        if setter=="setNeedBurnWash" then
-                            if value then w.burnWashReference=nil
-                            else
-                                w.burnWashReference=M.burnSeverity(w)
-                                w.contamination=math.min(w.contamination,.24)
-                            end
-                        elseif value>0 then w.burnWashReference=value end
-                    end
+                local effect=herbs[setter]
+                if setter=="setNeedBurnWash" then effect=value and "burnDirty" or "burnClean"
+                elseif setter=="setLastTimeBurnWash" and value>0 then effect="burnReference" end
+                local effectValue=type(value)=="number" and M.clamp(value,0,effect=="burnReference" and 10000 or 100) or 0
+                local targets=effect and M.nativeEffectTargets(scope.state,part:getIndex(),effect)
+                if effect and M.applyNativeEffect(scope.state,part:getIndex(),effect,effectValue,M.now(),targets)
+                    and isClient() and M.Net and M.Net.hasState(scope.player) and M.Net.reportNativeEffect then
+                    M.Net.reportNativeEffect(scope.player,part:getIndex(),part,effect,effectValue,targets)
                 end
             end
-            -- No write to Java: its medical clocks must stay inactive.
+            -- The detailed state owns this healing change; the native bridge
+            -- projects the updated clock on its next observation.
         end
     end
     E.installed=true

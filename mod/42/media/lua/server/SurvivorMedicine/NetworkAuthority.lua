@@ -1,8 +1,11 @@
 if not isServer() then return end
 local M=require "SurvivorMedicine/Network"
 require "SurvivorMedicine/Trauma"
+require "SurvivorMedicine/Compensation"
+require "SurvivorMedicine/NativeWounds"
 local N=M.Net
 N.connections={};N.sessions={};N.locks={};N.serial=0
+N.nativeBridge=true
 local function clock() return getTimestampMs()/1000 end
 local function online(id) return getPlayerByOnlineID(id) end
 local function connection(player) return N.connections[player:getOnlineID()] end
@@ -12,9 +15,16 @@ local function reply(player,rid,data)
 end
 local function emit(player,patient)
     local record=connection(patient);if not record then return end
+    if record.nativeReceipts then
+        local now=clock()
+        for i=#record.nativeReceipts,1,-1 do
+            if now-(record.nativeReceipts[i].created or now)>10 then table.remove(record.nativeReceipts,i) end
+        end
+    end
     sendServerCommand(player,N.module,"state",{patient=patient:getOnlineID(),revision=record.revision,
         epoch=record.epoch,character=record.identity,injurySeq=record.saved.injurySeq,
-        state=N.copy(M.state(patient)),pressure=M.runtimeFor(patient).pressure})
+        state=N.copy(M.state(patient)),pressure=M.runtimeFor(patient).pressure,
+        nativeReceipts=N.nativeBridge and N.copy(record.nativeReceipts or {}) or nil})
 end
 local function publish(patient)
     local record=connection(patient);if not record then return end
@@ -62,9 +72,10 @@ local function createConnection(player)
         injurySeen=entry and entry.injurySeen or {},injuryPending=entry and entry.injuryPending or {},
         injuryDiscarded=entry and entry.injuryDiscarded or {},injuryHealthSeq=entry and entry.injuryHealthSeq or {}}
     state.last=M.now();M.runtime[id]=nil
+    M.Compensation.forget(player);M.NativeWounds.forget(player)
     M.Native.install(player)
     N.serial=N.serial+1
-    local record={player=player,descriptor=player:getDescriptor():getID(),identity=character,epoch=tostring(getTimestampMs())..":"..N.serial,revision=0,watchers={},cache={},order={},saved=saved[name]}
+    local record={player=player,descriptor=player:getDescriptor():getID(),identity=character,epoch=tostring(getTimestampMs())..":"..N.serial,revision=0,watchers={},cache={},order={},saved=saved[name],nativeInitial=entry==nil}
     N.connections[id]=record;return record
 end
 local function sessionValid(s)
@@ -118,7 +129,12 @@ end
 local handlers={}
 function handlers.conditions(player,a)
     if type(a.cold)~="boolean" or type(a.jumping)~="boolean" or type(a.bright)~="boolean" then return {ok=false,reason="invalid"} end
-    local rt=M.runtimeFor(player);rt.cold=a.cold;rt.jumping=a.jumping;rt.bright=a.bright
+    if a.active~=nil and type(a.active)~="boolean" then return {ok=false,reason="invalid"} end
+    if a.sequence~=nil and not N.number(a.sequence,1,2147483647) then return {ok=false,reason="invalid"} end
+    local rt=M.runtimeFor(player);local record=connection(player)
+    if a.sequence and record.conditionsSequence and a.sequence<=record.conditionsSequence then return {ok=true} end
+    record.conditionsSequence=a.sequence;rt.cold=a.cold;rt.jumping=a.jumping;rt.bright=a.bright
+    rt.actionActive=a.active~=false;rt.actionReportedAt=getTimestampMs()
     return {ok=true}
 end
 function handlers.impact(player,a)
@@ -148,8 +164,23 @@ local function restoreTables(records)
         for k,v in pairs(fields) do target[k]=v end
     end
 end
+local function appendNativeReceipt(record,part,snapshot,claimed)
+    record.nativeReceipts=record.nativeReceipts or {}
+    record.nativeSerial=(record.nativeSerial or 0)+1
+    record.nativeReceipts[#record.nativeReceipts+1]={id=record.nativeSerial,part=part,snapshot=snapshot,claimed=claimed or nil,created=clock()}
+    if #record.nativeReceipts>64 then table.remove(record.nativeReceipts,1) end
+end
 local function applyPendingHealth(player,saved,sequence,pending)
-    if pending.discarded or pending.snapshot.infectionDelta~=nil or pending.healthApplied then return end
+    -- A queued packet can be retried after a full heal, before its sequence
+    -- reaches drainInjuries. Do not apply its old health snapshot first.
+    if N.nativeBridge and not pending.discarded then
+        local generation=M.resetGeneration(M.state(player),pending.part)
+        -- A later sequence can arrive before the reset which advances its
+        -- generation. Buffer it without applying health until ordered drain.
+        if pending.generation>generation then return end
+        if pending.generation<generation then pending.discarded=true;saved.injuryDiscarded[sequence]=true end
+    end
+    if pending.discarded or pending.serverEcho or pending.snapshot.infectionDelta~=nil or pending.snapshot.timerDelta~=nil or pending.snapshot.healingEffect~=nil or pending.snapshot.fractureUpdate~=nil or pending.healthApplied then return end
     -- The same body-part health update is idempotent; an older packet must
     -- never override a newer snapshot already applied to that part.
     local last=saved.injuryHealthSeq[pending.part] or 0
@@ -169,7 +200,10 @@ local function drainInjuries(player,saved)
         else
             local pending=saved.injuryPending[nextSequence]
             if not pending then break end
-            if not pending.discarded then
+            if N.nativeBridge and not pending.discarded and pending.generation~=M.resetGeneration(M.state(player),pending.part) then
+                pending.discarded=true;saved.injuryDiscarded[nextSequence]=true
+            end
+            if not pending.discarded and not pending.serverEcho then
                 -- A receipt may have failed before applying health. Never
                 -- advance the sequence until that step succeeds or is stale.
                 applyPendingHealth(player,saved,nextSequence,pending)
@@ -177,11 +211,37 @@ local function drainInjuries(player,saved)
                 if not pending.imported then
                     local days=pending.vehicle and {scratch=1/(.934*24),cut=1/(.34*24),fracture=1/(1.943*24)} or nil
                     local before=checkpointTables(state)
-                    local ok,err=pcall(M.importSnapshot,player,state,pending.part,pending.snapshot,M.now(),days,pending.initial and {initial=true} or nil)
-                    if not ok then restoreTables(before);error(err,0) end
+                    local import=N.nativeBridge and M.NativeWounds.importEvidence or M.importSnapshot
+                    local observedEvidence,matched
+                    local ok,err=pcall(function()
+                        if N.nativeBridge and pending.snapshot.infectionDelta==nil then
+                            -- The native hit can already be on the server even
+                            -- when its regular OnTick observation has not run.
+                            local observed,event=M.NativeWounds.observeOne(player,state,pending.part,M.now(),getGameTime():getMultiplier())
+                            if observed then
+                                observedEvidence=event
+                                matched=M.NativeWounds.sameEvidence(event,pending.snapshot)
+                            end
+                        end
+                        if not matched then
+                            import(player,state,pending.part,pending.snapshot,M.now(),days,pending.initial and {initial=true} or nil)
+                        end
+                        if N.nativeBridge and pending.snapshot.infectionDelta==nil then
+                            M.NativeWounds.projectOne(player,state,pending.part)
+                        end
+                    end)
+                    if not ok then
+                        restoreTables(before)
+                        if N.nativeBridge then
+                            M.NativeWounds.forgetPart(player,pending.part)
+                            pcall(M.NativeWounds.projectOne,player,state,pending.part)
+                        end
+                        error(err,0)
+                    end
+                    if observedEvidence then appendNativeReceipt(connection(player),pending.part,observedEvidence,matched) end
                     pending.imported=true
                 end
-                if pending.snapshot.infectionDelta==nil and not pending.captured then
+                if not N.nativeBridge and pending.snapshot.infectionDelta==nil and not pending.captured then
                     local part=player:getBodyDamage():getBodyParts():get(pending.part)
                     M.capture(part);pending.captured=true
                 end
@@ -196,20 +256,34 @@ function handlers.injury(player,a)
     local previous=a.sequence<=saved.injurySeq or saved.injurySeen[a.sequence]
     if not previous and not saved.injuryPending[a.sequence] then
         local valid=N.number(a.part,0,16) and a.part==math.floor(a.part) and N.snapshotValid(a.snapshot)
+        if valid and N.nativeBridge then
+            valid=N.number(a.generation,0,1000000000) and a.generation==math.floor(a.generation)
+        end
         if not valid then saved.injuryPending[a.sequence]={discarded=true};saved.injuryDiscarded[a.sequence]=true
         else
-            saved.injuryPending[a.sequence]={part=a.part,snapshot=N.copy(a.snapshot),vehicle=a.vehicle==true,initial=a.initial==true}
+            saved.injuryPending[a.sequence]={part=a.part,snapshot=N.copy(a.snapshot),vehicle=a.vehicle==true,initial=a.initial==true,generation=a.generation}
+            -- A native injury generated by the server can reach its client
+            -- before our detailed state does. Match that exact event once so
+            -- the client's report acknowledges it rather than importing it twice.
+            if N.nativeBridge and a.generation==M.resetGeneration(M.state(player),a.part) then
+                for i=#(record.nativeReceipts or {}),1,-1 do
+                    local receipt=record.nativeReceipts[i]
+                    if not receipt.claimed and receipt.part==a.part and receipt.created and clock()-receipt.created<=10
+                        and M.NativeWounds.sameEvidence(receipt.snapshot,a.snapshot) then
+                        receipt.claimed=true;saved.injuryPending[a.sequence].serverEcho=true;break
+                    end
+                end
+            end
         end
     end
     local pending=saved.injuryPending[a.sequence]
-    local discarded=saved.injuryDiscarded[a.sequence]==true
     -- Prefer receipt-time health updates, but leave the snapshot retryable
     -- if applying health throws before it can be marked complete.
     if pending then applyPendingHealth(player,saved,a.sequence,pending) end
     -- Even a retry of an already-applied sequence must retry any acknowledged
     -- later packet that failed while the preceding request was draining it.
     drainInjuries(player,saved)
-    publish(player);return {ok=true,discarded=discarded}
+    publish(player);return {ok=true,discarded=saved.injuryDiscarded[a.sequence]==true}
 end
 function handlers.begin(player,a)
     local patient=online(a.patient)
@@ -276,7 +350,12 @@ function handlers.fault(player,a)
     local s=active(player,a)
     if not s or not s.careful or a.step~=s.nextStep or not N.number(a.amount,0,5) then return {ok=false,reason="invalid"} end
     if s.job then s.job:mistake(a.amount)
-    else M.T.fault(M.find(M.state(s.patient),s.injury),s.work,a.amount) end
+    else
+        M.T.fault(M.find(M.state(s.patient),s.injury),s.work,a.amount)
+        -- Burn cuts can start bleeding immediately; the patient and nearby
+        -- doctors must see that consequence even if treatment is abandoned.
+        if s.work.burnCut or s.work.tissueCut then publish(s.patient) end
+    end
     return {ok=true}
 end
 function handlers.checkpoint(player,a)
@@ -341,7 +420,8 @@ function N.onCommand(module,command,player,a)
     if command=="hello" then
         if a.protocol~=N.version then reply(player,a.rid,{ok=false,reason="invalid"});return end
         local record=createConnection(player)
-        reply(player,a.rid,{ok=true,epoch=record.epoch,patient=player:getOnlineID(),injurySeq=record.saved.injurySeq});emit(player,player);return
+        reply(player,a.rid,{ok=true,epoch=record.epoch,patient=player:getOnlineID(),injurySeq=record.saved.injurySeq,
+            nativeBridge=N.nativeBridge});emit(player,player);return
     end
     local record=connection(player)
     if not record or a.epoch~=record.epoch or not handlers[command] then return end
@@ -370,14 +450,39 @@ function N.serverTick()
         if record and record.player==player and record.descriptor==player:getDescriptor():getID() then
             if player:isDead() then
                 M.Clinic.forgetPlayer(player)
+                M.Compensation.forget(player);M.NativeWounds.forget(player)
                 ModData.getOrCreate("SurvivorMedicine.Players")[player:getUsername()]=nil
                 if record.active and N.sessions[record.active] then cancel(N.sessions[record.active],"interrupted") end
-            elseif not record.lastTick or now-record.lastTick>=.5 then
+            else
+                local nativeReady=true
+                if N.nativeBridge and record.saved.injuryPending[record.saved.injurySeq+1] then
+                    local ok,err=pcall(drainInjuries,player,record.saved)
+                    if not ok then
+                        nativeReady=false;M.Compensation.forget(player)
+                        if not record.lastInjuryError or now-record.lastInjuryError>=10 then
+                            record.lastInjuryError=now;print("[SurvivorMedicine] buffered injury retry failed: "..tostring(err))
+                        end
+                    end
+                end
+                if N.nativeBridge and nativeReady then
+                    local multiplier=getGameTime():getMultiplier()
+                    M.Compensation.tick(player,multiplier)
+                    local changed,events=M.NativeWounds.observePlayer(player,M.state(player),M.now(),multiplier,
+                        record.nativeInitial and {initial=true} or nil)
+                    record.nativeInitial=false
+                    if changed then
+                        for _,event in ipairs(events or {}) do
+                            appendNativeReceipt(record,event.part,event.snapshot)
+                        end
+                        publish(player)
+                    end
+                end
+            if nativeReady and (not record.lastTick or now-record.lastTick>=.5) then
                 record.lastTick=now
                 -- Full health clocks remain native-owned until the first hello.
                 -- No offline interval is advanced when a player reconnects.
                 M.update(player);M.Clinic.tick(player)
-                if record.saved.injuryPending[record.saved.injurySeq+1] then
+                if not N.nativeBridge and record.saved.injuryPending[record.saved.injurySeq+1] then
                     local ok,err=pcall(drainInjuries,player,record.saved)
                     if not ok and (not record.lastInjuryError or now-record.lastInjuryError>=10) then
                         record.lastInjuryError=now;print("[SurvivorMedicine] buffered injury retry failed: "..tostring(err))
@@ -386,13 +491,18 @@ function N.serverTick()
                 if not record.lastSend or now-record.lastSend>=1 then
                     record.lastSend=now
                     local parts=player:getBodyDamage():getBodyParts()
-                    -- Native 42.21 packet bits: health, additional pain, stiffness,
-                    -- BodyDamage. Never broadcast old injury clocks over fresh trauma.
+                    -- Native 42.21 packet bits include the projected wound
+                    -- clocks, health and pain; Knox infection stays native-owned.
                     for index=0,parts:size()-1 do
-                        syncBodyPart(parts:get(index),index==0 and 0x30000400001 or 0x10000400001)
+                        local mask
+                        if N.nativeBridge then mask=index==0 and 0x3c3c0dff9cf or 0x1c3c0dff9cf
+                        else mask=index==0 and 0x30000400001 or 0x10000400001 end
+                        syncBodyPart(parts:get(index),mask)
                     end
                     publish(player)
                 end
+            end
+                if N.nativeBridge and nativeReady then M.Compensation.tick(player,getGameTime():getMultiplier(),true) end
             end
         end
     end
@@ -401,6 +511,7 @@ function N.serverTick()
         if not present[id] then
             if record.active and N.sessions[record.active] then disconnectSession(N.sessions[record.active]) end
             M.Clinic.forgetPlayer(record.player)
+            M.Compensation.forget(record.player);M.NativeWounds.forget(record.player)
             N.connections[id]=nil;M.runtime[id]=nil
         end
     end

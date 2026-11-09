@@ -29,7 +29,7 @@ The image template is deliberately shorter than the text-only description to lea
 
 ## Gallery uploads
 
-Embedded images count toward the 8,000-byte description limit (about 170 bytes each). Upload these to the Workshop item gallery instead, in this order: `suturing.gif`, `fragment-extraction.gif`, `bleeding-control.gif`, `debridement.gif`, `tissue-repair.gif`, `joint-reduction.gif`, `fracture-alignment.gif`, `irrigation.gif`, `dressing.gif`, `abscess-drainage.gif`, `colony-isolation.gif`, `batch-assay.gif`, `world-items.png`.
+Embedded images count toward the 8,000-byte description limit (about 170 bytes each). Upload these to the Workshop item gallery instead, in this order: `suturing.gif`, `fragment-extraction.gif`, `bleeding-control.gif`, `debridement.gif`, `burn-debridement.gif`, `tissue-repair.gif`, `joint-reduction.gif`, `fracture-alignment.gif`, `irrigation.gif`, `abscess-drainage.gif`, `colony-isolation.gif`, `batch-assay.gif`, `world-items.png`.
 
 ## What the visuals represent
 
@@ -37,14 +37,16 @@ Three images (`health-panel-ingame.png`, `blood-loss-tooltip.png`, `mini-health-
 
 All 12 minigame animations were refreshed from current Lua drawing code and scripted inputs in a detached PZ Java/Kahlua VM; their fixtures complete procedure checkpoints. Health examples use the mod's actual layout and drawing code. Context-menu entries come from the actual builders; their native-style image chrome is approximated. World-item views are offline textured mesh renders. These are not recordings/screenshots from a running world.
 
-Minigame GIFs were decoded and checked for multiple frames and looping. Captured text layouts report no out-of-window text. The available development suite passed; media capture additionally validated the mod's own clinical/UI routes. A fresh full optional-mod suite was not claimed during media capture because the previously reviewed Proper Vehicle Injuries Workshop download is no longer present.
+Minigame GIFs were decoded and checked for multiple frames and looping. Captured text layouts report no out-of-window text. The scripted captures exercise treatment checkpoints, but do not cover every wound profile or replace live gameplay testing.
 
-The upload folder contains the current staged mod files; gameplay verification is still pending. No game world or save selection was modified.
+The focused native wound, damage-compensation and isolated dedicated-server probes passed. The server probe used two simulated players, not full game clients. The updated broader development suite passed 758 checks; it covers current cutaway extraction, procedure UI, dressing behavior and the installed Proper Vehicle Injuries 42.21 collision handler. No live UI test was performed and no game world or save selection was modified.
+
+The upload folder contains the current staged mod files. Full multiplayer gameplay and third-party interactions still need live verification.
 
 
 ## Description size check
 
-Steam permits an 8,000-byte Workshop description. Keep the final UTF-8 payload below that limit, including BBCode, links and newlines. The text-only copy is 7780 bytes. The illustrated template fits six 300-character URLs below the limit; longer real URLs are checked by embed_media.py and may require shorter copy. Check the assembled upload text, not the rendered HTML or the whole workshop.txt file. No live UI test is required by this packaging step.
+Steam permits an 8,000-byte Workshop description. Keep the final UTF-8 payload below that limit, including BBCode, links and newlines. The text-only copy is 7907 bytes. The illustrated template fits six 300-character URLs below the limit; longer real URLs are checked by embed_media.py and may require shorter copy. Check the assembled upload text, not the rendered HTML or the whole workshop.txt file. No live UI test is required by this packaging step.
 
 ## Bleeding survival tables
 

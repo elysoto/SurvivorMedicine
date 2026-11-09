@@ -4,6 +4,8 @@ require "TimedActions/ISApplyBandage"
 require "TimedActions/ISTakePillAction"
 require "TimedActions/ISEatFoodAction"
 local M=require "SurvivorMedicine/Panel"
+require "SurvivorMedicine/Compensation"
+require "SurvivorMedicine/NativeWounds"
 require "SurvivorMedicine/NetworkClient"
 require "SurvivorMedicine/GiveMedicine"
 require "SurvivorMedicine/Trauma"
@@ -49,12 +51,14 @@ Events.OnGameStart.Add(function()
     end
 end)
 Events.OnPlayerUpdate.Add(function(player)
-    if isClient() then M.Net.clientTick(player) else M.update(player) end
+    if isClient() then M.Net.clientTick(player)
+    else M.Compensation.updateLocal(player) end
     M.resumePressure(player)
     M.MiniHealth.sync(player)
 end)
 Events.OnPlayerGetDamage.Add(M.recordImpact)
 Events.OnCreatePlayer.Add(function(index,player)
+    M.Compensation.forget(player);M.NativeWounds.forget(player)
     M.runtime[M.playerKey(player)]=nil
     if isClient() then M.Net.reset(player) end
     if M.enabled then

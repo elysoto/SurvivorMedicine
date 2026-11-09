@@ -1,9 +1,9 @@
 [h1]Wounds. Surgery. Recovery.[/h1]
 [b]Ten scratches shouldn't kill you in minutes.[/b]
-Survivor Medicine replaces ongoing vanilla wound damage with blood loss, infection and recovery. Hits still hurt.
+Survivor Medicine reduces ongoing vanilla wound damage and adds blood loss, infection and recovery. Hits still hurt.
 
 [b]Quick treatment and optional Careful minigames to improve your chances.[/b]
-Quick care is automatic; First Aid speeds treatment. Optional Careful minigames can improve treatment quality. Completed steps remain.
+Quick care is automatic; First Aid speeds treatment. Optional Careful minigames can improve treatment quality. Completed steps remain; interrupted burn cuts restart.
 
 [h2]Familiar Health controls[/h2]
 Colored injuries, emergency buttons and expandable details augment native Health. Right-click to treat. Fitness stays; Medicines lists carried medicines.
@@ -14,7 +14,7 @@ Dirty dressings risk infection; looseness/saturation weaken bleeding control. Ex
 Bandages absorb more than rags; mixed dressings are supported. Some cloth returns dirty after removal, ready to wash and disinfect.
 
 [h2]How long can you survive bleeding?[/h2]
-Approximate world-clock hours:minutes: full health, standard severity, resting/hydrated. Includes clotting/recovery; excludes impact damage and infection (including Knox). "Survives" means bleeding alone is not fatal.
+Approximate world-clock hours:minutes: full health, standard severity, resting/hydrated. Repeated hits are on one body part. Includes clotting/recovery; excludes impact damage and infection (including Knox). "Survives" means bleeding alone is not fatal.
 
 [b]Untreated limb wounds[/b]
 [table]
@@ -22,35 +22,35 @@ Approximate world-clock hours:minutes: full health, standard severity, resting/h
 [tr][td]Scratch / abrasion[/td][td]Survives[/td][td]Survives[/td][td]Survives[/td][/tr]
 [tr][td]Laceration[/td][td]Survives[/td][td]Survives[/td][td]Survives[/td][/tr]
 [tr][td]Bite[/td][td]Survives[/td][td]Survives[/td][td]Survives[/td][/tr]
-[tr][td]Deep wound[/td][td]Survives[/td][td]4:26[/td][td]2:02[/td][/tr]
-[tr][td]Gunshot[/td][td]3:42[/td][td]1:27[/td][td]0:57[/td][/tr]
-[tr][td]Avulsion / torn flesh[/td][td]3:41[/td][td]1:27[/td][td]0:57[/td][/tr]
+[tr][td]Deep wound[/td][td]Survives[/td][td]3:15[/td][td]1:49[/td][/tr]
+[tr][td]Gunshot[/td][td]3:42[/td][td]1:24[/td][td]0:56[/td][/tr]
+[tr][td]Avulsion / torn flesh[/td][td]3:41[/td][td]1:24[/td][td]0:56[/td][/tr]
 [/table]
 
 [b]Untreated gunshots by location[/b]
 [table]
 [tr][th]Wound[/th][th]1[/th][th]2[/th][th]3[/th][/tr]
-[tr][td]Limb[/td][td]3:42[/td][td]1:27[/td][td]0:57[/td][/tr]
-[tr][td]Groin[/td][td]2:31[/td][td]1:08[/td][td]0:47[/td][/tr]
-[tr][td]Torso[/td][td]1:58[/td][td]0:57[/td][td]0:40[/td][/tr]
+[tr][td]Limb[/td][td]3:42[/td][td]1:24[/td][td]0:56[/td][/tr]
+[tr][td]Groin[/td][td]2:32[/td][td]1:07[/td][td]0:46[/td][/tr]
+[tr][td]Torso[/td][td]1:58[/td][td]0:56[/td][td]0:40[/td][/tr]
 [tr][td]Head[/td][td]1:38[/td][td]0:49[/td][td]0:35[/td][/tr]
-[tr][td]Neck[/td][td]1:24[/td][td]0:44[/td][td]0:32[/td][/tr]
+[tr][td]Neck[/td][td]1:25[/td][td]0:44[/td][td]0:32[/td][/tr]
 [/table]
 
 [b]Limb gunshots with treatment[/b]
 [table]
 [tr][th]Treatment[/th][th]1[/th][th]2[/th][th]3[/th][/tr]
-[tr][td]None[/td][td]3:42[/td][td]1:27[/td][td]0:57[/td][/tr]
-[tr][td]Bandage[/td][td]4:20[/td][td]1:34[/td][td]1:01[/td][/tr]
-[tr][td]Pressure bandage[/td][td]Survives[/td][td]2:10[/td][td]1:20[/td][/tr]
-[tr][td]Wound packing[/td][td]Survives[/td][td]Survives[/td][td]2:37[/td][/tr]
+[tr][td]None[/td][td]3:42[/td][td]1:24[/td][td]0:56[/td][/tr]
+[tr][td]Bandage[/td][td]4:20[/td][td]1:28[/td][td]0:58[/td][/tr]
+[tr][td]Pressure bandage[/td][td]Survives[/td][td]1:39[/td][td]1:01[/td][/tr]
+[tr][td]Wound packing[/td][td]Survives[/td][td]2:01[/td][td]1:08[/td][/tr]
 [/table]
 Dressings applied immediately and maintained. Pressure, tourniquets or surgery may be necessary. Severity, hydration, exertion and dressing condition affect survival; these are comparisons, not guarantees.
 
 [h2]Wounds and treatment[/h2]
-Each wound is tracked separately, including repeated hits to one body part and its dressings. Deep limb injuries impair use of that limb.
+Repeated wounds of one type worsen the injury; different types share one regional dressing. Deep limb injuries impair use.
 Clean/disinfect wounds, remove fragments, drain abscesses, remove dead tissue and repair deeper damage before closing the skin.
-Splints, casts and slings support recovery. Cold packs ease ordinary muscle strain over four hours. Tourniquets buy time but can cause numbness and nerve damage if left on.
+Fractures use vanilla effects; unsupported use can cause damage. Cloth, splints, casts and slings provide support. Cold packs ease ordinary muscle strain for four hours. Tourniquets buy time but can cause numbness and nerve damage.
 
 [h2]Field Medical Pack[/h2]
 Capacity 8, weight 0.1, 60% weight reduction. [b]25% shorter Quick care after skill bonuses[/b] with all supplies/tools in one carried pack; no stacking. Nested packs are taken out, then returned; tools/partly used supplies stay inside.
@@ -88,7 +88,7 @@ At a crafting surface.
 [*][url=https://steamcommunity.com/sharedfiles/filedetails/?id=3153010942]First Aid VHS Tapes[/url]
 [*][url=https://steamcommunity.com/sharedfiles/filedetails/?id=3565698092]Injury Indicator[/url][/list]
 
-They Knew handles Knox separately. Pulse/Indicator read native injuries. TOC+/bath adapters are single-player; see README for limits.
+They Knew handles Knox separately. Pulse/Indicator read native injuries. TOC+/bath integrations were reviewed in single-player; see README for limits.
 
 [h2]Not Compatible[/h2]
 [list][*]Medicae

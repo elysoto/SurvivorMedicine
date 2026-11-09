@@ -18,6 +18,7 @@ function C.noteCleaningNeed(w)
     if C.cleaningKind(w)=="irrigate" and C.needsCleaning(w) then w.irrigationNeeded=true end
 end
 C.supports={
+    ["SurvivorMedicine.StabilizationWrap"]={labelKey="UI_SM_Stabilized",rigid=false,benefit=0,pain=1},
     ["Base.Splint"]={labelKey="UI_SM_242",rigid=true,benefit=.22,pain=.65},
     ["SurvivorMedicine.Sling"]={labelKey="UI_SM_421",rigid=false,benefit=.08,pain=.82},
     ["SurvivorMedicine.ElasticBandage"]={labelKey="UI_SM_134",rigid=false,benefit=.12,pain=.78},
@@ -113,12 +114,22 @@ end
 function C.returnSupport(player,w,patient)
     if w.supportType~="SurvivorMedicine.CastKit" then
         if w.supportReturns then for _,id in ipairs(w.supportReturns) do player:getInventory():AddItem(id) end
-        elseif w.supportType then player:getInventory():AddItem(w.supportType) end
+        elseif w.supportType and w.supportType~="SurvivorMedicine.StabilizationWrap" then player:getInventory():AddItem(w.supportType) end
     end
     -- A cut cast is spent. Never refund a fresh cast kit or stale native splint.
-    w.supportReturns=nil;w.supportType=nil;w.supported=false;w.alignmentQuality=nil
+    w.supportReturns=nil;w.supportType=nil;w.supportMaterial=nil;w.supported=false;w.alignmentQuality=nil
     local part=(patient or player):getBodyDamage():getBodyParts():get(w.part)
-    part:setSplint(false,0);part:setSplintItem(nil)
+    -- A separate sprain/dislocation can share this region with a native
+    -- fracture. Removing its support must not remove the fracture's splint.
+    local fractureTime=0
+    if not w.nativeFracture and part.getFractureTime then
+        fractureTime=(M.Native and type(part)~="table") and M.Native.read(part,"getFractureTime") or part:getFractureTime()
+    end
+    local otherFracture=not w.nativeFracture and fractureTime>0
+    if not otherFracture then
+        part:setSplint(false,0);part:setSplintItem(nil)
+        if isServer() then syncBodyPart(part,0x430000000) end
+    end
 end
 function M.recoveryAdvice(state,w)
     local known=not M.catalog[w.kind].internal or state.examined[w.id]~=nil

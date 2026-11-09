@@ -28,16 +28,16 @@ function M.medicines(self)
 end
 M.treatmentLabels={adhesive=getItemName("Base.Bandaid"),wash=getText("UI_SM_501"),washSoap=getText("UI_SM_504"),iodine=getText("UI_SM_209"),elastic=getText("UI_SM_134"),sling=getText("UI_SM_048"),cast=getText("UI_SM_038"),uncast=getText("UI_SM_100"),disinfect=getText("UI_SM_112"),plantain=getText("UI_SM_311"),garlic=getText("UI_SM_165"),comfrey=getText("UI_SM_086"),examine=getText("UI_SM_135"),direct=getText("UI_SM_107"),ordinary=getText("UI_SM_124"),pressure=getText("UI_SM_320"),packing=getText("UI_SM_301"),
     tourniquet=getText("UI_SM_474"),remove=getText("UI_SM_348"),release=getText("UI_SM_344"),clean=getText("UI_SM_210"),support=getText("UI_SM_424"),
-    unsupport=getText("UI_SM_354"),warm=getText("UI_SM_329"),reduce=getText("UI_SM_340"),extract=getText("UI_SM_351"),debride=getText("UI_SM_347"),
+    stabilize=getText("UI_SM_Stabilize"),unsupport=getText("UI_SM_354"),warm=getText("UI_SM_329"),reduce=getText("UI_SM_340"),extract=getText("UI_SM_351"),debride=getText("UI_SM_347"),
     drain=getText("UI_SM_120"),rework=getText("UI_SM_380"),control=getText("UI_SM_093"),explore=getText("UI_SM_144"),
-    repair=getText("UI_SM_360"),close=getText("UI_SM_081"),dress=getText("UI_SM_156")}
+    repair=getText("UI_SM_360"),close=getText("UI_SM_081")}
 -- Button captions stay short; menus and hover descriptions retain full names.
 M.buttonLabels={examine=getText("UI_SM_135"),direct=getText("UI_SM_Button_direct"),remove=getText("ContextMenu_Remove"),
     wash=getText("UI_SM_MenuWash"),washSoap=getText("UI_SM_MenuWash"),
     control=getText("UI_SM_Button_control"),explore=getText("UI_SM_Button_explore"),
     repair=getText("UI_SM_Button_repair"),close=getText("UI_SM_Button_close"),
     clean=getText("UI_SM_Button_clean"),drain=getText("UI_SM_Button_drain"),
-    debride=getText("UI_SM_Button_debride"),support=getText("UI_SM_Button_support"),
+    debride=getText("UI_SM_Button_debride"),support=getText("UI_SM_Button_support"),stabilize=getText("UI_SM_Stabilize"),
     reduce=getText("UI_SM_Button_reduce"),extract=getText("UI_SM_Button_extract"),
     warm=getText("UI_SM_Button_warm"),rework=getText("UI_SM_Button_rework")}
 function M.treatmentLabel(key,w)

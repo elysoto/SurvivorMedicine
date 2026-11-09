@@ -47,8 +47,48 @@ function Game:releaseProcedureInput()
 end
 local C={skin={.51,.33,.25},dark={.16,.07,.065},blood={.72,.13,.14},guide={.4,.85,.75},
     tool={.85,.9,.92},good={.4,.83,.55},target={.48,1,.63},gold={.94,.73,.34}}
+local burnRegionForPart={[0]="hand",[1]="hand",[2]="arm",[3]="arm",[4]="upperarm",[5]="upperarm",
+    [6]="torso",[7]="abdomen",[8]="head",[9]="neck",[10]="abdomen",
+    [11]="thigh",[12]="thigh",[13]="leg",[14]="leg",[15]="foot",[16]="foot"}
+-- Body illustrations are shared by the surface procedures. The skin layer is
+-- tinted separately, so fabric, hair and the dark backdrop retain their colors.
+local bodyRegionForPart={[0]="hand",[1]="hand",[2]="arm",[3]="arm",[4]="upperarm",[5]="upperarm",
+    [6]="torso",[7]="abdomen",[8]="head",[9]="neck",[10]="groin",
+    [11]="thigh",[12]="thigh",[13]="leg",[14]="leg",[15]="foot",[16]="foot"}
+-- Multipliers are relative to the light base artwork and correspond to the
+-- five colors in B42's character-creation selector. Unknown custom indices
+-- fall back to the base rather than guessing an unrelated tone.
+local bodyTones={{1,1,1},{.98,.87,.68},{.80,.71,.63},{.54,.42,.35},{.36,.28,.20}}
+local function patientBody(action)
+    local patient=action.patient or action.character
+    local wound=action.subject or (patient and action.id and M.find(M.state(patient),action.id))
+    local part=wound and wound.part
+    local region=bodyRegionForPart[part]
+    if not region then return nil end
+    local female=false
+    if patient and patient.isFemale then
+        local ok,value=pcall(function() return patient:isFemale() end)
+        female=ok and value or false
+    end
+    if region=="head" or region=="torso" or region=="abdomen" then
+        region=region..(female and "_female" or "_male")
+    end
+    local index=0
+    if patient and patient.getHumanVisual then
+        local ok,value=pcall(function() return patient:getHumanVisual():getSkinTextureIndex() end)
+        if ok and type(value)=="number" and value>=0 and value<=4 then index=math.floor(value) end
+    end
+    return {region=region,tone=bodyTones[index+1]}
+end
 local extractionIcons={['Base.Tweezers']="Item_Tweezers",['Base.Tweezers_Forged']="Item_Tweezers_Forged",['Base.Forceps_Forged']="Item_Forceps_Forged",
     ['Base.SutureNeedleHolder']="Item_SutureNeedleHolder"}
+local function tissueTint(action)
+    local patient=action.patient or action.character
+    local wound=action.subject or (patient and action.id and M.find(M.state(patient),action.id))
+    if wound and (wound.infection>.25 or (wound.abscess or 0)>.1) then return {.91,.88,.72} end
+    if wound and wound.infection>.05 then return {.91,.76,.73} end
+    return {.89,.86,.82}
+end
 local function selectedInstrument(action)
     for _,entry in ipairs(action.plan or {}) do
         if entry.group=="forceps" or entry.group=="clamp" then return entry.item:getFullType() end
@@ -61,8 +101,12 @@ local phaseNames={traction=getText("UI_SM_ReduceTraction"),alignment=getText("UI
 local procedurePhases={suture={"place","tension"},extract={"descend","withdraw"},
     control={"place","ligate","tension"},explore={"place","inspect"},debride={"place","lift"},
     repair={"place","secure","tension"},reduce=reductionPhases,fracture={"place","tension"},
-    clean={"place"},dress={"place","tension"},drain={"place","drain"},isolate={"place"},
+    clean={"place"},drain={"place","drain"},isolate={"place"},
     test={"place","tension"}}
+local function procedureInstructions(work)
+    if work.burnCut or work.tissueCut then return {getText("UI_SM_BurnCutHelp"),getText("UI_SM_BurnCutAfter")} end
+    return P.instructions[work.kind]
+end
 local controlHelp={place="UI_SM_ControlPlaceHelp",ligate="UI_SM_ControlPassHelp",tension="UI_SM_ControlKnotHelp"}
 local function stepText(work,unit,phase)
     if phase=="retract" then return getText("UI_SM_RetractStep") end
@@ -114,7 +158,7 @@ end
 function Game:createChildren()
     ISCollapsableWindow.createChildren(self)
     self:setWantKeyEvents(true); self.collapseButton:setVisible(false)
-    local instructions=P.instructions[self.work.kind]
+    local instructions=procedureInstructions(self.work)
     local rows=#M.wrapText(instructions[1],self.width-32)+#M.wrapText(instructions[2],self.width-32)
     if self.work.kind=="control" then
         rows=0
@@ -130,7 +174,7 @@ function Game:createChildren()
     self.headingY=36
     self.headingLine=getTextManager():getFontHeight(UIFont.Medium)+6
     self.statusY=self.headingY+math.max(30,#self.headingLines*self.headingLine)+12
-    self.instructionY=self.statusY+(a.subject and 0 or self.line+12)
+    self.instructionY=self.statusY+((a.subject or self.work.burnCut or self.work.tissueCut) and 0 or self.line+12)
     self.instructionGap=math.max(8,math.floor(self.line*.4))
     self.boardY=self.instructionY+self.line*rows+self.instructionGap+14
     -- Compute the original working-area dimensions before trimming the window.
@@ -252,6 +296,9 @@ function Game:recordQuality(unit)
 end
 function Game:removeFromUIManager()
     self:releaseProcedureInput()
+    if (self.work.burnCut or self.work.tissueCut) and self.field then
+        self.logic.held=false;self.field:setCapture(false)
+    end
     if self.work.kind=="clean" then
         self.irrigationSpaceDown=false;self.irrigationMouseDown=false
         self.logic.held=false;self.field:setCapture(false)
@@ -327,6 +374,7 @@ function Game:update()
         if not self:hasFinishAnimation() then
             local timing=P.timingKinds[self.work.kind] and self.logic.phase=="tension"
             self.logic:update(timing and math.min(.25,elapsed) or dt)
+            if self.logic.burn and self.logic.burn.finished then self.field:setCapture(false) end
         end
         self:updateExploration(dt)
         self:updateSuturing(dt)
@@ -353,8 +401,10 @@ function Game:prerender()
     for i,text in ipairs(self.headingLines) do
         self:drawText(text,54,self.headingY+(i-1)*self.headingLine,.95,.9,.81,1,UIFont.Medium)
     end
-    if not a.subject then self:drawText(M.bleedingText(a.character,w),16,self.statusY,.92,.7,.62,1,UIFont.Small) end
-    local instructions=P.instructions[self.work.kind]
+    if not a.subject and not self.work.burnCut and not self.work.tissueCut then
+        self:drawText(M.bleedingText(a.character,w),16,self.statusY,.92,.7,.62,1,UIFont.Small)
+    end
+    local instructions=procedureInstructions(self.work)
     if self.logic.phase=="retract" then
         self:wrapped(getText("UI_SM_RetractHelp"),16,self.instructionY,self.width-32,.83,.88,.9)
     elseif self.work.kind~="control" and P.timingKinds[self.work.kind] and self.logic.phase=="tension" then
@@ -370,6 +420,10 @@ function Game:prerender()
     local footer=self.footerY
     self:drawRect(16,footer,self.width-32,5,1,.17,.23,.24)
     local progress=P.progress(self.work)
+    if self.logic.burn and not self.logic.done then
+        local removed=0;for _,piece in ipairs(self.logic.burn.pieces) do if piece.removed then removed=removed+1 end end
+        progress=removed/#self.logic.burn.pieces
+    end
     if self.sutureFinish then progress=(self.sutureFinish.unit-1+ease(self.sutureFinish.elapsed/.9))/self.work.total end
     self:drawRect(16,footer,(self.width-32)*progress,5,1,.3,.7,.58)
 end
@@ -413,6 +467,76 @@ function Info:prerender()
     self:drawRect(0,-self:getYScroll(),self.width,self.height,1,.055,.075,.085)
     self:setStencilRect(0,0,self.width-14,self.height)
     local x,y=0,0
+    if work.burnCut or work.tissueCut then
+        local burn=self.owner.logic.burn
+        local removed=0;for _,piece in ipairs(burn.pieces) do if piece.removed then removed=removed+1 end end
+        y=Game.wrapped(self,getText("UI_SM_BurnCutPieces",removed,#burn.pieces),x,y,self.width-22,.65,.83,.75)
+        y=y+self.line
+        self:drawTextureScaled(getTexture(P.actionIcons.debride),x,y,32,32,1,1,1,1)
+        local toolBottom=Game.wrapped(self,getItemName("Base.Scalpel"),x+40,y+8,self.width-62,.84,.87,.84)
+        y=math.max(y+42,toolBottom+8)
+        local tw=math.min(self.width-24,150);local th=math.min(tw*.8,math.max(40,self.height-y-self.line*4))
+        self:drawTextureScaled(getTexture("media/textures/ProcedureTools/MedicalTray.png"),x,y,tw,th,1,1,1,1)
+        local texture=work.burnCut and getTexture("media/textures/ProcedureBurn/"..(burnRegionForPart[work.burnPart] or "arm").."_raw.png") or nil
+        local slot=0
+        for pieceIndex,piece in ipairs(burn.pieces) do
+            if piece.removed then
+                local left,right,top,bottom=1,0,1,0
+                for _,v in ipairs(piece.vertices) do
+                    left=math.min(left,v.x);right=math.max(right,v.x)
+                    top=math.min(top,v.y);bottom=math.max(bottom,v.y)
+                end
+                local px=x+tw*(.12+(slot%3)*.26);local py=y+th*(.16+math.floor(slot/3)*.3)
+                if work.tissueCut then
+                    local asset=getTexture("media/textures/ProcedureTissue/margin_texture.png")
+                    local bounds=P.debridementBounds(pieceIndex,work);local c=tissueTint(a)
+                    -- Preserve each fragment's proportions in the tray; a
+                    -- narrow wound margin must not stretch into a rectangle.
+                    local aspect=(right-left)*self.owner.field.width/math.max(.001,(bottom-top)*self.owner.field.height)
+                    local cellW,cellH=tw*.21,th*.24
+                    local drawW=math.min(cellW,cellH*aspect)
+                    local drawH=math.min(cellH,cellW/math.max(.001,aspect))
+                    px=px+(cellW-drawW)/2;py=py+(cellH-drawH)/2
+                    for _,strip in ipairs(piece.strips) do
+                        if strip.row%3==0 then
+                            local row=strip.row/128
+                            local u1=M.clamp((strip.left-bounds.x)/bounds.w,0,1)
+                            local u2=M.clamp((strip.right-bounds.x)/bounds.w,0,1)
+                            local v=M.clamp((row-bounds.y)/bounds.h,0,1)
+                            if u2>u1 and v<1 then
+                                self:drawSubTexture(asset,u1*1254,v*1254,(u2-u1)*1254,math.min(3/128/bounds.h,1-v)*1254,
+                                    px+(strip.left-left)/(right-left)*drawW,py+(row-top)/(bottom-top)*drawH,
+                                    (strip.right-strip.left)/(right-left)*drawW,3/128/(bottom-top)*drawH+1,
+                                    1,c[1],c[2],c[3])
+                            end
+                        end
+                    end
+                else for _,strip in ipairs(piece.strips) do
+                    if strip.row%3==0 then
+                        local row=strip.row/128
+                        self:drawSubTexture(texture,strip.left*1774,row*887,(strip.right-strip.left)*1774,3*887/128,
+                            px+(strip.left-left)/(right-left)*tw*.21,py+(row-top)/(bottom-top)*th*.24,
+                            (strip.right-strip.left)/(right-left)*tw*.21,3/128/(bottom-top)*th*.24+1,1,1,1,1)
+                    end
+                end end
+                slot=slot+1
+            end
+        end
+        y=y+th+self.line
+        y=Game.wrapped(self,getText("UI_SM_158",a.traits.skill),x,y,self.width-22,.75,.8,.84)
+        self.preparationTop=y
+        y=Game.wrapped(self,getText("UI_SM_317",string.format("%.0f",a.traits.preparation*100)),x,y,self.width-22,.75,.8,.84)
+        self.preparationBottom=y
+        local quality=self.owner.qualityFeedback
+        if quality then
+            local c=quality.color
+            y=Game.wrapped(self,quality.text,x,y+self.line/2,self.width-22,c[1],c[2],c[3])
+        end
+        if self.owner.logic.feedback and self.owner.logic.feedback~=getText("UI_SM_334") then
+            y=Game.wrapped(self,self.owner.logic.feedback,x,y+self.line/2,self.width-22,.9,.6,.5)
+        end
+        self:setScrollHeight(y+8);self:clearStencilRect();return
+    end
     self:drawText(getText("UI_SM_299"),x,y,.55,.8,.78,1,UIFont.Small)
     local slot=(self.width-22)/work.total
     for i=1,work.total do
@@ -520,9 +644,18 @@ function Field:onMouseWheel(delta) return false end
 function Field:controlView()
     local l=self.owner.logic
     if l.phase=="retract" then return nil end
+    -- Scale only the interactive wound scene; the body background remains at
+    -- full size. Input applies this same transform in reverse.
+    local kind=l.work.kind
+    if kind=="clean" or kind=="drain" or kind=="suture" or (kind=="debride" and not l.work.burnCut) then
+        return {scale=.75,x=.5,y=.5-(.5-.43)/.75}
+    end
     if l.work.kind=="extract" then
         -- Show the cross-section as an inset over the wound, with the same
         -- transformation used for both drawing and mouse input.
+        return {scale=1.7,x=.5,y=.10/1.7}
+    end
+    if (l.work.kind=="repair" or l.work.kind=="control") and l.work.siteDepthVersion==4 then
         return {scale=1.7,x=.5,y=.10/1.7}
     end
     if l.work.kind=="repair" then
@@ -559,9 +692,62 @@ function Field:project(x,y)
     if not v then return x,y end
     return (x-v.x*self.width)*v.scale+self.width*.5,(y-v.y*self.height)*v.scale+self.height*.43
 end
-function Field:anatomyTexture(texture)
+function Field:anatomyTexture(texture,r,g,b)
     local x,y=self:project(0,0);local scale=self.view and self.view.scale or 1
-    self:drawTextureScaled(texture,x,y,self.width*scale,self.height*scale,1,1,1,1)
+    self:drawTextureScaled(texture,x,y,self.width*scale,self.height*scale,1,r or 1,g or 1,b or 1)
+end
+function Field:bodyBackground()
+    local body=patientBody(self.owner.actionOwner)
+    self.body=body
+    if not body then return false end
+    local prefix="media/textures/ProcedureBody/"..body.region
+    local base=getTexture(prefix..".png")
+    local skin=getTexture(prefix.."_skin.png")
+    if not base then self.body=nil;return false end
+    local view=self.view;self.view=nil
+    self:anatomyTexture(base)
+    if skin then self:anatomyTexture(skin,body.tone[1],body.tone[2],body.tone[3]) end
+    self.view=view
+    return true
+end
+function Field:sceneRect(x,y,w,h)
+    local px,py=self:project(x*self.width,y*self.height)
+    local scale=self.view and self.view.scale or 1
+    return px,py,w*self.width*scale,h*self.height*scale
+end
+-- Keep an instrument's screen size while anchoring its tip to the scaled
+-- wound; only the body/wound view changes size.
+function Field:atNativeToolScale(p,draw)
+    local view=self.view
+    if not view then return draw() end
+    local x,y=self:project(p.x*self.width,p.y*self.height)
+    self.view={scale=1,x=p.x-(x/self.width-.5),y=p.y-(y/self.height-.43)}
+    draw()
+    self.view=view
+end
+-- The legacy wound illustrations include a large rectangle of skin. Draw
+-- only the wound opening, using the same geometry that drives hit testing.
+-- This leaves the selected body part visible without changing tool targets.
+function Field:woundSurface(variant,horizontal)
+    local work=self.owner.work;local shape=P.shape(work)
+    local suffix=horizontal and "_horizontal" or ""
+    local texture=getTexture("media/textures/ProcedureWounds/"..work.profile.."_"..variant..suffix..".png")
+    local scale=self.view and self.view.scale or 1
+    for i,edge in ipairs(shape.edges) do
+        if edge[2]>edge[1] then
+            local a=math.max(0,edge[1]-.004);local b=math.min(1,edge[2]+.004)
+            local t=(i-1)/128
+            if horizontal then
+                local x,y=self:project(t*self.width,a*self.height)
+                self:drawSubTexture(texture,t*768,a*512,6,(b-a)*512,x,y,
+                    self.width/128*scale+1,(b-a)*self.height*scale,1,1,1,1)
+            else
+                local x,y=self:project(a*self.width,t*self.height)
+                self:drawSubTexture(texture,a*768,t*512,(b-a)*768,4,x,y,
+                    (b-a)*self.width*scale,self.height/128*scale+1,1,1,1,1)
+            end
+        end
+    end
 end
 function Field:stroke(a,b,c,width,alpha)
     -- Offset perpendicular to the segment. Y-only offsets collapse a vertical
@@ -754,6 +940,28 @@ function Field:metal(a,b,width)
     self:stroke(a,b,{.65,.75,.76},width or 5)
     self:stroke({x=a.x-.001,y=a.y-.004},{x=b.x-.001,y=b.y-.004},{.94,.96,.9},1)
 end
+function Field:burnScalpel(p)
+    -- Filled quads keep the enlarged scalpel solid without drawing hundreds of
+    -- scanlines. Coordinates start at the exact interactive cutting tip.
+    local tx,ty=self:project(p.x*self.width,p.y*self.height)
+    local dx,dy=.225*self.width,-.425*self.height
+    local len=math.max(.001,math.sqrt(dx*dx+dy*dy));local nx,ny=-dy/len,dx/len
+    local function pt(t,side) return {x=tx+dx*t+nx*side,y=ty+dy*t+ny*side} end
+    local white=getTexture("media/white.png")
+    local function section(start,finish,near,far,color)
+        local a,b,c,d=pt(start,-near),pt(finish,-far),pt(finish,far),pt(start,near)
+        self:quad(white,a.x,a.y,b.x,b.y,c.x,c.y,d.x,d.y,color[1],color[2],color[3],1)
+    end
+    section(0,.25,.5,6,{.16,.22,.23})
+    section(.015,.24,.3,4,{.89,.93,.87})
+    section(.22,1,7,8,{.16,.22,.23})
+    section(.24,.98,5,6,{.58,.68,.67})
+    section(.26,.96,.7,.7,{.83,.89,.84})
+    for _,t in ipairs({.48,.55,.62,.69,.76}) do
+        local a,b=pt(t,-5),pt(t,5)
+        self:drawLine(nil,a.x,a.y,b.x,b.y,1,.7,.30,.39,.38)
+    end
+end
 function Field:puncture(p)
     -- Small recessed holes, rather than scoring rings or large blood spots.
     -- Pixel dimensions keep needle entry points subtle at every window size.
@@ -827,11 +1035,12 @@ function Field:clamp(p,secured,side,opening,rotation)
         local c,s=math.cos(rotation),math.sin(rotation)
         dx,dy=dx*c-dy*s,dx*s+dy*c
     end
-    local size=(kind=="repair" or kind=="control") and 2.5 or kind=="drain" and 1.3 or 1
+    local size=(kind=="repair" or kind=="control") and (self.owner.work.siteDepthVersion==4 and 1.3 or 2.5) or kind=="drain" and 1.3 or 1
     local length=self.width*.15*size
     if kind=="repair" or kind=="control" then
         -- Keep the grip above the skin even when working at the deepest site.
-        length=math.max(length,(p.y-.205+.06)*self.height/.94)
+        local surface=self.owner.work.siteDepthVersion==4 and .16 or .205
+        length=math.max(length,(p.y-surface+.06)*self.height/.94)
     end
     local function point(t,offset)
         return {x=p.x+(dx*length*t-dy*offset*size)/self.width,
@@ -892,6 +1101,33 @@ function Field:vessel(a,b,width,c,bow,cut)
         self:oval(b,r/self.width,r*.70/self.height,{c[1]*.72,c[2]*.65,c[3]*.68})
         self:oval(b,r*.64/self.width,r*.43/self.height,{.16,.035,.055})
         self:oval({x=b.x-r*.12/self.width,y=b.y-r*.10/self.height},r*.28/self.width,r*.16/self.height,{.27,.075,.09},.75)
+    end
+end
+function Field:buriedVessel(center,half,y)
+    -- A softly tapered vessel disappears into the wound walls at both ends.
+    -- Drawing the entire silhouette in layers avoids square clipping caps.
+    local segments={}
+    local count=36
+    for i=1,count do
+        local t0,t1=(i-1)/count,i/count
+        local middle=(t0+t1)*.5
+        local function point(t)
+            return {x=center-half*.98+half*1.96*t,
+                    y=y+.003*math.sin(t*math.pi)+.001*math.sin(t*math.pi*3)}
+        end
+        local fade=M.clamp(math.min(middle,1-middle)/.19,0,1)
+        fade=fade*fade*(3-2*fade)
+        local width=19*(.18+.82*math.sin(math.pi*middle)^.55)
+        segments[i]={a=point(t0),b=point(t1),width=width,fade=fade,index=i}
+    end
+    for layer=1,4 do
+        for _,s in ipairs(segments) do
+            local light=.93+.07*math.sin(s.index*1.2)
+            if layer==1 then self:stroke(s.a,s.b,{.16,.035,.055},s.width+5,.42*s.fade)
+            elseif layer==2 then self:stroke(s.a,s.b,{.36,.07,.105},s.width,.90*s.fade)
+            elseif layer==3 then self:stroke(s.a,s.b,{.56*light,.15*light,.19*light},s.width*.69,.82*s.fade)
+            else self:stroke(s.a,s.b,{.69,.24,.26},s.width*.28,.32*s.fade) end
+        end
     end
 end
 function Field:tweezers(l)
@@ -1063,6 +1299,7 @@ end
 function Field:surgicalHalf(l,yy)
     local shape=P.shape(l.work)
     local top,bottom=.205,math.min(l.work.siteDepthVersion==3 and .62 or .84,shape.bottom+.09)
+    if l.work.siteDepthVersion==4 then top,bottom=.16,.31 end
     local depth=M.clamp((yy-top)/(bottom-top),0,1)
     local location=P.woundAt(l.work,M.clamp((yy-shape.top)/(shape.bottom-shape.top),0,1))
     local profile=l.work.profile
@@ -1104,10 +1341,12 @@ function Field:surgicalCutaway(l)
     self:drawRect(0,0,self.width,self.height,1,.055,.075,.085)
     local x,y=self:project(0,0)
     local scale=self.view and self.view.scale or 1
+    local imageHeight=l.work.siteDepthVersion==4 and .75 or 1
     self:drawTextureScaled(getTexture("media/textures/ProcedureExtraction/TissueSoft.png"),
-        x,y,self.width*scale,self.height*scale,1,1,1,1)
+        x,y,self.width*scale,self.height*scale*imageHeight,1,1,1,1)
     local shape=P.shape(l.work)
     local top,bottom=.205,math.min(l.work.siteDepthVersion==3 and .62 or .84,shape.bottom+.09)
+    if l.work.siteDepthVersion==4 then top,bottom=.16,.31 end
     local rows=96
     for i=0,rows do
         local depth=i/rows
@@ -1166,6 +1405,8 @@ function Field:needle(tip,anchor,slack)
     local method=action.work.sutureMethod or (action.plan and action.plan.sutureMethod)
     local straight=method=="needle"
     local factor=(action.work.kind=="control" or action.work.kind=="repair") and 2.1 or 1
+    if action.work.kind=="suture" and self.view then factor=factor/self.view.scale end
+    if action.work.kind=="repair" and action.work.siteDepthVersion==4 then factor=1.05 end
     if action.work.kind=="control" then factor=factor/(self.view and self.view.scale or 1) end
     local function point(t)
         local x,y
@@ -1220,16 +1461,21 @@ function Field:instrument(l,k)
             self:extractionTool(l)
         end
     elseif k=="debride" then
-        self:metal(a,{x=p.x+.02,y=p.y-.035},6)
-        self:stroke({x=p.x+.02,y=p.y-.035},p,{.94,.95,.88},4)
-        self:stroke({x=p.x+.013,y=p.y-.034},p,{.55,.72,.75},1)
+        if l.work and (l.work.burnCut or l.work.tissueCut) then
+            self:burnScalpel(p)
+        else
+            self:metal(a,{x=p.x+.02,y=p.y-.035},6)
+            self:stroke({x=p.x+.02,y=p.y-.035},p,{.94,.95,.88},4)
+            self:stroke({x=p.x+.013,y=p.y-.034},p,{.55,.72,.75},1)
+        end
     elseif k=="clean" then
         local dx,dy=math.cos(l.toolAngle),math.sin(l.toolAngle)
-        local rear={x=p.x-dx*.208,y=p.y-dy*.208};local neck={x=p.x-dx*.0585,y=p.y-dy*.0585}
-        self:stroke(rear,neck,{.42,.61,.64},15.6)
-        self:stroke(rear,neck,{.82,.9,.85},10.4)
-        self:stroke(rear,neck,{.3,.69,.8},3.9)
-        self:metal(neck,p,2.6)
+        local factor=2/(self.view and self.view.scale or 1)
+        local rear={x=p.x-dx*.208*factor,y=p.y-dy*.208*factor};local neck={x=p.x-dx*.0585*factor,y=p.y-dy*.0585*factor}
+        self:stroke(rear,neck,{.42,.61,.64},15.6*factor)
+        self:stroke(rear,neck,{.82,.9,.85},10.4*factor)
+        self:stroke(rear,neck,{.3,.69,.8},3.9*factor)
+        self:metal(neck,p,2.6*factor)
         if l.held and (l.cleanPressure or 0)>.08 then
             local dirty=l.cleanRunoff or 1
             local flowColor={.52-dirty*.18,.85-dirty*.35,.93-dirty*.48}
@@ -1283,8 +1529,9 @@ end
 function Field:dirtPiece(l,index)
     local p,d=l.points[index],l.cleanDebris[index]
     local dx,dy=math.cos(d.angle),math.sin(d.angle)
+    local size=d.size*2/(self.view and self.view.scale or 1)
     local function point(x,y)
-        return {x=p.x+(dx*x-dy*y)*d.size/self.width,y=p.y+(dy*x+dx*y)*d.size/self.height}
+        return {x=p.x+(dx*x-dy*y)*size/self.width,y=p.y+(dy*x+dx*y)*size/self.height}
     end
     local function polygon(vertices,color)
         local offsets={}
@@ -1384,21 +1631,45 @@ function Field:extraction(l)
     end
 
 end
-function Field:debridementPiece(index,variant,position,scale)
+function Field:debridementPiece(index,variant,position,scale,alpha)
     local work=self.owner.work
     local bounds=P.debridementBounds(index,work)
     local center=position or {x=bounds.x+bounds.w/2,y=bounds.y+bounds.h/2}
     local size=scale or 1
     local action=self.owner.actionOwner
     local wound=action.subject or M.find(M.state(action.patient or action.character),action.id)
+    if work.tissueCut and not position then
+        local piece=self.owner.logic.burn.pieces[index]
+        local texture=getTexture("media/textures/ProcedureTissue/margin_texture.png")
+        local tint=tissueTint(action)
+        for _,strip in ipairs(piece.strips) do
+            local row=strip.row/128
+            local u1=M.clamp((strip.left-bounds.x)/bounds.w,0,1)
+            local u2=M.clamp((strip.right-bounds.x)/bounds.w,0,1)
+            local v=M.clamp((row-bounds.y)/bounds.h,0,1)
+            if u2>u1 and v<1 then
+                local x,y,w,h=self:sceneRect(strip.left,row,strip.right-strip.left,1/128)
+                self:drawSubTexture(texture,u1*1254,v*1254,(u2-u1)*1254,math.min(1/128/bounds.h,1-v)*1254,
+                    x,y,w,h+1,alpha or 1,tint[1],tint[2],tint[3])
+            end
+        end
+        return
+    end
     -- Match the health panel's infection/inflammation thresholds. Use one tint
     -- for the whole wound, including lifted strips and pieces already in the tray.
     local tint={.78,.62,.46}
     if wound.infection>.25 or (wound.abscess or 0)>.1 then tint={.78,.68,.52}
     elseif wound.infection>.05 then tint={.78,.55,.48} end
+    local x,y,w,h
+    if position and size==.4 then
+        -- Pieces already placed in the legacy tray use panel coordinates.
+        x,y=(center.x-bounds.w*size/2)*self.width,(center.y-bounds.h*size/2)*self.height
+        w,h=bounds.w*size*self.width,bounds.h*size*self.height
+    else
+        x,y,w,h=self:sceneRect(center.x-bounds.w*size/2,center.y-bounds.h*size/2,bounds.w*size,bounds.h*size)
+    end
     self:drawTextureScaled(getTexture("media/textures/ProcedureTissue/"..work.profile.."_"..variant.."_"..index..".png"),
-        (center.x-bounds.w*size/2)*self.width,(center.y-bounds.h*size/2)*self.height,
-        bounds.w*size*self.width,bounds.h*size*self.height,1,tint[1],tint[2],tint[3])
+        x,y,w,h,alpha or 1,tint[1],tint[2],tint[3])
 end
 function Field:lab(l)
     local k=l.work.kind;local pts=l.points
@@ -1487,8 +1758,24 @@ function Field:abscessContext(opened,variant)
     if not closure then
         -- An open bite/laceration supplies its real outline around the pocket.
         -- Healing reduces the exposed tissue while retaining its wound line.
-        self:drawTextureScaled(getTexture("media/textures/ProcedureAbscess/context_"..work.profile.."_"..variant..".png"),
-            .23*self.width,.125*self.height,.55*self.width,.72*self.height,1-healing*.85,1,1,1)
+        local texture=getTexture("media/textures/ProcedureAbscess/context_"..work.profile.."_"..variant..".png")
+        if self.body then
+            -- The old abscess context intentionally has a transparent center
+            -- for a skin-colored swelling. Open wounds instead need their
+            -- uninterrupted wound bed over that area.
+            texture=getTexture("media/textures/ProcedureWounds/"..work.profile.."_"..variant..".png")
+            for i,edge in ipairs(P.shape(work).edges) do
+                if edge[2]>edge[1] then
+                    local left=math.max(0,edge[1]-.004);local right=math.min(1,edge[2]+.004)
+                    local row=(i-1)/128
+                    local x,y,w,h=self:sceneRect(.23+.55*left,.125+.72*row,.55*(right-left),.72/128)
+                    self:drawSubTexture(texture,left*768,row*512,(right-left)*768,4,
+                        x,y,w,h+1,1-healing*.85,1,1,1)
+                end
+            end
+        else
+            self:drawTextureScaled(texture,.23*self.width,.125*self.height,.55*self.width,.72*self.height,1-healing*.85,1,1,1)
+        end
     end
     if closure or healing>.35 then
         local last
@@ -1527,16 +1814,29 @@ function Field:abscess(l,variant)
     local opened=l.unit>1 and 1 or progress
     local drained=l.unit>2 and 1 or l.unit==2 and progress or 0
     local prefix="media/textures/ProcedureAbscess/"..variant.."_"
-    self:drawTextureScaled(getTexture(prefix.."swollen.png"),0,0,self.width,self.height,1,1,1,1)
-    if drained>0 then self:drawTextureScaled(getTexture(prefix.."drained.png"),0,0,self.width,self.height,drained,1,1,1) end
+    local hasBody=self:bodyBackground()
+    if hasBody then
+        -- A translucent inflammation wash follows the patient's existing
+        -- skin texture instead of painting a mismatched skin-colored oval.
+        local tone=self.body.tone
+        local x,y,w,h=self:sceneRect(.32,.23,.37,.52)
+        self:drawTextureScaled(getTexture("media/textures/ProcedureAbscess/inflammation.png"),
+            x,y,w,h,
+            .36*(1-drained*.55),tone[1],tone[2],tone[3])
+    else
+        self:drawTextureScaled(getTexture(prefix.."swollen.png"),0,0,self.width,self.height,1,1,1,1)
+        if drained>0 then self:drawTextureScaled(getTexture(prefix.."drained.png"),0,0,self.width,self.height,drained,1,1,1) end
+    end
     self:abscessContext(opened,variant)
     if opened>0 then
         -- Reveal only the incision actually traversed by the scalpel. The
         -- cavity remains open after evacuation; no closure art is introduced.
+        local x,y,w,h=self:sceneRect(0,0,.443+.13*opened,1)
         self:drawSubTexture(getTexture(prefix.."incision.png"),0,0,(.443+.13*opened)*768,512,
-            0,0,(.443+.13*opened)*self.width,self.height,1,1,1,1)
+            x,y,w,h,1,1,1,1)
+        local px,py,pw,ph=self:sceneRect(.39,.67,.24,.13)
         self:drawTextureScaled(getTexture("media/textures/ProcedureTools/DressingPad.png"),
-            .39*self.width,.67*self.height,.24*self.width,.13*self.height,1,1,1,1)
+            px,py,pw,ph,1,1,1,1)
     end
     if l.unit>=2 then
         local fluid=math.sin(math.pi*M.clamp(drained,.02,.98))
@@ -1556,26 +1856,30 @@ function Field:abscess(l,variant)
     end
     if l.unit==1 then
         local p=l.held and l.tip or path[1]
-        local handle={x=p.x+.0975,y=p.y-.1495}
-        self:metal(handle,{x=p.x+.0234,y=p.y-.039},9.1)
-        self:stroke({x=p.x+.0234,y=p.y-.039},p,{.89,.91,.86},5.2)
-        self:stroke({x=p.x+.0156,y=p.y-.0325},p,{.51,.62,.64},1.3)
+        self:atNativeToolScale(p,function()
+            local handle={x=p.x+.0975,y=p.y-.1495}
+            self:metal(handle,{x=p.x+.0234,y=p.y-.039},9.1)
+            self:stroke({x=p.x+.0234,y=p.y-.039},p,{.89,.91,.86},5.2)
+            self:stroke({x=p.x+.0156,y=p.y-.0325},p,{.51,.62,.64},1.3)
+        end)
     elseif l.unit==2 then
         local p=l.held and l.tip or l.phase=="drain" and path[2] or path[1]
-        self:clamp(p,false,1,1.2+3.5*progress,.62*progress)
+        self:atNativeToolScale(p,function() self:clamp(p,false,1,1.2+3.5*progress,.62*progress) end)
     else
         local p=l.held and l.tip or path[1]
         -- The final step seats a narrow gauze wick; it is not a pad pushed
         -- into the cavity. Draw the woven free tail above the skin.
-        local last=p
-        for i=1,20 do
-            local t=i/20;local q={x=p.x+.11*t,y=p.y-.09*t+.018*math.sin(t*math.pi)}
-            self:stroke(last,q,{.38,.36,.29},9,.7)
-            self:stroke(last,q,{.83,.82,.71},6)
-            self:stroke({x=last.x,y=last.y-.002},{x=q.x,y=q.y-.002},{.95,.94,.84},1)
-            if i%2==0 then self:stroke({x=q.x-.004,y=q.y-.006},{x=q.x+.004,y=q.y+.006},{.61,.62,.52},1,.8) end
-            last=q
-        end
+        self:atNativeToolScale(p,function()
+            local last=p
+            for i=1,20 do
+                local t=i/20;local q={x=p.x+.11*t,y=p.y-.09*t+.018*math.sin(t*math.pi)}
+                self:stroke(last,q,{.38,.36,.29},9,.7)
+                self:stroke(last,q,{.83,.82,.71},6)
+                self:stroke({x=last.x,y=last.y-.002},{x=q.x,y=q.y-.002},{.95,.94,.84},1)
+                if i%2==0 then self:stroke({x=q.x-.004,y=q.y-.006},{x=q.x+.004,y=q.y+.006},{.61,.62,.52},1,.8) end
+                last=q
+            end
+        end)
     end
     self:mark(l.held and l.tip or path[1],nil,false,"grip")
     self:mark(path[2],nil,false,"finish",path[1])
@@ -1597,6 +1901,31 @@ function Field:priorClosure()
 end
 function Field:woundSkin(variant,horizontal,active,closure)
     local work=self.owner.work;local shape=P.shape(work)
+    if self.body and horizontal then
+        -- Extend a narrow sample of the patient's own skin over the wound as
+        -- each stitch tightens; keep the rest of the body view stationary.
+        local tex=getTexture("media/textures/ProcedureBody/"..self.body.region.."_skin.png")
+        if not tex then return end
+        local c=self.body.tone
+        for i,edge in ipairs(shape.edges) do
+            if edge[2]>edge[1] then
+                local t=(i-.5)/128;local center=(edge[1]+edge[2])/2
+                local amount=P.sutureOpening(work,t,active,self.owner.sutureClosure)
+                local left=center-(center-edge[1])*amount
+                local right=center+(edge[2]-center)*amount
+                local margin=.014;local x=(i-1)/128
+                local top=math.max(0,edge[1]-margin)
+                local bottom=math.min(1,edge[2]+margin)
+                local px,py,pw,ph=self:sceneRect(x,top,1/128,left-top)
+                self:drawSubTexture(tex,(i-1)*1774/128,top*887,1774/128,(edge[1]-top)*887,
+                    px,py,pw+1,ph,1,c[1],c[2],c[3])
+                px,py,pw,ph=self:sceneRect(x,right,1/128,bottom-right)
+                self:drawSubTexture(tex,(i-1)*1774/128,edge[2]*887,1774/128,(bottom-edge[2])*887,
+                    px,py,pw+1,ph,1,c[1],c[2],c[3])
+            end
+        end
+        return
+    end
     local suffix=horizontal and "_horizontal" or ""
     local texture=getTexture("media/textures/ProcedureWounds/"..work.profile.."_"..variant..suffix.."_skin.png")
     -- Move opaque lips over the fixed shared tissue bed. Source centerlines
@@ -1635,6 +1964,7 @@ end
 function Field:challengeOverlay(l)
     local k=l.work.kind
     if k=="extract" and l.phase~="retract" then return end
+    if k=="debride" and l.work.tissueCut then return end
     if k=="control" then
         if self.owner:hasFinishAnimation() then return end
         if l.phase=="place" then
@@ -1667,7 +1997,7 @@ function Field:challengeOverlay(l)
         return
     end
     local trace=(k=="suture" or k=="repair" and l.phase=="secure"
-        or k=="debride" and l.phase~="lift" or k=="dress" and l.unit>1 and l.unit<5
+        or k=="debride" and l.phase~="lift"
         or k=="drain" and l.phase~="drain" or k=="isolate" and l.unit>1)
     if trace and l.phase~="tension" then
         for i=1,32 do
@@ -1716,34 +2046,77 @@ function Field:challengeOverlay(l)
         self:ring(center,.045,l.resistance>.8 and C.blood or C.gold)
     end
 end
+function Field:burnScene(l)
+    local region=burnRegionForPart[l.work.burnPart] or "arm"
+    local prefix="media/textures/ProcedureBurn/"..region
+    local clean=getTexture(prefix.."_clean.png")
+    local raw=getTexture(prefix.."_raw.png")
+    local hasBody=self:bodyBackground()
+    local tone=hasBody and self.body.tone or {1,1,1}
+    if hasBody then
+        -- The treated surface follows the actual removable polygons. This
+        -- avoids an unrelated oval of old skin over the new body artwork.
+        for _,piece in ipairs(l.burn.pieces) do
+            for _,strip in ipairs(piece.strips) do
+                self:drawSubTexture(clean,strip.left*1774,strip.row*887/128,(strip.right-strip.left)*1774,887/128,
+                    strip.left*self.width,strip.row*self.height/128,(strip.right-strip.left)*self.width,self.height/128+1,
+                    1,tone[1],tone[2],tone[3])
+            end
+        end
+    else self:drawTextureScaled(clean,0,0,self.width,self.height,1,1,1,1) end
+    -- Render each removable polygon from the matching illustration. Horizontal
+    -- slices share the same source coordinates, so texture and hit testing stay
+    -- aligned without relying on raw screen coordinates or a giant sprite atlas.
+    local bands=128
+    for _,piece in ipairs(l.burn.pieces) do
+        local alpha=piece.removed and math.max(0,1-(l.time-(piece.removedAt or l.time))/.55) or 1
+        local lift=piece.removed and (1-alpha)*.025 or 0
+        if alpha>0 then
+            for _,strip in ipairs(piece.strips) do
+                local x1,x2,row=strip.left,strip.right,strip.row
+                self:drawSubTexture(raw,x1*1774,row*887/bands,(x2-x1)*1774,887/bands,
+                    x1*self.width,(row/bands-lift)*self.height,(x2-x1)*self.width,self.height/bands+1,
+                    alpha,tone[1],tone[2],tone[3])
+            end
+        end
+        if not piece.removed then
+            for i,station in ipairs(piece.stations) do
+                if i%2==1 then
+                    local cut=piece.cut[i]
+                    local a=cut and .9 or (l.traits.skill>=4 and .8 or .42)
+                    local c=cut and C.good or C.guide
+                    self:drawRect(station.x*self.width-1,station.y*self.height-1,2,2,a,c[1],c[2],c[3])
+                end
+            end
+        end
+    end
+    if not l.done and not l.burn.finished then self:instrument(l,"debride") end
+    if l.faultLock>0 then
+        self:drawRect(0,0,self.width,3,l.faultLock/.65*.65,.9,.32,.23)
+        self:drawRect(0,self.height-3,self.width,3,l.faultLock/.65*.65,.9,.32,.23)
+    end
+end
 function Field:prerender()
     ISPanel.prerender(self)
     local l=self.owner.logic; local pts=l.points; local k=l.work.kind
     l.aspect=self.width/self.height
-    self.view=self:controlView()
+    self.view=self:controlView();self.body=nil
     -- Static original illustrations are cached textures, not thousands of
     -- per-frame skin pixels. Targets and instruments remain exact logic data.
     self:setStencilRect(0,0,self.width,self.height)
+    if l.burn and l.work.burnCut then self:burnScene(l);self.view=nil;self:clearStencilRect();return end
     local variant=1+math.floor(l.work.seed)%3
     local activeClosure=k=="suture" and l.phase=="tension" and M.clamp(l.tension/.6,0,1) or 0
     if k=="repair" or k=="control" then
         self:surgicalCutaway(l)
     elseif P.bodyKinds[k] and k~="extract" then
         local suffix=k=="suture" and "_horizontal" or ""
-        self:anatomyTexture(getTexture("media/textures/ProcedureWounds/"..l.work.profile.."_"..variant..suffix..".png"))
+        local useBody=(k=="suture" or k=="clean" or k=="debride") and self:bodyBackground()
+        if useBody then self:woundSurface(variant,k=="suture")
+        else self:anatomyTexture(getTexture("media/textures/ProcedureWounds/"..l.work.profile.."_"..variant..suffix..".png")) end
         if k=="explore" or l.phase=="retract" then self:woundSkin(variant,false)
         elseif k=="suture" then self:woundSkin(variant,true,activeClosure)
-        elseif k=="dress" and l.unit==1 then
-            -- Once placed, the opaque pad covers the entire closure. Avoid
-            -- drawing hundreds of hidden skin strips and thread segments.
-            local closure=self:priorClosure()
-            if closure then
-                self:woundSkin(variant,false,nil,closure)
-                for i=1,#closure.units do
-                    local entry,exit=P.suturePair(closure,i,0,nil,true)
-                    self:stitch(entry,exit,1.2,1)
-                end
-            end
+
         end
     elseif k=="reduce" then
         self:drawTextureScaled(getTexture("media/textures/ProcedureJoints/"..l.work.joint.."_"..variant.."_fixed_tissue.png"),0,0,self.width,self.height,1,1,1,1)
@@ -1795,8 +2168,7 @@ function Field:prerender()
         if l.work.singleVessel and #l.objects>=2 then
             local first,last=l.objects[1],l.objects[2]
             local center,half=self:surgicalHalf(l,first.y)
-            local color={.68,.22,.25}
-            self:vessel({x=center-half*.94,y=first.y-.003},{x=center+half*.94,y=last.y+.003},20,color,.004,false)
+            self:buriedVessel(center,half,(first.y+last.y)*.5)
         else for i,p in ipairs(l.objects) do
             -- The exposed ends stop at the wound walls, rather than being
             -- painted across the surrounding tissue.
@@ -1847,7 +2219,23 @@ function Field:prerender()
     elseif k=="debride" then
         -- Necrotic tissue overhangs the healthy cut lip. Keep that skin margin
         -- underneath the removable strips so lifting one visibly reveals it.
-        self:drawTextureScaled(getTexture("media/textures/ProcedureWounds/"..l.work.profile.."_"..variant.."_skin.png"),0,0,self.width,self.height,1,1,1,1)
+        if not self.body then self:drawTextureScaled(getTexture("media/textures/ProcedureWounds/"..l.work.profile.."_"..variant.."_skin.png"),0,0,self.width,self.height,1,1,1,1) end
+        if l.work.tissueCut then
+            for i,piece in ipairs(l.burn.pieces) do
+                local alpha=piece.removed and math.max(0,1-(l.time-(piece.removedAt or l.time))/.55) or 1
+                if alpha>0 then self:debridementPiece(i,variant,nil,nil,alpha) end
+                if not piece.removed then
+                    for j,station in ipairs(piece.stations) do
+                        if j%4==1 then
+                            local c=piece.cut[j] and C.good or C.guide
+                            local x,y=self:project(station.x*self.width,station.y*self.height)
+                            self:drawRect(x-1,y-1,2,2,.28,c[1],c[2],c[3])
+                        end
+                    end
+                end
+            end
+            if not l.done and not l.burn.finished then self:instrument(l,"debride") end
+        else
         for i=#l.work.units+1,l.work.total do
             if not (i==l.unit and l.phase=="lift" and l.held) then self:debridementPiece(i,variant) end
         end
@@ -1859,6 +2247,7 @@ function Field:prerender()
         end
         if l.phase=="lift" and l.held then self:debridementPiece(l.unit,variant,l.tip,.8) end
         self:mark(pts[4])
+        end
     elseif k=="repair" then
         for i=1,l.work.total do
             local displaced=P.repairSite(l.work,i)
@@ -1977,52 +2366,7 @@ function Field:prerender()
         self:drawRect(x,y+h*(1-l.cleanBand[2]),w,h*(l.cleanBand[2]-l.cleanBand[1]),.8,.32,.72,.45)
         self:drawRect(x-3,y+h*(1-l.cleanPressure)-2,w+6,4,1,.91,.93,.86)
         self:drawTextCentre(getText("UI_SM_IrrigationGauge"),x+w/2,y+h+8,.75,.82,.82,1,UIFont.Small)
-    elseif k=="dress" then
-        local pad=P.dressingBounds(l.work)
-        local tight=l.phase=="tension" and M.clamp(l.tension/.6,0,1) or 0
-        local center=l.unit==1 and (l.held and l.tip or pts[1]) or pad
-        local width,height=pad.right-pad.left,pad.bottom-pad.top
-        -- Opaque gauze extends beyond every wound edge, even on curved bites.
-        -- Increasing pressure flattens the raised pad without exposing tissue.
-        local lift=l.unit>1 and .012*(1-tight) or 0
-        self:drawTextureScaled(getTexture("media/textures/ProcedureTools/DressingPad.png"),
-            (center.x-width/2)*self.width,(center.y-height/2-lift)*self.height,
-            width*self.width,(height+lift)*self.height,1,1,1,1)
-        if l.unit==1 then
-            self:mark(l.held and l.tip or pts[1],nil,false,"grip")
-            self:mark(pts[2],nil,false,"finish",pts[1])
-        else
-            for wrap=1,3 do
-                local path=P.dressingWrap(l.work,wrap)
-                local progress=wrap<l.unit-1 and 1 or 0
-                if l.unit==wrap+1 and l.held then
-                    progress=M.clamp((l.tip.x-path[1].x)/(path[3].x-path[1].x),0,1)
-                end
-                local last=path[1]
-                for step=1,math.floor(progress*32) do
-                    local t=step/32
-                    local q={x=path[1].x+(path[3].x-path[1].x)*t,
-                        y=path[1].y+.035*math.sin(math.pi*t)*(1-.75*tight)}
-                    local band=self.height*.047*(1-.10*tight)
-                    self:stroke({x=last.x,y=last.y+.006},{x=q.x,y=q.y+.006},{.20,.16,.12},band+3,.24)
-                    self:stroke(last,q,{.83,.81,.71},band)
-                    for fiber=-2,2 do
-                        local offset=fiber*band/5/self.height
-                        self:stroke({x=last.x,y=last.y+offset},{x=q.x,y=q.y+offset},
-                            fiber%2==0 and {.91,.89,.79} or {.73,.71,.62},1,.65)
-                    end
-                    last=q
-                end
-            end
-            if l.unit<5 then
-                for i,p in ipairs(pts) do self:mark(p,nil,l.covered[i]) end
-            else
-                -- A small fastening replaces the floating hand/tool blob.
-                self:stroke({x=pad.x-.025,y=pad.y-.01},{x=pad.x+.025,y=pad.y+.01},{.53,.58,.56},5)
-                self:stroke({x=pad.x-.025,y=pad.y-.01},{x=pad.x+.025,y=pad.y+.01},{.84,.86,.79},2)
-                if l.phase~="tension" then self:mark(pts[1],nil,false,"grip") end
-            end
-        end
+
     end
     if l.phase=="tension" and k~="test" then self:tension(l) end
     local finish=self.owner.sutureFinish

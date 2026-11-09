@@ -14,7 +14,17 @@ local function known(state,w) return not M.catalog[w.kind].internal or state.exa
 H.wounds=M.Anatomy.wounds
 -- One nested list owns clinical text and its hit targets. Both rendering and
 -- hit testing build from these same rows so wrapping cannot move a menu target.
-local DRESSINGS={"adhesive","ordinary","pressure","packing","tourniquet","dress","remove","release"}
+local DRESSINGS={"adhesive","ordinary","pressure","packing","tourniquet","remove","release"}
+function H.canRemoveHealedSplint(part,wounds)
+    if not part:isSplint() or part:getFractureTime()>0 then return false end
+    for _,w in ipairs(wounds) do
+        if w.supported and M.catalog[w.kind].orthopedic then return false end
+    end
+    return true
+end
+function H.removeHealedSplint(doctor,patient,part)
+    ISTimedActionQueue.add(ISSplint:new(doctor,patient,nil,nil,part,false))
+end
 function H.actionTooltip(key,w)
     local description=key=="clean" and w and w.kind=="burn" and "UI_SM_Action_cleanBurn" or (key=="direct" and "UI_SM_ButtonHelp_pressure" or "UI_SM_Action_"..key)
     return M.treatmentLabel(key,w).." <LINE> "..getText(description)
@@ -50,7 +60,7 @@ function H.emergencyButtons(player,state,w,width,patient)
                 tooltip=getText("UI_SM_ChangeBandage").." <LINE> "..getText("UI_SM_ButtonHelp_change"),icon="ordinary"}
         end
     else
-        for _,key in ipairs({"adhesive","ordinary","pressure","packing","tourniquet","dress"}) do
+        for _,key in ipairs({"adhesive","ordinary","pressure","packing","tourniquet"}) do
             if M.treatmentKnown(state,w,key) and M.T.eligible(state,w,key) then
                 buttons[#buttons+1]={key="bandage",label=getText("UI_SM_Bandage"),
                     tooltip=getText("UI_SM_Bandage").." <LINE> "..getText("UI_SM_ButtonHelp_bandage"),icon="ordinary"};break
@@ -96,16 +106,20 @@ function H.content(panel,index,width,forTooltip)
     local stiffness=player:getBodyDamage():getBodyParts():get(index):getStiffness()
     local strain=stiffness>=5 and getText(stiffness<20 and "IGUI_health_MinorStiffness" or "IGUI_health_Stiffness")
     local strainColor=stiffness<20 and {1,.58,0} or {.89,.28,.28}
+    if #wounds>0 and H.canRemoveHealedSplint(player:getBodyDamage():getBodyParts():get(index),wounds) then
+        add(getText("IGUI_health_Splinted"),42,{.28,.89,.28},nil,nil,true)
+    end
     if #wounds==0 then
         if strain then add(strain,42,strainColor,nil,nil,true) end
         return rows
     end
     local device=wounds[1] and M.tourniquet(state,wounds[1])
     if device then add(getText("UI_SM_474"),28,{1,.75,.4}) end
+    local dressingShown=false
     for woundIndex,w in ipairs(wounds) do
         local title=M.woundLabel(state,w)
         local status,color=M.WoundSummary.dressingStatus(w)
-        local dressing=known(state,w) and status~=nil
+        local dressing=known(state,w) and status~=nil and not dressingShown
         -- Hover summaries always show the dressing details; the caret only
         -- controls the list row, so the tooltip never depends on it.
         local expanded=dressing and (forTooltip or panel.smDressings[w.id])
@@ -127,6 +141,7 @@ function H.content(panel,index,width,forTooltip)
         -- Clinical status belongs above the dressing. Only this separate row
         -- toggles Bandaged; opening it never hides wound bleeding/protection.
         if dressing then
+            dressingShown=true
             add(status..(forTooltip and "" or (expanded and " v" or " >")),28,color,w.id,w.id)
             if expanded then
                 for _,detail in ipairs(M.WoundSummary.dressingDetails(w,state)) do add(detail.text,42,detail.color,w.id,nil,nil,true) end
@@ -683,14 +698,22 @@ function H.install()
         x,y=getMouseX()-self:getAbsoluteX(),getMouseY()-self:getAbsoluteY()
         H.select(self,part:getIndex())
         local state=M.state(self:getPatient());local wounds=M.onPart(state,part:getIndex())
-        if #wounds==0 then
+        -- Vanilla's removal menu assumes a splint item exists. Cloth-only
+        -- stabilization deliberately has no native splint item, so provide
+        -- the safe removal action ourselves after its fracture has healed.
+        local itemlessSplint=false
+        if #wounds==0 and H.canRemoveHealedSplint(part,wounds) then
+            local item=part:getSplintItem();itemlessSplint=not item or item==""
+        end
+        if #wounds==0 and not itemlessSplint then
             local result=menu(self,part,x,y)
             M.Clinic.addColdPackOption(getPlayerContextMenu(self.playerNum),self:getDoctor(),self:getPatient(),part:getIndex())
             return result
         end
         local available={}
         for _,w in ipairs(wounds) do if not known(state,w) or M.hasMenuTreatments(self:getPatient(),w) then available[#available+1]=w end end
-        if #available==0 and not M.OnlyCure and not M.Cold.available(self:getPatient(),part:getIndex()) then return end
+        local oldSplint=H.canRemoveHealedSplint(part,wounds)
+        if #available==0 and not oldSplint and not M.OnlyCure and not M.Cold.available(self:getPatient(),part:getIndex()) then return end
         local context=ISContextMenu.get(self.playerNum,getMouseX(),getMouseY())
         for _,w in ipairs(available) do
             if known(state,w) then
@@ -698,6 +721,12 @@ function H.install()
                 option.iconTexture=getTexture(M.P.injuryIcons[w.kind])
                 local sub=ISContextMenu:getNew(context);context:addSubMenu(option,sub);M.addTreatmentMenus(sub,self:getDoctor(),w,self:getPatient())
             else context:addOption(getText("UI_SM_138"),self:getDoctor(),M.queue,w.id,"examine",false,self:getPatient()).iconTexture=getTexture(M.P.actionIcons.examine) end
+        end
+        if oldSplint then
+            local option=context:addOption(getText("ContextMenu_Remove_Splint"),self:getDoctor(),H.removeHealedSplint,self:getPatient(),part)
+            option.iconTexture=getTexture(M.P.actionIcons.unsupport)
+            local tip=ISToolTip:new();tip:initialise();tip.name=getText("ContextMenu_Remove_Splint")
+            tip.description=getText("UI_SM_Action_unsupport");option.toolTip=tip
         end
         M.Clinic.addColdPackOption(context,self:getDoctor(),self:getPatient(),part:getIndex())
         if M.OnlyCure then M.OnlyCure.addMenu(self,part,context) end

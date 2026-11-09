@@ -33,6 +33,11 @@ T.items={
 -- Internal item identifiers never depend on the selected language.
 T.dirtyItems={['Base.BandageDirty']=true,['Base.RippedSheetsDirty']=true}
 function T.isDirtyItem(item) return T.dirtyItems[item:getFullType()]==true end
+local stabilizationCloth={['Base.Bandage']=true,['Base.AlcoholBandage']=true,['Base.BandageDirty']=true,
+    ['Base.RippedSheets']=true,['Base.AlcoholRippedSheets']=true,['Base.RippedSheetsDirty']=true}
+function T.stabilizationCount(wound)
+    return (wound.part==4 or wound.part==5 or (wound.part>=11 and wound.part<=14)) and 2 or 1
+end
 T.defs={
     wash={label=getText("UI_SM_505"),seconds=20},
     washSoap={label=getText("UI_SM_506"),seconds=25},
@@ -56,6 +61,7 @@ T.defs={
     release={label=getText("UI_SM_345"),seconds=5},
     clean={label=getText("UI_SM_213"),seconds=25,materials={{"fluid",1},{"dressing",1}}},
     support={label=getText("UI_SM_441"),seconds=25,materials={{"dressing",2},{"support",1}}},
+    stabilize={label=getText("UI_SM_Stabilize"),seconds=15,materials={{"dressing",1}}},
     unsupport={label=getText("UI_SM_355"),seconds=8},
     warm={label=getText("UI_SM_330"),seconds=30,materials={{"dressing",1}}},
     reduce={label=getText("UI_SM_339"),seconds=40,materials={{"dressing",1}}},
@@ -67,13 +73,14 @@ T.defs={
     -- Use the normal suturing supply plan for both automatic and careful care.
     control={label=getText("UI_SM_446"),fraction=.08,tool="clamp",suture=true,materials={{"dressing",2}}},
     explore={label=getText("UI_SM_447"),fraction=.2,tool="blade",secondTool="forceps",materials={{"fluid",1}}},
-    repair={label=getText("UI_SM_449"),fraction=.47,tool="blade",secondTool="clamp",suture=true},
-    close={label=getText("UI_SM_445"),fraction=.2,suture=true},
-    dress={label=getText("UI_SM_448"),fraction=.05,materials={{"dressing",2}}},
+    -- Quick major surgery retains its ten-minute baseline across the three
+    -- remaining stages after exploration and final dressing were removed.
+    repair={label=getText("UI_SM_449"),fraction=.62,tool="blade",secondTool="clamp",suture=true},
+    close={label=getText("UI_SM_445"),fraction=.30,suture=true},
 }
 T.order={"examine","direct","adhesive","ordinary","pressure","packing","tourniquet","release","remove",
-    "disinfect","iodine","wash","washSoap","clean","plantain","garlic","comfrey","support","elastic","sling","cast","uncast","unsupport","warm","reduce","extract","drain","debride","rework","control","explore","repair","close","dress"}
-T.stages={"control","repair","close","dress"}
+    "disinfect","iodine","wash","washSoap","clean","plantain","garlic","comfrey","stabilize","support","elastic","sling","cast","uncast","unsupport","warm","reduce","extract","drain","debride","rework","control","explore","repair","close"}
+T.stages={"control","repair","close"}
 
 function T.inventory(container,result)
     result=result or {}
@@ -117,7 +124,7 @@ function T.packForPlan(player,plan)
 end
 function T.packForTreatment(player,key,w,plan)
     if packExcluded[key] then return nil end
-    return T.packForPlan(player,plan or T.plan(player,key,T.activeWork(w,key)))
+    return T.packForPlan(player,plan or T.plan(player,key,T.activeWork(w,key),nil,nil,nil,w))
 end
 -- A menu selection is a full item type, restricted to this treatment's supplies.
 -- Nil preserves automatic selection for native actions and other callers.
@@ -131,7 +138,7 @@ function T.validDressingMaterial(key,material)
     for _,id in ipairs(T.items.dressing) do if id==material then return true end end
     return false
 end
-function T.plan(player,key,work,preferred,items,material)
+function T.plan(player,key,work,preferred,items,material,wound)
     if key=="tourniquet" and T.usesTOCTourniquets() then return nil,getText("UI_SM_362") end
     if not T.validDressingMaterial(key,material) then return nil,getText("UI_SM_Net_invalid") end
     local def=T.defs[key]
@@ -143,7 +150,7 @@ function T.plan(player,key,work,preferred,items,material)
                 local contents,present=packContents(pack)
                 if not preferred or present[preferred] then
                     -- Explicit items prevent recursively searching for packs.
-                    local plan=T.plan(player,key,work,preferred,contents,material)
+                    local plan=T.plan(player,key,work,preferred,contents,material,wound)
                     if plan and #plan>0 then return plan end
                 end
             end
@@ -180,7 +187,9 @@ function T.plan(player,key,work,preferred,items,material)
         for _=1,remaining do
             local found
             for _,item in ipairs(items) do
-                if not used[item] and (group~="dressing" or not material or item:getFullType()==material) and inGroup(item,group) and M.Care.entryValid({item=item,group=group}) then found=item; break end
+                if not used[item] and (group~="dressing" or not material or item:getFullType()==material)
+                    and (key~="stabilize" or group~="dressing" or stabilizationCloth[item:getFullType()])
+                    and inGroup(item,group) and M.Care.entryValid({item=item,group=group}) then found=item; break end
             end
             if not found then return false,getText("UI_SM_251",count,M.materialName(group)) end
             used[found]=true
@@ -192,7 +201,12 @@ function T.plan(player,key,work,preferred,items,material)
         return true
     end
     for _,need in ipairs(def.materials or {}) do
-        local ok,reason=take(need[1],need[2],true)
+        local count=need[2]
+        if key=="stabilize" then
+            if not wound then return nil,getText("UI_SM_264") end
+            count=T.stabilizationCount(wound)
+        end
+        local ok,reason=take(need[1],count,true)
         if not ok then
             if key=="tourniquet" and not material then
                 for _,id in ipairs(T.tourniquetMaterials) do
@@ -273,10 +287,6 @@ function T.required(w,key)
     if key=="explore" then return false end
     if key=="repair" then return def.major==true end
     if key=="close" then return (def.major or def.open) and w.kind~="burn" and w.kind~="scratch" and w.kind~="bite" end
-    -- Final dressing protects completed surgical work. Routine open wounds
-    -- (scratches, burns, unclosed bites/cuts) are covered by ordinary or
-    -- pressure dressings; offering it there would be a redundant surgical step.
-    if key=="dress" then return def.major or w.stages.close~=nil end
     return false
 end
 function T.biteClosure(state,w)
@@ -290,15 +300,9 @@ function T.biteClosure(state,w)
 end
 local function indicated(state,w,key)
     if not w then return false,getText("UI_SM_264") end
+    if not T.defs[key] then return false,getText("UI_SM_429") end
     local def=M.catalog[w.kind]
     if key=="examine" then return true end
-    -- A completed final dressing needs no replacement while it remains clean,
-    -- secure and absorbent. Removal stays available for inspection or care.
-    if (key=="ordinary" or key=="adhesive" or key=="pressure" or key=="packing")
-        and w.stages.dress and w.dressing.kind~="none"
-        and w.dressing.clean>.5 and w.dressing.saturation<=.8 and w.dressing.security>=.5 then
-        return false,getText("UI_SM_428")
-    end
     -- Covering an open external wound remains useful after bleeding stops;
     -- this belongs to the basic dressing, not a separate closure treatment.
     if key=="ordinary" or key=="adhesive" then return def.open==true and not def.internal,getText("UI_SM_286") end
@@ -333,7 +337,8 @@ local function indicated(state,w,key)
             and not M.Care.openRegion(state,w.part),getText("UI_SM_031")
     end
     if key=="uncast" then return w.supported and w.supportType=="SurvivorMedicine.CastKit",getText("UI_SM_266") end
-    if key=="support" then return def.orthopedic and not w.supported,getText("UI_SM_371") end
+    if key=="stabilize" then return w.kind=="fracture" and M.limb(w.part) and not w.supported,getText("UI_SM_371") end
+    if key=="support" then return def.orthopedic and (not w.supported or w.supportType=="SurvivorMedicine.StabilizationWrap"),getText("UI_SM_371") end
     if key=="unsupport" then return w.supported==true and w.supportType~="SurvivorMedicine.CastKit",getText("UI_SM_280") end
     if key=="warm" then return w.kind=="frostbite" and not w.protected,getText("UI_SM_283") end
     if key=="reduce" then return w.kind=="dislocation" and M.P.jointForPart[w.part]~=nil and not w.reduced,getText("UI_SM_284") end
@@ -367,7 +372,6 @@ local function indicated(state,w,key)
         end
         if key=="close" and w.cavityOpen and not w.cavityClean then return false,getText("UI_SM_212") end
         if key=="close" and def.major and not w.stages.repair then return false,getText("UI_SM_358") end
-        if key=="dress" and T.required(w,"close") and not w.stages.close then return false,getText("UI_SM_080") end
         return true
     end
     if w.kind=="internal" then return false,getText("UI_SM_149") end
@@ -412,7 +416,7 @@ function T.check(player,state,w,key,careful,items,planning,material)
     if not skilled then return false,skillReason end
     if not careful and M.requiresMinigame(w,key) then return false,getText("UI_SM_MinigameRequired") end
     if careful and M.P.kind(w,key) and not M.option("Minigames") then return false,getText("UI_SM_069") end
-    local plan,missing=T.plan(player,key,T.activeWork(w,key),nil,items,material)
+    local plan,missing=T.plan(player,key,T.activeWork(w,key),nil,items,material,w)
     if not plan then return false,missing end
     return true,nil,plan
 end
@@ -564,13 +568,14 @@ local function returnDressingCloth(player,w)
         end
     end
 end
-local function applyDressing(player,w,kind,quality,meta)
+local function applyDressing(player,state,w,kind,quality,meta)
     returnDressingCloth(player,w)
     local materials={};for id,count in pairs(meta.materials or {}) do materials[id]=count end
-    w.dressing={kind=kind,clean=meta.clean,saturation=0,
+    local dressing={kind=kind,clean=meta.clean,saturation=0,
         security=math.min(1,.55+.45*quality+(meta.prepared and .1 or 0)),applied=M.now(),
         sterile=meta.sterile,itemType=meta.dressingType,materials=materials,
         capacity=M.dressingCapacity({capacity=meta.capacity,itemType=meta.dressingType})}
+    M.setDressing(state,w.part,dressing)
 end
 function T.apply(player,state,w,key,quality,meta)
     M.Care.noteCleaningNeed(w)
@@ -595,15 +600,15 @@ function T.apply(player,state,w,key,quality,meta)
         state.tourniquets[w.part]={applied=now,security=math.min(1,.55+.45*quality)}
     elseif key=="remove" then
         returnDressingCloth(player,w)
-        w.dressing={kind="none",clean=1,saturation=0,security=1}
+        M.setDressing(state,w.part,{kind="none",clean=1,saturation=0,security=1})
         w.stages.dress=nil;M.P.invalidate(w,"dress")
         T.syncBandage(patient,state,w.part)
-    elseif key=="adhesive" or key=="ordinary" or key=="pressure" or key=="packing" or key=="control" or key=="dress" then
-        if key~="dress" and w.stages.dress then
+    elseif key=="adhesive" or key=="ordinary" or key=="pressure" or key=="packing" or key=="control" then
+        if w.stages.dress then
             w.stages.dress=nil;M.P.invalidate(w,"dress")
         end
-        local kind=(key=="control" or key=="dress") and "pressure" or key
-        applyDressing(player,w,kind,quality,meta)
+        local kind=key=="control" and "pressure" or key
+        applyDressing(player,state,w,kind,quality,meta)
         w.doctorSkill=player:getPerkLevel(Perks.Doctor)
         T.syncBandage(patient,state,w.part)
     elseif key=="disinfect" or key=="iodine" then
@@ -617,6 +622,11 @@ function T.apply(player,state,w,key,quality,meta)
         -- stack, refill health, stabilize fractures or treat systemic sepsis.
         w.topicals=w.topicals or {}
         w.topicals[key]={strength=.1+.15*quality,expires=now+720}
+        if key=="comfrey" and w.nativeFracture then
+            local part=patient:getBodyDamage():getBodyParts():get(w.part)
+            part:setComfreyFactor((.1+.15*quality)*100)
+            if isServer() then syncBodyPart(part,0x0000001000000000) end
+        end
     elseif key=="clean" then
         -- Physical cleaning does not grant or shorten chemical antisepsis.
         w.contamination=math.max(0,w.contamination-(.3+.5*quality)*(meta.cleaningFraction or 1))
@@ -626,7 +636,10 @@ function T.apply(player,state,w,key,quality,meta)
         if w.kind=="burn" then w.burnWashReference=M.burnSeverity(w) end
         if w.kind=="maggots" then w.cleaned=true end
         if w.cavityOpen then w.cavityClean=true end
+    elseif key=="stabilize" then
+        w.supported=true;w.supportType="SurvivorMedicine.StabilizationWrap";w.supportMaterial=meta.dressingType;w.alignmentQuality=0
     elseif key=="support" then
+        if w.supportType=="SurvivorMedicine.StabilizationWrap" then M.Care.returnSupport(player,w,patient) end
         w.supported=true
         w.supportType=meta.supportType
         w.alignmentQuality=quality
@@ -637,7 +650,7 @@ function T.apply(player,state,w,key,quality,meta)
         w.abscess=0; w.cavityOpen=true; w.stages.close=nil; M.P.invalidate(w,"close")
         w.stages.dress=nil; M.P.invalidate(w,"dress")
         w.contamination=math.max(.2,w.contamination); w.clot=math.max(0,w.clot-.1)
-        applyDressing(player,w,"packing",quality,meta)
+        applyDressing(player,state,w,"packing",quality,meta)
         T.syncBandage(patient,state,w.part)
     elseif key=="debride" then
         w.debrided=true; w.deadTissue=0; w.contamination=.05+.25*(1-quality)+(1-meta.clean)*.15
@@ -653,6 +666,18 @@ function T.apply(player,state,w,key,quality,meta)
         w.stages.close=nil; w.stages.dress=nil; w.poorStitches=false
         w.reopened=true;w.clot=math.max(0,w.clot-.1)
         M.P.invalidate(w,"close"); M.P.invalidate(w,"dress")
+    end
+    if w.nativeFracture and (key=="stabilize" or key=="support" or key=="cast" or key=="sling") then
+        local part=patient:getBodyDamage():getBodyParts():get(w.part)
+        -- At .1 vanilla heals at its untreated rate: lower positive factors
+        -- perversely make a supported fracture heal more slowly than untreated.
+        local factor=key=="stabilize" and .1 or (key=="sling" and .1 or (.5+player:getPerkLevel(Perks.Doctor)/2))
+        part:setSplint(true,factor)
+        -- Vanilla and other mods inspect the native item identity. The
+        -- cloth-only stabilization has no splint item or splint graphic.
+        if key=="support" then part:setSplintItem(w.supportType) end
+        w.nativeSupportFactor=factor;w.nativeSupportItem=M.Native.read(part,"getSplintItem")
+        if isServer() then syncBodyPart(part,0x430000000) end
     end
     if T.defs[key].fraction then
         w.stages[key]={time=now,quality=quality}
@@ -740,6 +765,10 @@ function T.fault(w,work,amount)
     -- Consequences are local pain/tissue trauma, never arbitrary HP charges.
     w.treatmentPain=math.min(25,(w.treatmentPain or 0)+amount*1.5)
     w.trauma=math.min(.35,(w.trauma or 0)+amount*.006)
+    if (work.burnCut or work.tissueCut) and amount>0 then
+        -- An imprecise cut into healthy skin leaves a small bleeding injury.
+        w.bleed=math.max(w.bleed,.015);w.clot=0
+    end
 end
 function T.commitWork(player,state,w,key,work,score,preparation,material)
     if not T.skillAllowed(player,key) or not T.eligible(state,w,key) or w.procedures[key]~=work or #work.units>=work.total then return false end

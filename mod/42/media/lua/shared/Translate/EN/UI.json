@@ -721,5 +721,13 @@
   "UI_SM_Extract_DescendHelp": "Hold at the wound and guide the tool down to the fragment.",
   "UI_SM_Extract_WithdrawHelp": "Keep holding; guide the fragment back out.",
   "UI_SM_Extract_RetryHelp": "The tool came out. Start again at the wound.",
-  "UI_SM_Extract_Tissue": "The tool pressed into tissue. Start again."
+  "UI_SM_Extract_Tissue": "The tool pressed into tissue. Start again.",
+  "UI_SM_BurnCutHelp": "Hold and trace around any piece of damaged tissue.",
+  "UI_SM_BurnCutAfter": "Avoid healthy skin. Freed pieces lift away.",
+  "UI_SM_BurnCutSkin": "Cutting healthy tissue",
+  "UI_SM_BurnCutPieces": "Removed: %1/%2",
+  "UI_SM_Stabilize": "Stabilize",
+  "UI_SM_Stabilized": "Stabilized",
+  "UI_SM_Action_stabilize": "Secure the fracture with cloth. Basic support stops fracture damage but offers minimal improvement to healing or movement.",
+  "UI_SM_Help_stabilize": "Secure the fracture with cloth. Basic support stops fracture damage but offers minimal improvement to healing or movement."
 }

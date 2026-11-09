@@ -11,6 +11,9 @@ end
 M.antibiotics = {pillsPerItem=10, doseMinutes=12*60}
 
 function M.clamp(value, low, high) return math.max(low, math.min(high, value)) end
+function M.resetGeneration(state,index)
+    return state.nativeResets and state.nativeResets[index] or 0
+end
 function M.now() return getGameTime():getWorldAgeHours() * 60 end
 function M.option(key)
     -- Required procedures keep the minigames enabled even if the optional
@@ -84,6 +87,25 @@ local walkingCare={direct=true,adhesive=true,ordinary=true,pressure=true,tourniq
 function M.canWalkTreatment(doctor,patient,w,key,careful)
     return doctor==patient and w~=nil and not careful and walkingCare[key]==true and w.part<13
 end
+local function emptyDressing() return {kind="none",clean=1,saturation=0,security=1} end
+-- Dressing is regional: rebinding also restores shared references after a
+-- network copy or save/load, which may duplicate Lua tables by value.
+function M.bindDressings(state)
+    state.dressings=state.dressings or {}
+    for _,w in ipairs(state.injuries) do
+        if M.catalog[w.kind] and M.catalog[w.kind].open then
+            local dressing=state.dressings[w.part]
+            if not dressing then dressing=w.dressing or emptyDressing();state.dressings[w.part]=dressing end
+            w.dressing=dressing
+        end
+    end
+end
+function M.setDressing(state,index,dressing)
+    state.dressings=state.dressings or {};state.dressings[index]=dressing
+    for _,w in ipairs(state.injuries) do
+        if w.part==index and M.catalog[w.kind].open then w.dressing=dressing end
+    end
+end
 function M.state(player)
     local data = player:getModData()
     if isServer() and M.Net and M.Net.connections then
@@ -117,11 +139,59 @@ function M.state(player)
             end
         end
     end
+    M.bindDressings(state)
     M.patientByState[state]=player
     return state
 end
 function M.add(state, kind, part, severity, now, extra)
     assert(M.catalog[kind], "Unknown Survivor Medicine injury " .. tostring(kind))
+    local def=M.catalog[kind]
+    if def.open then
+        M.bindDressings(state)
+        for _,old in ipairs(state.injuries) do
+            if old.part==part and old.kind==kind then
+                local strength=severity or 1
+                local oldSeverity=old.severity or 1
+                local oldDays=old.recoveryDays or def.days*oldSeverity
+                local addedDays=extra and extra.recoveryDays or def.days*strength
+                local oldProgress=old.progress or 0
+                local oldUnhealed=oldSeverity*(1-(old.progress or 0))
+                -- Previous vessel control still helps the old damage, but it
+                -- cannot suppress bleeding from an entirely new injury.
+                if old.controlProgress and oldUnhealed+strength>0 then
+                    old.controlProgress=old.controlProgress*oldUnhealed/(oldUnhealed+strength)
+                end
+                old.severity=oldSeverity+strength
+                if old.nativeScale then old.nativeScale=old.nativeScale+40*strength end
+                -- Keep the unhealed share of the previous injury and add the
+                -- entire fresh injury; never reduce existing bleeding.
+                if old.recoveryDays or (extra and extra.recoveryDays) then
+                    old.recoveryDays=oldDays+addedDays
+                    old.progress=oldProgress*oldDays/old.recoveryDays
+                else
+                    old.progress=oldProgress*oldSeverity/old.severity
+                end
+                old.bleed=(old.bleed or 0)+def.bleed*strength
+                old.clot=0;old.created=now
+                old.contamination=math.max(old.contamination or 0,kind=="bite" and .65 or 0)
+                if state.examined then state.examined[old.id]=nil end
+                if old.stages then
+                    old.stages.close=nil;old.stages.dress=nil;old.stages.repair=nil;old.stages.control=nil
+                end
+                old.repaired=nil
+                if M.P and M.P.invalidate then
+                    for _,key in ipairs({"close","dress","repair","control"}) do M.P.invalidate(old,key) end
+                end
+                old.reopened=true
+                if old.dressing and old.dressing.kind~="none" then old.dressing.security=math.min(old.dressing.security or 1,.5) end
+                if extra then
+                    if extra.retained then old.retained=true end
+                    if extra.debris then old.debris=true end
+                end
+                return old
+            end
+        end
+    end
     local w = {id=state.nextId, kind=kind, part=part, severity=severity or 1,
         progress=0, created=now, bleed=M.catalog[kind].bleed * (severity or 1),
         contamination=kind=="bite" and .65 or 0, infection=0, clot=0, quality=.5, warned=false,
@@ -129,12 +199,24 @@ function M.add(state, kind, part, severity, now, extra)
     state.nextId = state.nextId + 1
     if extra then for key,value in pairs(extra) do w[key]=value end end
     table.insert(state.injuries,w)
+    if def.open then
+        state.dressings=state.dressings or {}
+        if not state.dressings[part] then state.dressings[part]=w.dressing end
+        w.dressing=state.dressings[part]
+    end
     return w
 end
 function M.removeInjury(state,index)
     local w=state.injuries[index]
     if state.examined then state.examined[w.id]=nil end
     table.remove(state.injuries,index)
+    if state.dressings and M.catalog[w.kind].open then
+        local keep=false
+        for _,other in ipairs(state.injuries) do
+            if other.part==w.part and M.catalog[other.kind].open then keep=true;break end
+        end
+        if not keep then state.dressings[w.part]=nil end
+    end
     return w
 end
 function M.find(state,id)

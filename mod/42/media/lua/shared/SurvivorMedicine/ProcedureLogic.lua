@@ -1,8 +1,9 @@
 local M=require "SurvivorMedicine/Procedures"
 local P=M.P
+local BurnCutting=M.BurnCutting or require "SurvivorMedicine/BurnCutting"
 local L={}
 P.Logic=L
-P.timingKinds={control=true,repair=true,suture=true,fracture=true,dress=true,test=true}
+P.timingKinds={control=true,repair=true,suture=true,fracture=true,test=true}
 local function clamp(x,a,b) return M.clamp(x,a,b) end
 local function distance(a,b) return math.sqrt((a.x-b.x)^2+(a.y-b.y)^2) end
 local function point(x,y) return {x=x,y=y} end
@@ -53,7 +54,7 @@ function L.new(work,traits,commit,fault)
         work.shallowSites=#work.units==0
     end
     if (work.kind=="control" or work.kind=="repair") and work.siteDepthVersion==nil then
-        work.siteDepthVersion=#work.units==0 and 3 or 1
+        work.siteDepthVersion=#work.units==0 and 4 or 1
     end
     if work.kind=="control" and work.singleVessel==nil then
         work.singleVessel=#work.units==0
@@ -62,6 +63,8 @@ function L.new(work,traits,commit,fault)
     local o={work=work,traits=traits,commit=commit,fault=fault,time=0,mouse=point(.5,.5),
         held=false,phase="place",covered={},travel=0,deviation=0,feedback=getText("UI_SM_334"),faultLock=0}
     setmetatable(o,{__index=L})
+    if work.burnCut then o.burn=BurnCutting.new(work.burnPart) end
+    if work.tissueCut then o.burn=BurnCutting.newWound(work,P) end
     o:reset()
     if not o.done and work.kind~="extract" and work.kind~="repair" and work.openingRequired then
         local region=P.region(work,2)
@@ -195,9 +198,6 @@ function L:configureChallenge()
     elseif k=="fracture" then
         self.hitRadius=.022;self.toolAngle=self.unit==1 and -.30 or self.unit==2 and .28 or self.unit==3 and .18 or 0
         self.tensionBand=self.unit==4 and {.49,.70} or nil
-    elseif k=="dress" then
-        self.hitRadius=.025;self.lane=.027+self.radius*.12
-        self.tensionBand=self.unit==5 and {.45,.72} or nil
     elseif k=="drain" then
         self.hitRadius=.018;self.lane=.011+self.radius*.10
         if self.unit==2 then self.phase="place" end
@@ -258,6 +258,7 @@ function L:reset()
         for i=1,self.work.total do
             if self.work.singleVessel then
                 local p=P.woundAt(self.work,.50)
+                if self.work.siteDepthVersion==4 then p.y=.255 end
                 self.objects[i]=point(p.x+(i==1 and -.024 or .024),p.y)
             else
                 local t=.12+.76*(i-.5)/self.work.total
@@ -312,16 +313,8 @@ function L:reset()
             p.x=p.x+(jitter(seed,i+31)-.5)*(p.right-p.left)*.65
             self.points[i]=p;self.cleanLoads[i]=1
         end
-    elseif k=="dress" then
-        local pad=P.dressingBounds(self.work)
-        if self.unit==1 then
-            local sourceX=math.min(.82,1-(pad.right-pad.left)/2-.025)
-            local sourceY=math.max(.3,(pad.bottom-pad.top)/2+.035)
-            self.points={point(sourceX,sourceY),point(pad.x,pad.y)}
-        elseif self.unit<5 then self.points=P.dressingWrap(self.work,self.unit-1)
-        else self.points={point(pad.x,pad.y)}; self.tensionBand={.5,.72} end
     end
-    self.tip=self.points[1] or point(.5,.5)
+    self.tip=self.burn and point(self.mouse.x,self.mouse.y) or self.points[1] or point(.5,.5)
     self:configureChallenge()
 end
 function L:bad(message,amount)
@@ -408,7 +401,9 @@ function L:controlHandle(rotation)
     -- mapping for the click handle so drawing and hit testing agree.
     local heading=target-math.pi*.5+((rotation or self.toolAngle)-target)*2
     local aspect=self.aspect or 1
-    local radius=math.max(.375,(source.y-.205+.06)/(.94*aspect))
+    local surface=self.work.siteDepthVersion==4 and .16 or .205
+    local base=self.work.siteDepthVersion==4 and .195 or .375
+    local radius=math.max(base,(source.y-surface+.06)/(.94*aspect))
     -- The handle target must remain inside the interactive field at shallow sites.
     radius=math.min(radius,math.max(.06,(source.y-.04)/aspect))
     return point(source.x+radius*math.cos(heading),source.y+radius*math.sin(heading)*aspect)
@@ -435,9 +430,6 @@ function L:route(t)
     if k=="suture" then a,b=pts[1],pts[2]
     elseif k=="control" then a,b=pts[2],pts[3]
     elseif k=="repair" and self.phase=="secure" then a,b=pts[3],pts[2]
-    elseif k=="dress" and self.unit>1 and self.unit<5 then
-        a,b=pts[1],pts[3]
-        return point(a.x+(b.x-a.x)*t,a.y+.035*math.sin(math.pi*t))
     elseif k=="isolate" and self.unit==3 then
         a,b=pts[1],pts[2];c=self.work.colonyLayout.transfer or point(.62,.34)
         local u=1-t
@@ -549,6 +541,12 @@ function L:press(x,y)
     if self.done or self.blocked then return end
     self.mouse=point(clamp(x,0,1),clamp(y,0,1));self:positionTip()
     local k=self.work.kind
+    if self.burn then
+        if self.burn.finished then return end
+        BurnCutting.release(self.burn)
+        self.held=true;self.last=point(self.tip.x,self.tip.y);self.feedback=nil
+        return
+    end
     self:pointerOrientation()
     if self.phase=="retract" then
         if distance(self.tip,self.retractPoints[1])<=.04 then self.held=true;self.feedback=nil end
@@ -621,7 +619,7 @@ function L:press(x,y)
     if k=="isolate" and self.unit==1 then
         self.cutAngle=angle(point(0,0),point((self.tip.x-self.work.colonyLayout.center.x)/.037,(self.tip.y-self.work.colonyLayout.center.y)/.066))
     end
-    if k=="fracture" and self.unit==4 or k=="dress" and self.unit==5 then
+    if k=="fracture" and self.unit==4 then
         self.held=false;self.phase="tension";self.tension=.1;self.stable=0
     end
 end
@@ -630,6 +628,22 @@ function L:move(x,y)
     local previousMouse=self.mouse
     self.mouse=point(clamp(x,0,1),clamp(y,0,1));self:positionTip()
     local k=self.work.kind
+    if self.burn then
+        if self.held and self.last then
+            local a=self.last;local b=point(self.tip.x,self.tip.y)
+            local removed,damage=BurnCutting.cut(self.burn,a,b)
+            for _,i in ipairs(removed) do self.burn.pieces[i].removedAt=self.time end
+            self.burnSkinFault=(self.burnSkinFault or 0)+damage
+            if self.burnSkinFault>=.035 then
+                self.burnSkinFault=0;self:bad(getText("UI_SM_BurnCutSkin"),.35)
+            end
+            if self.burn.finished then
+                self.held=false;self.burnFinishAt=self.time+.65
+            end
+        end
+        self.last=point(self.tip.x,self.tip.y)
+        return
+    end
     self:pointerOrientation()
     if self.phase=="retract" then
         if self.held then
@@ -713,7 +727,7 @@ function L:move(x,y)
         if self:near(self.points[4],.035) then self.held=false;self:accept(clamp(1-.4*self.deviation/self.lane-.15*self.resistance,.3,1)) end
         return
     end
-    if k=="repair" and self.phase~="secure" or k=="fracture" and self.unit<4 or k=="dress" and self.unit==1 then
+    if k=="repair" and self.phase~="secure" or k=="fracture" and self.unit<4 then
         return -- alignment and placement are checked on release
     end
     if k=="reduce" then
@@ -735,8 +749,6 @@ function L:move(x,y)
         if finished then self.held=false;self.phase="lift" end
     elseif k=="suture" or k=="control" or k=="repair" then
         if finished then self.needleReady=true end
-    elseif k=="dress" then
-        self.covered[1]=self.traceProgress>.05;self.covered[2]=self.traceProgress>.5;self.covered[3]=finished
     elseif k=="drain" and finished then
         self.held=false
         if self.unit~=2 then self:accept(clamp(1-.4*self.deviation/self.lane,.3,1))
@@ -748,6 +760,7 @@ end
 function L:release(x,y)
     if self.done or self.blocked then return end
     self.mouse=point(clamp(x,0,1),clamp(y,0,1));self:positionTip()
+    if self.burn then self.held=false;self.last=nil;BurnCutting.release(self.burn);return end
     if self.phase=="retract" then
         if not self.held then return end
         self.held=false
@@ -795,15 +808,11 @@ function L:release(x,y)
         if self.cutCompletion>.15 then self.phase="lift" end
         return
     end
-    if k=="fracture" or k=="dress" and self.unit==1 then
+    if k=="fracture" then
         local off=distance(self.tip,self.points[2]);local span=distance(self.points[1],self.points[2])
         local angular=(k=="fracture") and angleError(self.toolAngle,0) or 0
         if self.travel<span*.8 or off>self.hitRadius or angular>.12+self.radius then self:bad(getText("UI_SM_ChallengeAlignment"),.4);return end
         self:accept(clamp(1-off/self.hitRadius*.3-angular*.5,.3,1));return
-    end
-    if k=="dress" then
-        if not self.covered[3] then self:bad(getText("UI_SM_517"),.3);return end
-        self:accept(clamp(1-.4*self.deviation/self.lane,.3,1))
     end
 end
 
@@ -842,6 +851,12 @@ function L:update(dt)
     dt=math.max(0,math.min(dt,limit));self.time=self.time+dt
     self.faultLock=math.max(0,self.faultLock-dt);self:positionTip()
     if self.done or self.blocked or dt<=0 then return end
+    if self.burn then
+        if self.burnFinishAt and self.time>=self.burnFinishAt then
+            self.burnFinishAt=nil;self:accept(BurnCutting.quality(self.burn))
+        end
+        return
+    end
     self:pointerOrientation()
     self.challengeDt=dt;local k=self.work.kind
     if k=="clean" then self:irrigate(dt);return end

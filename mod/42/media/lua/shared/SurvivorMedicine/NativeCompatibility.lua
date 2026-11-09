@@ -1,10 +1,9 @@
 local M=require "SurvivorMedicine/Simulation"
-local N={installed=false}
+local N={installed=false,fractureWrites=setmetatable({},{__mode="k"})}
 M.Native=N
 
--- The Lua-facing view can describe our wounds without writing Java's injury
--- clocks. Java DamageUpdate must continue to see cleared clocks, otherwise
--- vanilla health loss and healing run in parallel with our physiology.
+-- Lua-facing getters expose detailed wounds to other mods. The native bridge
+-- maintains Java wound clocks in single-player and authoritative multiplayer.
 local getters={"HasInjury","getDeepWoundTime","getScratchTime","getCutTime","getBiteTime",
     "getBurnTime","getFractureTime","getBleedingTime","getStitchTime","haveBullet","haveGlass",
     "isDeepWounded","deepWounded","scratched","isCut","bitten","isBurnt","bleeding","stitched",
@@ -19,6 +18,24 @@ function N.read(part,name,...)
     -- otherwise the importer would turn its own read model into new wounds.
     local fn=N.part and N.part[name] or part[name]
     return fn(part,...)
+end
+
+-- Remote clients may receive the authoritative medical mirror without a
+-- native fracture packet for another player. Keep the owning player's Java
+-- timer authoritative, but expose the mirrored fracture to remote Lua readers.
+local function supportItem(native,w)
+    if not w.supported then return native end
+    if native and native~="" then return native end
+    if w.supportMaterial then return w.supportMaterial end
+    if w.supportType and w.supportType~="SurvivorMedicine.StabilizationWrap" then return w.supportType end
+    return ""
+end
+function N.remoteFracture(name,native,w)
+    if name=="getFractureTime" then return (w.nativeInitial or 0)*(1-(w.progress or 0)) end
+    if name=="isSplint" then return w.supported==true end
+    if name=="getSplintFactor" then return w.supported and (w.nativeSupportFactor or 0) or 0 end
+    if name=="getSplintItem" then return w.supported and supportItem(w.nativeSupportItem,w) or nil end
+    return native
 end
 
 -- Our own health display keeps native health separate from the blood bars.
@@ -39,7 +56,7 @@ end
 local function timer(w)
     -- A vanilla-style remaining-severity value, not our game-minute healing
     -- duration. Consumers commonly test >0 or derive a relative injury burden.
-    return math.max(0,1-w.progress)*40*w.severity
+    return math.min(100,math.max(0,1-w.progress)*(w.nativeScale or 40*w.severity))
 end
 
 function N.project(state,index)
@@ -64,11 +81,15 @@ function N.project(state,index)
                 view.getLastTimeBurnWash=w.burnWashReference or 0
             end
             if w.kind=="burn" then view.isNeedBurnWash=view.isNeedBurnWash or M.burnNeedsWash(w) end
-            if field then view[field]=math.max(view[field],remaining) end
+            local closedDeep=(w.kind=="deep" or w.kind=="gunshot") and w.stages.close
+            if field and not w.nativeFracture and not closedDeep then view[field]=math.max(view[field],remaining) end
             if w.retained then
                 if w.debris then view.haveGlass=true else view.haveBullet=true end
             end
-            if w.stages.close and remaining>0 then view.getStitchTime=math.max(view.getStitchTime,remaining) end
+            if w.stages.close and remaining>0 then
+                local age=1+49*M.clamp(w.progress,0,1)
+                view.getStitchTime=view.getStitchTime>0 and math.min(view.getStitchTime,age) or age
+            end
             local bleed=M.bleedRate(w,false,state)
             -- External readers cannot bandage internal bleeding. Keep that
             -- distinction rather than projecting it as a fresh surface wound.
@@ -97,8 +118,8 @@ local function combine(name,native,view)
     if name=="bandaged" then return projected end
     if (name=="isNeedBurnWash" or name=="getLastTimeBurnWash") and view.isBurnt then return projected end
     if name=="isBandageDirty" and view.bandaged then return projected end
-    if name=="isSplint" then return projected end
-    if name=="getSplintFactor" then return projected end
+    if name=="isSplint" then return native or projected end
+    if name=="getSplintFactor" then return math.max(native,projected) end
     if type(projected)=="boolean" then return native or projected end
     if type(projected)=="number" then
         if name=="getBandageLife" and view.bandaged then return projected end
@@ -107,21 +128,93 @@ local function combine(name,native,view)
     if name=="getBandageType" and view.bandaged then return projected or native end
     if name=="getSplintItem" then
         if view.isSplint then return projected or native end
-        return nil
+        return native~="" and native or nil
     end
     return native
 end
 
 -- Native infection is a region-wide value. A reduction applies the same
 -- absolute change to each open wound, preserving their relative infection.
-function N.adjustInfection(state,index,delta)
+function N.infectionTargets(state,index)
+    local targets={}
     for _,w in ipairs(M.onPart(state,index)) do
-        if M.catalog[w.kind].open then w.infection=M.clamp(w.infection+delta/100,0,1) end
+        if M.catalog[w.kind].open and w.infection>0 then
+            targets[#targets+1]={id=w.id,scale=w.nativeScale or 40*w.severity,level=w.infection}
+        end
     end
+    return targets
+end
+function N.adjustInfection(state,index,delta,targets)
+    local expected
+    if targets then expected={};for _,target in ipairs(targets) do expected[target.id]=target end end
+    for _,w in ipairs(M.onPart(state,index)) do
+        local target=expected and expected[w.id]
+        if M.catalog[w.kind].open and (not expected or (target
+            and math.abs((w.nativeScale or 40*w.severity)-target.scale)<=.001
+            and w.infection<=target.level+.001)) then
+            w.infection=M.clamp(w.infection+delta/100,0,1)
+        end
+    end
+end
+-- Apply a native timer change only to the unique detailed wound represented
+-- by that regional clock. Tied contributors cannot be distinguished safely.
+function N.adjustTimer(state,index,getter,delta,expectedId,expectedScale)
+    local selected,best,ties=nil,nil,0
+    for _,w in ipairs(M.onPart(state,index)) do
+        local stitched=getter=="getStitchTime"
+        local matches=stitched and w.stages.close or (not stitched and injuryClocks[w.kind]==getter
+            and not (getter=="getDeepWoundTime" and w.stages.close))
+        if matches then
+            local score=stitched and w.progress or math.min(100,math.max(0,1-w.progress)*(w.nativeScale or 40*w.severity))
+            local better=best==nil or (stitched and score<best-.0001) or (not stitched and score>best+.001)
+            if better then selected,best,ties=w,score,1
+            elseif math.abs(score-best)<=(stitched and .0001 or .001) then ties=ties+1 end
+        end
+    end
+    if not selected or ties~=1 or (expectedId and selected.id~=expectedId) then return false end
+    local woundScale=selected.nativeScale or 40*selected.severity
+    if expectedScale and math.abs(woundScale-expectedScale)>.001 then return false end
+    local scale=getter=="getStitchTime" and 49 or woundScale
+    if scale<=0 then return false end
+    selected.progress=M.clamp(selected.progress+delta/scale,0,1)
+    return true,selected.id,woundScale
 end
 local function reset(player,index)
     local state=player:getModData().SurvivorMedicine
     if not state then return end
+    state=M.state(player)
+    if not isClient() then
+        state.nativeResets=state.nativeResets or {}
+        if index==nil then
+            for part=0,16 do state.nativeResets[part]=M.resetGeneration(state,part)+1 end
+        else state.nativeResets[index]=M.resetGeneration(state,index)+1 end
+    end
+    -- A heal can be followed immediately by a new injury before the next
+    -- observation. Discard the old baseline so that injury is not missed.
+    if M.NativeWounds then
+        if index==nil then M.NativeWounds.forget(player) else M.NativeWounds.forgetPart(player,index) end
+    end
+    if M.Compensation and M.Compensation.forget then M.Compensation.forget(player) end
+    if isClient() and M.Net and M.Net.clients then
+        local record=M.Net.clients[player:getPlayerNum()]
+        if record and record.nativeParts then
+            if index==nil then record.nativeParts={} else record.nativeParts[index]=nil end
+        end
+        if record and record.fractureGuards then
+            if index==nil then record.fractureGuards={} else record.fractureGuards[index]=nil end
+        end
+        if record and record.nativePending then
+            for i=#record.nativePending,1,-1 do
+                if index==nil or record.nativePending[i].part==index then table.remove(record.nativePending,i) end
+            end
+        end
+        for _,key in ipairs({"SM_TimerAdjustments","SM_InfectionAdjustments","SM_NativeEffects"}) do
+            local adjustments=player:getModData()[key] or {}
+            for sequence,change in pairs(adjustments) do
+                if index==nil or change.part==index then adjustments[sequence]=nil end
+            end
+        end
+    end
     local rt=M.runtimeFor(player)
     local action=rt.action
     local target=action and M.find(state,action.id)
@@ -130,9 +223,7 @@ local function reset(player,index)
     if index==nil or (pressure and pressure.part==index) then rt.pressure=nil;rt.pressureOwner=nil end
     if index==nil then
         for i=#state.injuries,1,-1 do M.removeInjury(state,i) end
-        state.tourniquets={};state.examined={}; state.blood=100; state.cells=100; state.sepsis=0
-        state.doses={}; state.lastDose=-100000; state.antibioticCourse=0; state.coldExposure=0
-        state.cooling={};state.tourniquetStrain={}
+        N.resetSystemic(player)
         state.ownedPain={}; state.ownedStiffness={}; state.last=M.now()
         rt.pain={}; rt.stiffness={}; rt.health={}; rt.impact=nil
     else
@@ -157,12 +248,41 @@ local function reset(player,index)
     if info and info.healthView and info.healthView.listbox then info.healthView:updateBodyPartList() end
 end
 
+-- Vanilla's full-body admin cheat restores each part separately. This helper
+-- resets the systemic model without repeating those native part operations.
+function N.resetSystemic(player)
+    local state=player:getModData().SurvivorMedicine
+    if not state then return end
+    state=M.state(player)
+    state.tourniquets={};state.examined={};state.blood=100;state.cells=100;state.sepsis=0
+    state.doses={};state.lastDose=-100000;state.antibioticCourse=0;state.coldExposure=0
+    state.cooling={};state.tourniquetStrain={}
+    local rt=M.runtimeFor(player)
+    rt.pressure=nil;rt.pressureOwner=nil;rt.impact=nil
+end
+
 function N.install(player)
     if N.installed or not M.enabled or not (isServer() or player:isLocalPlayer() or (M.Net and M.Net.hasState(player))) then return end
     local body=player:getBodyDamage()
     local parts=body:getBodyParts()
     local methods=getmetatable(parts:get(0)).__index
     local bodyMethods=getmetatable(body).__index
+    local setFractureTime=methods.setFractureTime
+    methods.setFractureTime=function(part,...)
+        local result=setFractureTime(part,...)
+        N.fractureWrites[part]=(N.fractureWrites[part] or 0)+1
+        return result
+    end
+    -- Mods can create a fracture directly without setting the timer or
+    -- emitting a player-damage event (for example, a scenario initializer).
+    local generateFracture=methods.generateFractureNew
+    if type(generateFracture)=="function" then
+        methods.generateFractureNew=function(part,...)
+            local result=generateFracture(part,...)
+            N.fractureWrites[part]=(N.fractureWrites[part] or 0)+1
+            return result
+        end
+    end
     N.part={}
     for _,name in ipairs(getters) do
         assert(type(methods[name])=="function","Survivor Medicine: missing BodyPart getter "..name)
@@ -249,8 +369,10 @@ function N.install(player)
                 elseif owner:isLocalPlayer() and M.Net and M.Net.hasState(owner) and M.Net.reportInfectionReduction then
                     -- Update the local mirror immediately so repeated native
                     -- setters see the last applied value while the server replies.
-                    N.adjustInfection(state,index,delta)
-                    M.Net.reportInfectionReduction(owner,index,part,delta);handled=true
+                    local targets=N.infectionTargets(state,index)
+                    N.adjustInfection(state,index,delta,targets)
+                    if #targets>0 then M.Net.reportInfectionReduction(owner,index,part,delta,targets) end
+                    handled=true
                 end
                 if handled then
                     -- The input was based on our projected region value, not
@@ -281,21 +403,38 @@ function N.install(player)
             local owner,state=owned(part)
             if not owner then return native end
             local index=part:getIndex()
+            if name=="getFractureTime" or name=="isSplint" or name=="getSplintFactor" or name=="getSplintItem" then
+                for _,w in ipairs(state.injuries) do
+                    if w.part==index and w.nativeFracture then
+                        if isClient() and not owner:isLocalPlayer() then return N.remoteFracture(name,native,w) end
+                        if name=="getSplintItem" then return supportItem(native,w) end
+                        return native
+                    end
+                end
+                -- A fresh remote mirror is authoritative even when the
+                -- fracture was removed. Do not retain an old native splint;
+                -- other supported injuries can still project their support.
+                if isClient() and not owner:isLocalPlayer() then
+                    if name=="getFractureTime" then return 0 end
+                    return N.project(state,index)[name]
+                end
+            end
             for _,w in ipairs(state.injuries) do
                 if w.part==index then return combine(name,native,N.project(state,index)) end
             end
+            if name=="getSplintItem" and native=="" then return nil end
             return native
         end
     end
     methods.RestoreToFullHealth=function(part,...)
-        local result=N.partRestore(part,...)
         local owner=owned(part)
+        local result=N.partRestore(part,...)
         if owner then reset(owner,part:getIndex()) end
         return result
     end
     bodyMethods.RestoreToFullHealth=function(damage,...)
-        local result=N.bodyRestore(damage,...)
         local owner=owned(damage)
+        local result=N.bodyRestore(damage,...)
         if owner then reset(owner) end
         return result
     end

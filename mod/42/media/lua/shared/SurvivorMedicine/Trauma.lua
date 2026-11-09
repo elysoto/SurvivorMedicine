@@ -4,6 +4,7 @@ function M.recordImpact(player,source,amount)
     -- OnPlayerGetDamage is also raised for hit zombies and mod NPCs (e.g.
     -- Bandits); only a real player has the player-only methods used below.
     if not instanceof(player,"IsoPlayer") then return end
+    if M.Compensation then M.Compensation.noteDamage(player) end
     if isClient() and player:isLocalPlayer() then
         if source=="WEAPONHIT" or source=="FALLDOWN" then M.Net.request(player,"impact",{source=source,amount=amount}) end
         return

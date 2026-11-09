@@ -39,7 +39,7 @@ function A:new(player,id,key,careful,patient,material)
     -- LuaTimedActionNew advances at GameTime multiplier per update (48 units/s
     -- at 1x). This is unrelated to the sandbox's game-minutes-per-day setting.
     -- Native -1 is an indefinite action, completed only by finished work.
-    o.maxTime=(key=="direct" or isClient() or o.careful) and -1 or M.T.duration(player,key,false,w,M.T.plan(player,key,M.T.activeWork(w,key),nil,nil,material))*48
+    o.maxTime=(key=="direct" or isClient() or o.careful) and -1 or M.T.duration(player,key,false,w,M.T.plan(player,key,M.T.activeWork(w,key),nil,nil,material,w))*48
     return o
 end
 function A:patientAvailable()
@@ -64,11 +64,11 @@ end
 -- and feet. Every treatment key must be listed here; startTreatmentAnim errors
 -- on an unmapped key rather than guess. SMTreat also needs BandageType.
 M.treatmentAnim={
-    adhesive="SMTreat",ordinary="SMTreat",pressure="SMTreat",packing="SMTreat",tourniquet="SMTreat",remove="SMTreat",release="SMTreat",dress="SMTreat",
+    adhesive="SMTreat",ordinary="SMTreat",pressure="SMTreat",packing="SMTreat",tourniquet="SMTreat",remove="SMTreat",release="SMTreat",
     close="SMSew",repair="SMSew",rework="SMSew",
     extract="SMHandwork",debride="SMHandwork",explore="SMHandwork",control="SMHandwork",drain="SMHandwork",reduce="SMHandwork",warm="SMHandwork",
     wash="SMApply",washSoap="SMApply",disinfect="SMApply",iodine="SMApply",clean="SMApply",
-    elastic="SMTie",sling="SMTie",support="SMTie",unsupport="SMTie",cast="SMTie",uncast="SMTie",
+    elastic="SMTie",sling="SMTie",stabilize="SMTie",support="SMTie",unsupport="SMTie",cast="SMTie",uncast="SMTie",
     plantain="SMGrind",garlic="SMGrind",comfrey="SMGrind",
     examine="SMExamine",
     direct="SMPress",
@@ -117,7 +117,7 @@ function A:checkpoint(score)
     if not ok then self:forceStop(); return false end
     -- Supplies are re-evaluated at checkpoints. Keep the next fragment's
     -- illustrated instrument in sync if the available tool has changed.
-    self.plan=M.T.plan(self.character,self.key,self.work,nil,nil,self.material)
+    self.plan=M.T.plan(self.character,self.key,self.work,nil,nil,self.material,M.find(M.state(self.patient),self.id))
     M.Audio.play(self.character,"checkpoint")
     if #self.work.units==self.work.total then self.committed=true end
     return true
@@ -485,7 +485,6 @@ local GROUP_ICONS={bandage="ordinary",clean="clean",topical="plantain",wash="was
 local GROUPED={
     adhesive={"bandage",false},ordinary={"bandage","UI_SM_MenuOrdinary"},pressure={"bandage","UI_SM_320"},packing={"bandage","UI_SM_301"},
     tourniquet={"bandage","UI_SM_474"},release={"bandage","UI_SM_344"},remove={"bandage","UI_SM_348"},
-    dress={"bandage","UI_SM_156"},
     wash={"clean","UI_SM_MenuWater",false,"wash"},washSoap={"clean","UI_SM_MenuWaterSoap",false,"wash"},clean={"clean","UI_SM_MenuIrrigate"},
     support={"support","UI_SM_424",true},reduce={"reduce","UI_SM_340",true},extract={"extract","UI_SM_351",true},
     drain={"drain","UI_SM_120",true},debride={"debride","UI_SM_347",true},control={"control","UI_SM_093",true},
@@ -549,7 +548,7 @@ function M.treatmentTooltip(player,w,key,careful,ok,reason,patient,material)
             if key=="washSoap" then lines[#lines+1]=getText("UI_SM_TipSoap") end
         end
         for _,need in ipairs(def.materials or {}) do
-            local count=math.max(0,need[2]-(paid[need[1]] or 0))
+            local count=math.max(0,(key=="stabilize" and M.T.stabilizationCount(w) or need[2])-(paid[need[1]] or 0))
             if key=="tourniquet" and M.T.improvisedTourniquet(material) then count=M.T.tourniquetCount(material) end
             if count>0 then lines[#lines+1]=((need[1]=="dressing" and material) and getItemName(material) or M.materialName(need[1])).." x"..count end
         end

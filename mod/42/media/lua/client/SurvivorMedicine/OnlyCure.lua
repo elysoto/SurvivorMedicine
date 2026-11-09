@@ -157,11 +157,13 @@ function C.install()
         if not owns(self.patientPl) then return damage(self,...) end
         local p=self.patientPl;local state=M.state(p)
         local index=BodyPartType.ToIndex(BodyPartType[C.Static.LIMBS_ADJACENT_IND_STR[self.limbName]])
-        M.importPart(p,state,index,M.now());local first=state.nextId
+        M.importPart(p,state,index,M.now())
         local result=damage(self,...)
         M.importPart(p,state,index,M.now())
         for _,w in ipairs(M.onPart(state,index)) do
-            if w.id>=first and w.kind=="deep" then C.mark(p,self.limbName,w,C.controller(p));break end
+            -- A stump injury merges with an existing deep wound in this body
+            -- part, so its record does not necessarily receive a new ID.
+            if w.kind=="deep" then C.mark(p,self.limbName,w,C.controller(p));break end
         end
         return result
     end
@@ -180,6 +182,24 @@ function C.install()
         local state=M.state(player);local index=BodyPartType.ToIndex(BodyPartType[limb])
         M.importPart(player,state,index,M.now())
         during(player,limb)
+        if M.NativeWounds and not isClient() and not isServer() then
+            local part=player:getBodyDamage():getBodyParts():get(index)
+            local snapshot=M.NativeWounds.read(part)
+            local rt=M.runtimeFor(player);rt.tocSaw=rt.tocSaw or {}
+            local w=rt.tocSaw[limb] and M.find(state,rt.tocSaw[limb])
+            if not w then
+                local previous
+                for _,existing in ipairs(M.onPart(state,index)) do
+                    if existing.kind=="cut" then previous=existing.nativeScale or 40*existing.severity;break end
+                end
+                w=M.add(state,"cut",index,M.clamp(snapshot.cut/40,.6,1.6),M.now())
+                w.nativeScale=(previous or 0)+math.max(snapshot.cut,24)
+                rt.tocSaw[limb]=w.id
+            end
+            w.clot=0
+            M.NativeWounds.projectOne(player,state,index)
+            return
+        end
         local snapshot=M.capture(player:getBodyDamage():getBodyParts():get(index))
         if not snapshot then return end
         local rt=M.runtimeFor(player);rt.tocSaw=rt.tocSaw or {}

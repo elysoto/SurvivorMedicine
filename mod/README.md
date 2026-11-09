@@ -9,10 +9,19 @@ Restart Project Zomboid after installing or updating. Enable Survivor Medicine
 on an isolated test world before using it in a valued save. The development
 installation does not change original saves, Workshop files, or mod selections.
 
-The mod owns ongoing wound progression, blood loss, red-cell recovery,
-contamination, wound infection, sepsis and treatment. Acute injury damage and
-Knox infection remain separate. There is no health floor, godmode, automatic
-health refund, or periodic full heal. Antibiotics do not cure zombification.
+The mod owns wound recovery, blood loss, red-cell recovery, contamination,
+wound infection, sepsis and treatment. Native wound timers and fractures remain
+active so the game's movement, combat, animation and pain effects can use them.
+The mod conservatively compensates estimated ongoing native wound damage and
+unsplinted fracture damage at rest. It preserves acute hits and leaves fracture
+damage during use; uncertain updates may retain a small amount of native damage.
+There is no health floor, godmode or periodic full heal. Antibiotics do not cure
+zombification.
+
+Vanilla exposes a single deep-wound timer and retained-bullet flag per body
+part. If another penetrating wound occurs while a bullet remains in that part,
+the available state may not distinguish a second gunshot from another deep
+wound, and the new injury can be classified as a gunshot.
 
 In multiplayer, examine another player through the native Medical Check / Health
 interface. The same injury buttons, treatment menus and optional Careful minigames
@@ -26,7 +35,8 @@ its pressure. Receiving care does not replace the action a character performs
 on somebody else, and delayed cleanup cannot clear a newer treatment.
 Cooperative care checks that the patient is alive, nearby and stationary. Quick
 completion rechecks these conditions before paying supplies; already completed
-Careful work remains saved when care is interrupted. Single-player production
+Careful work remains saved when care is interrupted, except that new
+debridement procedures restart their cuts. Single-player production
 follows B42's perform-before-complete lifecycle, with cancellation kept separate
 from presentation cleanup so Quick jobs can finish and spend supplies once.
 Direct pressure is indefinite. Toggle-off and handoffs retire the actual native
@@ -81,9 +91,10 @@ startup; single-player still uses its existing local treatment path.
 
 - The server owns medical progression, blood, infection, doses, treatment results
   and saved procedure checkpoints. Clients render the interface and minigames.
-- Native hits/crash injuries are observed by the owning client, retained in an
-  acknowledged outbox and imported once on the server. Distinct injuries arriving
-  out of order are retained. Immediate native hit damage is preserved.
+- The server observes native injuries and owns damage compensation. Clients
+  report unresolved local injuries through an acknowledged outbox; matching
+  server echoes are deduplicated and out-of-order reports are retained. A heal
+  invalidates older reports for the affected body part. Immediate hits remain.
 - The server checks treatment stage, distance, movement, supplies, Quick duration
   and checkpoint sequence. Supplies are spent from the doctor's inventory,
   including nested containers. Retried completions cannot spend them twice.
@@ -107,10 +118,10 @@ medicine, surgery, reconnects and interruptions before adopting it on a valued
 multiplayer world.
 
 The compatible-mod list below describes the existing single-player integrations.
-It does not certify those combinations in multiplayer. In particular, The Only
-Cure+ surgical adapter and callback-based bath recovery remain single-player
-integrations; do not assume that their specialized medical effects work in MP.
-Client-only external healing/reset effects need their own authority-aware route.
+It does not certify those combinations in multiplayer. The Only Cure+ surgical
+adapter remains a single-player integration. Registered external wound-timer,
+infection, burn-wash and herbal-compress adjustments have multiplayer transport, but complete third-party
+mod interactions have not been verified in multiplayer.
 
 ## Health interface
 
@@ -214,11 +225,12 @@ heals and is removed. Poor work slows healing; it does not permanently block it.
 
 ## Bleeding and dressings
 
-Each wound owns its dressing, condition and paid treatment progress. Duplicate
-injuries on a region are numbered (Gunshot 1, Gunshot 2); the main and Mini Health
-figures show a count marker for multiple known wounds. Unknown internal injuries
-are excluded from figure counts. Applying or removing a dressing in our menus
-changes only the selected wound. A new hit does not inherit an existing dressing.
+Each body part has one wound of each type; another wound of the same type worsens
+the existing one. Different wound types can coexist with a fracture. Open wounds
+on a body part share one dressing, its condition and its supplies. Applying or
+removing it covers or uncovers the whole region once. Its bleeding reduction and
+absorbency are shared across the covered wounds. Surgical progress remains tied
+to the individual wound.
 
 At default settings, dressing capacity subtracts blood points per minute:
 ordinary 0.05, pressure 0.2, packing 0.4. Continuous held pressure adds 0.3 on
@@ -253,8 +265,8 @@ location and severity. Clotting builds a fixed bleeding reduction of 0.001 per
 minute, applied alongside dressing and held-pressure capacity. There is no flow
 cutoff: a small wound seals sooner because it needs less total reduction.
 Clotting runs at full speed at 50% blood or above; below that, its speed is blood
-divided by 50, with a 25% minimum. Exertion halves clot growth rather than stopping
-it. Tourniquets pause new clotting and preserve existing clots; internal bleeding
+divided by 50, with a 25% minimum. Exertion halves clot growth for major wounds;
+scratches and lacerations clot normally. Tourniquets pause new clotting and preserve existing clots; internal bleeding
 does not clot. Infection still slows tissue/red-cell recovery, not clot formation
 or existing clot strength. Existing wound records and clots remain usable without
 a save migration; the new base rates apply to newly created wounds.
@@ -338,9 +350,9 @@ keeps rinsing active while held; releasing one does not cancel the other. First 
 buildup and widens its safe band. Excess pressure causes modest local trauma
 and lowers quality. There are no repeat dirt waves.
 
-Bleeding-control timing slows with First Aid (1.8 sweeps/second at level 0,
-1.0 at level 10). Per-frame advancement is bounded to avoid jumps after slow
-frames. The wound camera is capped at 1.4x and fits all active targets.
+Timing bars use a steady two-second round trip. Higher First Aid widens the
+successful timing zones, and per-frame advancement is bounded to avoid jumps
+after slow frames. Bleeding control frames the active wound and tool targets.
 
 Space-based procedures temporarily suppress the treating player's native
 hand-to-hand input so a timing press or irrigation hold cannot also shove and
@@ -355,8 +367,9 @@ Alcohol and iodine reduce contamination and protect for 3 and 6 hours
 respectively. Alcohol causes more temporary soreness. Protection slows new
 contamination/infection growth; it does not remove dead tissue or an abscess.
 Plantain supports recovery, garlic helps uncomplicated local infection, and
-comfrey supports fracture recovery. Topical effects last 12 hours, refresh
-rather than stack, and do not provide systemic antibiotic coverage.
+comfrey supports fracture recovery through vanilla's comfrey factor. Other
+topical effects last 12 hours, refresh rather than stack, and do not provide
+systemic antibiotic coverage.
 
 Inflamed is the early infection-meter warning, not a separate simulation of
 normal healing inflammation. Infection and Spreading infection indicate more
@@ -365,6 +378,10 @@ and necrosis. Drainage opens an abscess and leaves packing; irrigate the cavity
 before closure. Debridement removes dead tissue. Persistent sources can defeat
 antibiotics until the source is treated. Sepsis requires systemic treatment.
 
+Fractures use the native fracture timer, movement and combat effects, healing,
+and unsplinted damage. Stabilize a limb fracture with one cloth on a hand,
+forearm or foot, or two on an upper arm, thigh or shin. This is minimal native
+support: it stops unsplinted fracture damage but heals at the untreated rate.
 Elastic support treats sprains. Slings support arm injuries but do not replace
 rigid fracture support. Splints and improvised supports retain their selected
 material and alignment quality. Casts require a suitably aligned rigid splint
@@ -433,13 +450,19 @@ resume while walking. Return requests are transient and are not saved.
 
 Closing a procedure board or
 pressing Escape stops it. Completed checkpoints, grades and spent supplies stay
-saved; continuation does not charge them twice. Switching unfinished work to
+saved; continuation does not charge them twice. New debridement procedures use one final
+checkpoint: interrupted cuts restart, while pain or bleeding from a mistake
+still affects the patient. Older partially completed procedures keep their saved
+checkpoints. Switching unfinished work to
 Quick completes only the remaining portion. Native completion callbacks cannot
 double-apply treatment or spend another set of supplies.
 
 Careful games cover bleeding control, extraction,
 debridement, tissue repair, closure, irrigation, abscess drainage, reduction,
-fracture alignment, dressing, colony isolation and batch assay. Instruments,
+fracture alignment, colony isolation and batch assay. Careful debridement
+uses region-specific illustrations: trace tissue edges in any order, and shared
+cuts count for both pieces. First Aid steadies the blade; cutting healthy skin
+causes pain and light bleeding. Instruments,
 wound profiles, stitch locations and orthopedic scenes match the procedure.
 Joint reduction has shoulder, elbow, wrist, hip, knee and ankle variants.
 Extraction uses a layered cutaway and a dashed channel for controlled insertion
@@ -551,8 +574,8 @@ previews; a full mod-list trial in a live world is still required.
 |---|---|
 | Antibodies (lgd_antibodies) | Dedicated adapter projects our wounds/treatment into its read model. Knox immunity/cure remains separate from bacterial wound infection. |
 | Hardship: Inertia (HardshipInertia) | Dedicated leg-injury adapter; avoids counting projected/native leg injuries twice. |
-| Working Seatbelt (WorkingSeatbelt) | Raw native fracture snapshots preserve crash protection without reimporting existing projected fractures. |
-| Proper Vehicle Injuries MP (ProperVehicleInjuriesMP), downloaded 42.21 branch | Collision adapter imports newly generated wounds and the source's applicable recovery baselines. Only single-player use is supported by Survivor Medicine. Known upstream helmet/duration problems are not fixed here. |
+| Working Seatbelt (WorkingSeatbelt) | Fractures stay native so crash protection reads the real fracture timer. |
+| Proper Vehicle Injuries MP (ProperVehicleInjuriesMP), 42.21 branch v4.0.1 | The collision adapter imports newly generated wounds and applicable recovery baselines. Detached tests exercise the installed collision handler and Working Seatbelt interaction; live gameplay has not been verified. Only single-player use is supported by Survivor Medicine. Known upstream helmet/duration problems are not fixed here. |
 | Medicine Moodles (MedicineMoodlesB42) | Antibiotic duration and strength reflect our independently expiring doses. Other medicine moodles retain their own behavior. |
 | Nested Health Info (NestedHealthInfo) | Our local-player rows provide the nested view and avoid duplicate drawing; other patients/disabled behavior keep the captured original methods. Optional/redundant for our own player. |
 | Mini Health Plus (MiniHealthPlus) | Native treatment-menu bridge; its display yields to our widget while enabled and returns when our widget is disabled. |
@@ -658,13 +681,15 @@ is also an overlapping medical system and is not a supported combination, even
 though the legacy iMeds ID is not part of that automatic exclusion list.
 
 The Only Cure+ and bathing adapters are optional integrations, not additional
-automatic exclusions. Multiplayer remains unsupported by Survivor Medicine.
+automatic exclusions. The Only Cure+ adapter is single-player only; bathing in
+multiplayer has transport support but has not been verified with full clients.
 
 ## Native compatibility contract
 
-Lua wound getters project our injuries for native-style readers without writing
-Java injury clocks back. Java's ongoing vanilla wound damage/healing clocks stay
-cleared after transfer, preventing parallel progression. Native treatment routes
+Lua wound getters expose our detailed injuries to native-style readers. Native
+wound clocks and fractures remain active for vanilla injury effects; ongoing
+wound damage and unsplinted fracture damage at rest are conservatively
+compensated as described above. Native treatment routes
 for bandaging, suturing/removal, splints, bullets/glass, disinfection, burn washing
 and poultices share one adapter for selection, validation, timing and one-time
 completion. It covers self-care, another local co-op human and connected human
@@ -678,14 +703,26 @@ remain. An arbitrary health-number increase is not a full medical reset. Mods
 that write injury timers or infection values directly need review; getters alone
 do not imply that every external setter mutates our custom state.
 
+In multiplayer, Survivor Medicine does not provide a client-requested full-heal
+command. A server-side full heal clears the corresponding custom injuries;
+the client preserves a fracture when it cannot establish that it is the same
+injury the server healed. Healed fractures retain their native splints until
+the player removes them, as in vanilla. Vanilla's
+administrative whole-body health cheat also resets blood, red cells and sepsis
+when the server verifies the admin's
+authority, including for a remote patient. External heal tools need multiplayer
+testing. Vanilla's health-cheat commands retain their own authorization
+behavior; Survivor Medicine does not enforce permissions on those commands.
+
 Registered synchronous healing callbacks can use
 `M.NativeEdits.withHealing(player, options, callback, ...)`. Inside that scope,
 existing owned wound timers, infection, compress factors and burn-wash setters
-update our state without reactivating Java clocks. Setter calls outside the
+update our state while preserving native wound behavior. Setter calls outside the
 scope, NPCs and body parts with no owned injuries keep native behavior. Pending
-native injuries are imported before the callback. Errors and multiple/nil return
-values are preserved. Callbacks that generate damage must use the damage/import
-route instead. `stitchMatures=true` explicitly selects vanilla-style increasing
+native injuries are imported before the callback. In multiplayer, queued timer,
+infection, burn-wash and herbal effects skip wounds changed in the meantime.
+Errors and multiple/nil return values are preserved. Callbacks that generate damage
+must use the damage/import route instead. `stitchMatures=true` explicitly selects vanilla-style increasing
 stitch recovery for callbacks such as bathing; ordinary remaining injury timers
 still heal by decreasing. This is an opt-in integration boundary, not automatic
 support for every mod that writes wound fields.
@@ -746,7 +783,7 @@ All Careful procedures use the visible instrument position for scoring. Continuo
 | Suturing | Place the needle accurately, follow its curved pass, then click or press Space when the moving knot marker reaches green. Wound geometry sets the entry and exit tolerances. |
 | Bleeding control | In a magnified view, move the pointer around the vessel at half rotation sensitivity and click the green X. Start the needle pass at its green X, guide the smaller needle tip along the arrow into the outlined finish square, then click or press Space when the moving tension marker reaches green. First Aid slows the sweep from 1.8 bar widths per second at level 0 to 1.0 at level 10. The slightly wider camera fits each vessel’s targets. Only the current step’s instructions and targets are shown; cursor feedback is green, yellow or red. Releasing early or leaving the needle path resets that pass to its original X; completed vessels and quality penalties remain saved. One reusable forceps is used for each source in turn. |
 | Wound opening | During careful extraction and deep tissue repair, drag the retractor toward the arrow and release. Retraction is temporary and must be repeated if the procedure is interrupted. |
-| Debridement | Follow the entire unhealthy-tissue boundary before lifting. An unfinished cut remains attached; it can be resumed. Healthy-tissue contact and rough lifting reduce quality. |
+| Debridement | Trace around damaged tissue in any order; each freed piece lifts away. Avoid healthy tissue. Cuts are not saved if the procedure is interrupted. |
 | Tissue repair | Actually translate the tissue into alignment, then pass the needle and stop the moving knot bar with click or Space. Successful timing animates the tissue closing and the thread settling. A click at the original position cannot complete alignment. Alignment, needle entry, needle path and knot timing are graded evenly rather than multiplied. Failed attempts reset their trace deviation at the visible grab marker; saved work and recorded mistake penalties remain. |
 | Joint reduction | Hold and release to balance traction, right-drag around the bone for rotation, and advance gently through the three joint-specific motions. Position is preserved when easing off. |
 | Fracture support | Align each fragment and the support; right-drag around the tool for rotation, then click or press Space in the moving tension bar's green range. The rendered fragments and support rotate with the controls. |

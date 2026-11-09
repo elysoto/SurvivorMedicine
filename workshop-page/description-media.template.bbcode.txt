@@ -1,10 +1,10 @@
 [h1]Wounds. Surgery. Recovery.[/h1]
 [b]Ten scratches shouldn't kill you in minutes.[/b]
 
-Blood loss, infection and recovery replace ongoing wound damage. Hits still hurt.
+Blood loss, infection and recovery accompany reduced native wound damage. Hits still hurt.
 
 [b]Quick treatment and optional Careful minigames to improve your chances.[/b]
-Quick care is automatic; First Aid speeds treatment. Optional Careful minigames can improve treatment quality. Completed steps remain.
+Quick care is automatic; First Aid speeds treatment. Optional Careful minigames can improve treatment quality. Completed steps remain; interrupted burn cuts restart.
 
 [h2]Familiar Health controls[/h2]
 Native Health adds colored injuries, emergency buttons and expandable details. Right-click to treat. Fitness stays; Medicines lists medicines.
@@ -20,16 +20,16 @@ Dirty dressings risk infection; loose/saturated ones control bleeding poorly. Ex
 Bandages absorb more than rags; mixed dressings are supported. Some cloth returns dirty after removal, ready to wash and disinfect.
 
 [h2]How long can you survive bleeding?[/h2]
-World-clock h:m: healthy, standard severity, resting/hydrated. Includes clotting/recovery, not impact damage/infection. Dressings maintained. "Survives": no bleeding death. Direct pressure, tourniquets or surgery may buy time or be necessary to stop bleeding. Comparisons, not guarantees.
+World-clock h:m: healthy, standard severity, resting/hydrated. Repeated hits are on one body part. Includes clotting/recovery, not impact damage/infection. Dressings maintained. "Survives": no bleeding death. Direct pressure, tourniquets or surgery may buy time or be necessary to stop bleeding. Comparisons, not guarantees.
 [img]{{media:bleeding-survival-tables.png}}[/img]
 
 [h2]Wounds and treatment[/h2]
-Each wound has its own dressing, including repeated hits to one body part. Deep limb injuries impair movement/combat.
+Repeated wounds of one type worsen the injury; different types share one regional dressing. Deep limb injuries impair use.
 Clean/disinfect wounds, remove fragments, drain abscesses, remove dead tissue and repair deeper damage before closing the skin.
 [img]{{media:treatment-menus.png}}[/img]
 
 [h2]Recovery[/h2]
-Splints, casts and slings support recovery; cold packs ease ordinary strain over four hours. Prolonged tourniquet use risks numbness/nerve damage.
+Fractures use vanilla effects. Cloth stabilization stops unsplinted damage; splints, casts and slings provide support. Cold packs ease ordinary strain over four hours. Prolonged tourniquet use risks numbness/nerve damage.
 
 [h2]Field Medical Pack[/h2]
 Capacity 8, weight 0.1, 60% weight reduction. [b]25% shorter Quick care after skill bonuses[/b] with supplies/tools in one carried pack. Nested packs come out, then return; tools/partly used supplies stay inside. No stacking.
@@ -69,7 +69,7 @@ At a crafting surface.
 [*][url=https://steamcommunity.com/sharedfiles/filedetails/?id=3153010942]First Aid VHS Tapes[/url]
 [*][url=https://steamcommunity.com/sharedfiles/filedetails/?id=3565698092]Injury Indicator[/url][/list]
 
-They Knew handles Knox. Pulse/Indicator use native wounds. TOC+/bath adapters are single-player.
+They Knew handles Knox. Pulse/Indicator use native wounds. TOC+/bath integrations were reviewed in single-player.
 
 [h2]Not Compatible[/h2]
 [list][*]Medicae

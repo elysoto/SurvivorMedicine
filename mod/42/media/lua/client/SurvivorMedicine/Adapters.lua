@@ -91,7 +91,7 @@ function M.installAdapters()
             if not M.enabled or not player:isLocalPlayer() then return worst,weight end
             local perPart={}
             for _,w in ipairs(M.state(player).injuries) do
-                if w.part>=11 and w.progress<.75 then
+                if not w.nativeFracture and w.part>=11 and w.progress<.75 then
                     local grade=(w.kind=="fracture" or w.kind=="dislocation") and 2
                         or ((M.catalog[w.kind].major or w.kind=="sprain") and 1 or 0)
                     if grade>0 then perPart[w.part]=math.max(perPart[w.part] or 0,grade) end

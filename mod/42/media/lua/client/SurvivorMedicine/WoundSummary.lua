@@ -104,6 +104,7 @@ function S.next(player,state,w)
         end
         return nil
     end
+    if w.kind=="fracture" and not w.supported then return recommend("stabilize") end
     if not examined(state,w) then return "examine" end
     if (w.abscess or 0)>.1 then return recommend("drain") end
     if (w.deadTissue or 0)>.1 or (w.kind=="necrosis" and not w.debrided) then return recommend("debride") end

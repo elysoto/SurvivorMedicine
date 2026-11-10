@@ -148,6 +148,18 @@ def verify(J,Manager,run,root,mod):
         """)
     finally:
         players[0]=previous
+    check('fracture warning follows the support state',"""
+        local M=SurvivorMedicine;local panel,p,w=SM_HEALTH_PANEL();local s=M.state(p)
+        local fracture=M.add(s,'fracture',w.part,1,0)
+        local function text() return table.concat(M.WoundSummary.compact(p,s,fracture),' ') end
+        assert(string.find(text(),getText('UI_SM_AvoidMovingFracture'),1,true))
+        fracture.supported=true;fracture.supportType='SurvivorMedicine.StabilizationWrap'
+        assert(not string.find(text(),getText('UI_SM_AvoidMovingFracture'),1,true))
+        assert(string.find(text(),getText('UI_SM_162'),1,true))
+        fracture.supportType='SurvivorMedicine.CastKit'
+        assert(not string.find(text(),getText('UI_SM_AvoidMovingFracture'),1,true))
+        assert(not string.find(text(),getText('UI_SM_162'),1,true))
+    """)
     check('covered surgical work stays visible and recommends the procedure with queued exposure',"""
         local M=SurvivorMedicine;local panel,p,w=SM_HEALTH_PANEL();local s=M.state(p)
         s.examined[w.id]=0;w.clot=1;w.dressing.kind='pressure'

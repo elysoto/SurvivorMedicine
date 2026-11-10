@@ -136,6 +136,7 @@ function M.recoveryAdvice(state,w)
     if not known then return {getText("UI_SM_140")} end
     local advice={};local function add(s) advice[#advice+1]=s end
     if not M.catalog[w.kind].internal and M.bleedRate(w,false,state)>.02 then add(getText("UI_SM_093")) end
+    if w.kind=="fracture" and not w.supported then add(getText("UI_SM_AvoidMovingFracture")) end
     if not state.examined[w.id] then add(getText("UI_SM_136"));return advice end
     if w.retained then add(getText("UI_SM_352")) end
     if (w.abscess or 0)>.1 then add(getText("UI_SM_121")) end

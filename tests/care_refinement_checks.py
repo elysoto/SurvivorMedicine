@@ -103,6 +103,7 @@ def verify(J,Manager,run,root,mod):
     """)
     check('elastic and sling support cannot project a fracture splint or provide rigid recovery benefits',"""
         local M=SurvivorMedicine;local p,c,list,s=SM_CARE_fixture();local w=M.add(s,'fracture',0,1,0)
+        assert(string.find(table.concat(M.recoveryAdvice(s,w),' '),'Avoid moving fracture',1,true))
         c:AddItem('SurvivorMedicine.Sling');local ok,_,plan=M.T.check(p,s,w,'sling',false)
         assert(ok and M.T.finish(p,s,w,'sling',.8,plan));assert(not M.supportProfile(w).rigid)
         assert(not M.Native.project(s,0).isSplint)
@@ -113,7 +114,8 @@ def verify(J,Manager,run,root,mod):
         improvised.alignmentQuality=.9
         assert(math.abs(M.supportBenefit(improvised)-.188)<.000001)
         assert(M.supportName(improvised)==getText('UI_SM_192'))
-        s.examined[w.id]=0;assert(string.find(table.concat(M.recoveryAdvice(s,w),' '),'rigid support'))
+        s.examined[w.id]=0;assert(string.find(table.concat(M.recoveryAdvice(s,w),' '),'Rigid support needed'))
+        assert(not string.find(table.concat(M.recoveryAdvice(s,w),' '),'Avoid moving fracture',1,true))
         local leg=M.add(s,'fracture',13,1,0);assert(not M.T.eligible(s,leg,'sling'))
         assert(not M.T.eligible(s,w,'elastic'))
         local sprain=M.add(s,'sprain',15,1,0);assert(M.T.eligible(s,sprain,'elastic'))

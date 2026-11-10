@@ -77,7 +77,7 @@ function S.display(text,width,dressingColor)
         elseif text==getText("UI_SM_Bleeding_heavy") or text==getText("UI_SM_Bleeding_extreme") then color={1,.3,.3}
         elseif text==getText("UI_SM_SummaryForeign") then color={.78,.65,1}
         else
-            for _,key in ipairs({"UI_SM_426","UI_SM_232","UI_SM_027","UI_SM_198","UI_SM_091","UI_SM_SummaryReopened","UI_SM_RemoveCastFirst","UI_SM_DirtyWound","UI_SM_SummaryTissueRepair","UI_SM_SummaryStitches"}) do
+            for _,key in ipairs({"UI_SM_426","UI_SM_232","UI_SM_027","UI_SM_198","UI_SM_091","UI_SM_162","UI_SM_AvoidMovingFracture","UI_SM_SummaryReopened","UI_SM_RemoveCastFirst","UI_SM_DirtyWound","UI_SM_SummaryTissueRepair","UI_SM_SummaryStitches"}) do
                 if text==getText(key) then color={1,.75,.4};break end
             end
         end
@@ -145,6 +145,8 @@ function S.compact(player,state,w)
     if w.supported then
         add(M.supportName(w))
         if w.kind=="fracture" and not M.supportProfile(w).rigid then add(getText("UI_SM_162")) end
+    elseif w.kind=="fracture" then
+        add(getText("UI_SM_AvoidMovingFracture"))
     end
     if w.reopened then add(getText("UI_SM_SummaryReopened")) end
     if M.poorSurgery(w,"repair") then add(getText("UI_SM_SummaryTissueRepair")) end

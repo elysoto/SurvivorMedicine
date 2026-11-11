@@ -386,6 +386,10 @@ Elastic support treats sprains. Slings support arm injuries but do not replace
 rigid fracture support. Splints and improvised supports retain their selected
 material and alignment quality. Casts require a suitably aligned rigid splint
 and no active open wound on that region; application returns the old support.
+For native fractures a cast doubles the existing splint's healing factor,
+preserving the original factor even when another person applies the cast.
+New rigid splints use factor `0.25 + 0.25 × First Aid`; cloth stabilization
+remains at 0.1. Existing applied supports retain their saved native factor.
 Cutting a cast off spends it. Other support removal returns reusable materials.
 
 ## Adhesive bandages and optional skill requirements

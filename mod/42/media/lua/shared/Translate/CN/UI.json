@@ -604,7 +604,7 @@
   "UI_SM_SplintAlternative": "或者：%1 x1",
   "UI_SM_Help_elastic": "为扭伤提供弹性支撑。不代替骨折夹板或石膏。",
   "UI_SM_Help_sling": "支撑受伤手臂。不复位关节。",
-  "UI_SM_Help_cast": "为已对齐的骨折提供坚硬保护。不纠正错位。",
+  "UI_SM_Help_cast": "保护已对齐的骨折，使夹板的基础愈合速度加倍。不纠正错位。",
   "UI_SM_Help_uncast": "剪开并拆除石膏。损伤将失去硬性支撑。",
   "UI_SM_Help_unsupport": "移除当前支撑，解除其固定作用。",
   "UI_SM_Help_warm": "覆盖冻伤部位，在恢复期间提供保护。",

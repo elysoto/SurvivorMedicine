@@ -178,6 +178,30 @@ def verify(J,Manager,run,root,mod):
         assert(remove:complete() and not M.Native.read(SM_N_PART,'isSplint'))
         assert(M.Native.read(SM_N_PART,'getSplintItem')==nil and #list==1)
     """)
+    check('cast doubles the existing native splint factor independently of the cast applicator',"""
+        local M=SurvivorMedicine;local p,c,list,s=SM_NT_fixture()
+        SM_N_PART:setFractureTime(30);SM_N_PART:setSplint(true,3.5);SM_N_PART:setSplintItem('Base.Splint')
+        local w=M.add(s,'fracture',13,1,0);w.nativeFracture=true;w.nativeInitial=30
+        w.supported=true;w.supportType='Base.Splint';w.alignmentQuality=.8;w.nativeSupportFactor=3.5
+        p.getPerkLevel=function() return 0 end
+        assert(M.T.apply(p,s,w,'cast',.7,{clean=1}))
+        assert(w.supportType=='SurvivorMedicine.CastKit' and w.nativeSupportFactor==7)
+        assert(M.Native.read(SM_N_PART,'getSplintFactor')==7 and M.Native.read(SM_N_PART,'getFractureTime')==30)
+        assert(#list==1 and list[1]:getFullType()=='Base.Splint')
+    """)
+    check('rigid splint factors are halved at every First Aid level and casting doubles them',"""
+        local M=SurvivorMedicine
+        for _,level in ipairs({0,5,10}) do
+            local p,c,list,s=SM_NT_fixture();p.getPerkLevel=function() return level end
+            SM_N_PART:setFractureTime(30)
+            local w=M.add(s,'fracture',13,1,0);w.nativeFracture=true;w.nativeInitial=30
+            assert(M.T.apply(p,s,w,'support',.8,{clean=1,supportType='Base.Splint'}))
+            local expected=.25+level*.25
+            assert(math.abs(M.Native.read(SM_N_PART,'getSplintFactor')-expected)<.0001)
+            assert(M.T.apply(p,s,w,'cast',.8,{clean=1}))
+            assert(math.abs(M.Native.read(SM_N_PART,'getSplintFactor')-expected*2)<.0001)
+        end
+    """)
     check('healed vanilla splint remains removable and returns its item even beside an unrelated wound',"""
         local M=SurvivorMedicine;local p,c,list,s=SM_NT_fixture()
         SM_N_PART:setFractureTime(30)

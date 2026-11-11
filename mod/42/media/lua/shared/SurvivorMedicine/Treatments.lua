@@ -594,6 +594,15 @@ function T.apply(player,state,w,key,quality,meta)
     M.Care.noteCleaningNeed(w)
     local now=M.now()
     local patient=M.patientByState[state] or player
+    -- Capture the original native factor before returnSupport clears it.
+    -- A cast doubles that splint's healing rate, independent of the cast
+    -- applicator's skill. Do not multiply an existing cast again.
+    local priorSplintFactor
+    if key=="cast" and w.nativeFracture and w.supportType~="SurvivorMedicine.CastKit" then
+        local part=patient:getBodyDamage():getBodyParts():get(w.part)
+        local factor=M.Native.read(part,"getSplintFactor")
+        if type(factor)=="number" and factor>0 and factor<math.huge then priorSplintFactor=factor end
+    end
     if key=="drain" or key=="extract" or key=="debride" or key=="explore" or key=="repair" or key=="close" then
         w.contamination=M.clamp(w.contamination+(1-meta.clean)*.15,0,1)
     end
@@ -684,7 +693,8 @@ function T.apply(player,state,w,key,quality,meta)
         local part=patient:getBodyDamage():getBodyParts():get(w.part)
         -- At .1 vanilla heals at its untreated rate: lower positive factors
         -- perversely make a supported fracture heal more slowly than untreated.
-        local factor=key=="stabilize" and .1 or (key=="sling" and .1 or (.5+player:getPerkLevel(Perks.Doctor)/2))
+        local factor=key=="stabilize" and .1 or (key=="sling" and .1 or (.25+player:getPerkLevel(Perks.Doctor)/4))
+        if key=="cast" and priorSplintFactor then factor=priorSplintFactor*2 end
         part:setSplint(true,factor)
         -- Vanilla and other mods inspect the native item identity. The
         -- cloth-only stabilization has no splint item or splint graphic.

@@ -23,7 +23,7 @@ Minor wounds can clot; severe bleeding needs prompt treatment. A secure tourniqu
 Repeated wounds of one type worsen the injury; different types share one regional dressing. Deep limb injuries impair use.
 Clean/disinfect wounds, remove fragments, drain abscesses, remove dead tissue and repair deeper damage before closing the skin.
 [img]{{media:treatment-menus.png}}[/img]
-Fractures use vanilla movement and combat effects. Cloth stabilization protects against unsupported fracture damage, while splints and casts provide stronger support. Using an unsupported fracture can still cause damage. Cold packs ease ordinary muscle strain for four hours. Tourniquets buy time but can cause numbness and nerve damage.
+Fractures use vanilla movement and combat effects. Cloth stabilization protects against unsupported fracture damage. Casts double the base healing rate of the previous splint. Using an unsupported fracture can still cause damage. Cold packs ease ordinary muscle strain for four hours. Tourniquets buy time but can cause numbness and nerve damage.
 
 [h2]Field Medical Pack[/h2]
 Capacity 8, weight 0.1, 60% weight reduction. [b]25% shorter Quick care after skill bonuses[/b] with all supplies/tools in one carried pack; no stacking. Nested packs are taken out, then returned; tools/partly used supplies stay inside.

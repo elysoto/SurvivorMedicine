@@ -182,6 +182,19 @@ function T.plan(player,key,work,preferred,items,material,wound)
     local used,plan={},extra
     for _,entry in ipairs(plan) do used[entry.item]=true end
     local paid=work and work.paid or {}
+    -- A finished vanilla splint already contains its bindings. Once a Careful
+    -- checkpoint has consumed one, resume that same supply plan without cloth.
+    if key=="support" and (not work or not work.supportType or work.supportType=="Base.Splint")
+        and (not preferred or preferred:getFullType()=="Base.Splint") then
+        if work and work.supportType=="Base.Splint" and (paid.support or 0)>0 then return plan end
+        for _,item in ipairs(items) do
+            if not used[item] and item:getFullType()=="Base.Splint"
+                and M.Care.entryValid({item=item,group="support"}) then
+                plan[#plan+1]={item=item,consume=true,group="support",fullCount=1}
+                return plan
+            end
+        end
+    end
     local function take(group,count,consume)
         local remaining=consume and math.max(0,count-(paid[group] or 0)) or count
         for _=1,remaining do

@@ -50,6 +50,19 @@ test('fracture stabilization requires one small-part cloth or two large-part clo
  local p2,s2,w2=fixture({'Base.Bandaid'},'fracture');w2.part=0
  assert(not T.plan(p2,'stabilize',nil,nil,nil,nil,w2))
 end)
+test('completed splint replaces rigid support and dressings, including resumed careful work',function()
+ local p,s,w,c,list=fixture({'Base.Splint'},'fracture')
+ local plan=T.plan(p,'support');assert(plan and #plan==1 and plan[1].group=='support' and plan[1].item==list[1])
+ assert(T.finish(p,s,w,'support',1,plan) and w.supported and w.supportType=='Base.Splint' and #list==0)
+ local paid={paid={support=1},supportType='Base.Splint'}
+ local resumed=T.plan(p,'support',paid);assert(resumed and #resumed==0)
+ local p2,s2,w2=fixture({'Base.Plank','Base.RippedSheets','Base.Bandage'},'fracture')
+ plan=T.plan(p2,'support');assert(plan and #plan==3)
+ local p3=fixture({'Base.Plank','Base.RippedSheets'},'fracture');assert(not T.plan(p3,'support'))
+ local p4=fixture({'Base.Splint','Base.RippedSheets','Base.Bandage'},'fracture')
+ local resumedPlank=T.plan(p4,'support',{paid={support=1},supportType='Base.Plank'})
+ assert(resumedPlank and #resumedPlank==2 and resumedPlank[1].group=='dressing' and resumedPlank[2].group=='dressing')
+end)
 test('pressure dressing capacity and dirty cloth returns match rags, bandages and mixtures exactly once',function()
  for _,case in ipairs({{{'Base.RippedSheets','Base.RippedSheets'},2,0,2},{{'Base.Bandage','Base.Bandage'},3,2,0},{{'Base.Bandage','Base.RippedSheets'},2.5,1,1}}) do
   local p,s,w,c,list=fixture(case[1]);local d=apply(p,s,w,'pressure')

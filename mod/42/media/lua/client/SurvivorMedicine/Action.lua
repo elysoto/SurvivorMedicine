@@ -552,6 +552,9 @@ function M.treatmentTooltip(player,w,key,careful,ok,reason,patient,material)
             if key=="tourniquet" and M.T.improvisedTourniquet(material) then count=M.T.tourniquetCount(material) end
             if count>0 then lines[#lines+1]=((need[1]=="dressing" and material) and getItemName(material) or M.materialName(need[1])).." x"..count end
         end
+        if key=="support" and not (work and work.supportType and work.supportType~="Base.Splint") then
+            lines[#lines+1]=getText("UI_SM_SplintAlternative",getItemName("Base.Splint"))
+        end
         for _,group in ipairs({def.tool or false,def.secondTool or false}) do
             if group then lines[#lines+1]=M.materialName(group).." - "..getText("UI_SM_TipKept",1) end
         end

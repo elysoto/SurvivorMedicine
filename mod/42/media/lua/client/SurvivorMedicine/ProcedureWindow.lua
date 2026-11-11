@@ -629,7 +629,7 @@ function Field:onMouseUpOutside(x,y) return self:onMouseUp(self:getMouseX(),self
 function Field:onRightMouseDown(x,y)
     local l=self.owner.logic;local kind=l.work.kind
     if self.owner:paused() or self.owner.actionOwner.finished or self.owner:hasFinishAnimation() or l.done or l.blocked then return false end
-    if kind~="reduce" and kind~="fracture" and kind~="explore" then return false end
+    if kind~="reduce" and kind~="explore" then return false end
     local pivot=kind=="extract" and l.fragment or kind=="reduce" and l.reductionPoint or l.tip
     local px,py=pivot.x*self.width,pivot.y*self.height
     local dx,dy=x-px,y-py;local length=math.sqrt(dx*dx+dy*dy)
@@ -2013,7 +2013,7 @@ function Field:challengeOverlay(l)
         local heading=l:colonyEntryAngle()
         self:arc(l.points[2],.065,.065,heading+.48,heading+math.pi*2-.48,C.tool,3)
     end
-    local rotate=k=="reduce" or k=="fracture" and l.unit<4
+    local rotate=k=="reduce"
     if rotate then
         local center=k=="reduce" and l.reductionPoint or l.tip
         if k=="fracture" and not l.held then center=l.points[1] end
@@ -2316,14 +2316,15 @@ function Field:prerender()
         elseif l.unit==2 then lower=l.held and l.tip or pts[1]
         else lower={x=.5,y=.65} end
         local prefix="media/textures/ProcedureFracture/"..variant.."_"
-        local function layer(name,p,anchor,rotation)
+        local function layer(name,p,anchor,rotation,tint,opacity)
             local c,s=math.cos(rotation or 0),math.sin(rotation or 0)
             local function corner(x,y)
                 local dx,dy=(x-anchor.x)*self.width,(y-anchor.y)*self.height
                 return p.x*self.width+dx*c-dy*s,p.y*self.height+dx*s+dy*c
             end
             local x1,y1=corner(0,0);local x2,y2=corner(1,0);local x3,y3=corner(1,1);local x4,y4=corner(0,1)
-            self:quad(getTexture(prefix..name..".png"),x1,y1,x2,y2,x3,y3,x4,y4,1,1,1,1)
+            tint=tint or {1,1,1}
+            self:quad(getTexture(prefix..name..".png"),x1,y1,x2,y2,x3,y3,x4,y4,tint[1],tint[2],tint[3],opacity or 1)
         end
         -- Muscle envelopes stay behind both fragments and the padded support.
         local upperAngle=l.unit==1 and l.toolAngle or 0
@@ -2334,12 +2335,20 @@ function Field:prerender()
         if l.unit==3 then support=l.held and l.tip or pts[1]
         elseif l.unit>3 then support={x=.6,y=.5} end
         local supportArt=self:fractureSupport()
+        -- A translucent silhouette shows the exact final pose. It becomes
+        -- green in the release zone; completed pieces remain at that pose.
+        if l.unit<=3 then
+            local near=l.held and math.sqrt((l.tip.x-pts[2].x)^2+(l.tip.y-pts[2].y)^2)<=l.fractureDropRadius
+            local ghost=near and {.40,1,.55} or {.72,.86,.79}
+            if l.unit==1 then layer("upper",pts[2],{x=.5,y=.35},0,ghost,.40)
+            elseif l.unit==2 then layer("lower",pts[2],{x=.5,y=.65},0,ghost,.40)
+            elseif supportArt then layer(supportArt,pts[2],{x=.5,y=.5},0,ghost,.40) end
+        end
         if supportArt then layer(supportArt,support,{x=.5,y=.5},l.unit==3 and l.toolAngle or 0) end
         layer("upper",upper,{x=.5,y=.35},upperAngle)
         layer("lower",lower,{x=.5,y=.65},lowerAngle)
         if l.unit<=3 then
             self:mark(l.held and l.tip or pts[1],nil,false,"grip")
-            self:mark(pts[2],nil,false,"finish",pts[1])
         else
             -- Broad cloth ties secure the support above and below the break;
             -- the active tension control tightens them without hiding the seam.

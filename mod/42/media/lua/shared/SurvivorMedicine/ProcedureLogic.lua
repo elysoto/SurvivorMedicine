@@ -196,7 +196,10 @@ function L:configureChallenge()
         self.toolAngle=P.reductionPoint(self.work,self.unit,0).angle+.35
         self.reductionPoint.angle=self.toolAngle
     elseif k=="fracture" then
-        self.hitRadius=.022;self.toolAngle=self.unit==1 and -.30 or self.unit==2 and .28 or self.unit==3 and .18 or 0
+        self.hitRadius=.075;self.fractureDropRadius=.055
+        self.fractureGrabOffset=nil
+        self.toolAngle=self.unit==1 and -.30 or self.unit==2 and .28 or self.unit==3 and .18 or 0
+        self.fractureStartAngle=self.toolAngle
         self.tensionBand=self.unit==4 and {.49,.70} or nil
     elseif k=="drain" then
         self.hitRadius=.018;self.lane=.011+self.radius*.10
@@ -354,7 +357,7 @@ function L:positionTip()
             clamp(self.mouse.y+amp*(.55*math.sin(self.time*6.3+.7)+.25*math.sin(self.time*13.1+seed)),0,1))
         return
     end
-    local offset=self.repairGrabOffset
+    local offset=self.repairGrabOffset or self.fractureGrabOffset
     self.tip=point(clamp(self.mouse.x+amp*math.sin(self.time*3.1)+(offset and offset.x or 0),0,1),
         clamp(self.mouse.y+amp*.7*math.sin(self.time*4.3+.7)+(offset and offset.y or 0),0,1))
 end
@@ -497,6 +500,7 @@ end
 function L:challengeFault(message,amount)
     if self.work.kind=="suture" or self.work.kind=="control" and self.phase=="ligate" then self:resetTrace() end
     if self.work.kind=="repair" then self:resetRepairAttempt() end
+    if self.work.kind=="fracture" then self.fractureGrabOffset=nil;self.toolAngle=self.fractureStartAngle or 0 end
     self:bad(getText(message),amount or .5);self.held=false
 end
 function L:trace(previous,current,lane)
@@ -613,6 +617,10 @@ function L:press(x,y)
             self:positionTip()
         end
     end
+    if k=="fracture" and self.unit<4 then
+        self.fractureGrabOffset=point(start.x-self.tip.x,start.y-self.tip.y)
+        self:positionTip()
+    end
     self.held=true;self.last=point(self.tip.x,self.tip.y);self.travel=0
     self.feedback=nil
     self.entryScore=clamp(1-hit/math.max(.001,radius)*.3,.4,1)
@@ -727,7 +735,18 @@ function L:move(x,y)
         if self:near(self.points[4],.035) then self.held=false;self:accept(clamp(1-.4*self.deviation/self.lane-.15*self.resistance,.3,1)) end
         return
     end
-    if k=="repair" and self.phase~="secure" or k=="fracture" and self.unit<4 then
+    if k=="fracture" and self.unit<4 then
+        local span=distance(self.points[1],self.points[2])
+        local progress=clamp(distance(self.tip,self.points[1])/math.max(.001,span),0,1)
+        self.toolAngle=(self.fractureStartAngle or 0)*(1-progress)
+        local speed=distance(previousMouse,self.mouse)/math.max(.016,self.challengeDt or .016)
+        if speed>1 then
+            self.challengePenalty=clamp((self.challengePenalty or 0)+.006,0,.25)
+            self.feedback=getText("UI_SM_248")
+        end
+        return
+    end
+    if k=="repair" and self.phase~="secure" then
         return -- alignment and placement are checked on release
     end
     if k=="reduce" then
@@ -810,9 +829,12 @@ function L:release(x,y)
     end
     if k=="fracture" then
         local off=distance(self.tip,self.points[2]);local span=distance(self.points[1],self.points[2])
-        local angular=(k=="fracture") and angleError(self.toolAngle,0) or 0
-        if self.travel<span*.8 or off>self.hitRadius or angular>.12+self.radius then self:bad(getText("UI_SM_ChallengeAlignment"),.4);return end
-        self:accept(clamp(1-off/self.hitRadius*.3-angular*.5,.3,1));return
+        self.fractureGrabOffset=nil
+        if self.travel<span*.55 or off>self.fractureDropRadius then
+            self.toolAngle=self.fractureStartAngle or 0;self:bad(getText("UI_SM_ChallengeAlignment"),.4);return
+        end
+        self.toolAngle=0
+        self:accept(clamp(1-off/self.fractureDropRadius*.25-(self.challengePenalty or 0),.3,1));return
     end
 end
 

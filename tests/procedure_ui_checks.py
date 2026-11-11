@@ -126,10 +126,11 @@ def verify(run, root, mod):
         if scene['procedure'].startswith('support'):
             commands=[c for _,c in sorted(scene['commands'].items(),key=lambda item:float(item[0]))]
             sources=[c['source'] for c in commands if c.get('kind')=='image' and 'ProcedureFracture/' in c.get('source','')]
-            assert len(sources)==5
-            assert [source.rsplit('_',1)[-1] for source in sources[2:]]==['splint.png','upper.png','lower.png']
+            assert len(sources) in (5,6)
+            if len(sources)==6: assert sources[2].endswith('_upper.png')
+            assert [source.rsplit('_',1)[-1] for source in sources[-3:]]==['splint.png','upper.png','lower.png']
             assert sources[0].endswith('_upper_tissue.png') and sources[1].endswith('_lower_tissue.png')
-    checks.append({'name':'fracture shows only two matching fragments with posterior tissue and support','passed':True})
+    checks.append({'name':'fracture shows matching fragments, support and a translucent placement target','passed':True})
     (CACHE/'procedure-ui-drawcalls.json').write_text(json.dumps(snapshots,indent=2),encoding='utf-8')
     import sys
     from PIL import Image,ImageDraw,ImageChops,ImageStat,ImageFilter

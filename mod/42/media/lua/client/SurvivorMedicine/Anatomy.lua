@@ -1,4 +1,5 @@
 local M=require "SurvivorMedicine/Panel"
+local StabilizationArt=require "SurvivorMedicine/StabilizationArt"
 local A={}
 M.Anatomy=A
 function A.pulse()
@@ -57,17 +58,16 @@ end
 -- A soft tied wrap, deliberately distinct from the rigid native splint.  Draw
 -- in the figure's own coordinates so both health panels use the same artwork.
 function A.stabilizationWrap(figure,bp,alpha,critical)
-    local x,y=bp.centerX,bp.centerY
     local r,g,b=critical and 1 or .82,critical and .3 or .75,critical and .25 or .58
-    -- The darker edges and offset passes give the little cloth strip a fold.
-    for offset=-3,3 do
-        local edge=math.abs(offset)==3
-        local shade=edge and .65 or (offset==0 and 1 or .9)
-        figure:drawLine2(x-5,y-2+offset,x+5,y+2+offset,alpha,r*shade,g*shade,b*shade)
+    local sex=figure.parent:getPatient():isFemale() and "female" or "male"
+    local runs=StabilizationArt[sex][bp.bodyPart:getIndex()]
+    if not runs then return end
+    local shades={.55,.68,.88,1}
+    -- Mask-shaped, panel-local cloth follows each sex and body-part outline.
+    for _,run in ipairs(runs) do
+        local shade=shades[run[4]]
+        figure:drawRect(run[1],run[2],run[3],1,alpha,r*shade,g*shade,b*shade)
     end
-    -- A small knot and two short tails make this a wrap rather than a wound.
-    figure:drawLine2(x+2,y+1,x+5,y+4,alpha,r,g,b)
-    figure:drawLine2(x+4,y+2,x+6,y,alpha,r,g,b)
 end
 function A.overlays(figure)
     local panel=figure.parent;local state=M.state(panel:getPatient())

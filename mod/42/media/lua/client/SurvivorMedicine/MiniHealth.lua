@@ -56,6 +56,10 @@ function Mini:makeFigure()
         panel:drawLine2(panel.bodyX+x*panel.scale,panel.bodyY+y*panel.scale,
             panel.bodyX+x2*panel.scale,panel.bodyY+y2*panel.scale,alpha*panel.drawAlpha,r,g,b)
     end
+    function figure:drawRect(x,y,w,h,alpha,r,g,b)
+        panel:drawRect(panel.bodyX+x*panel.scale,panel.bodyY+y*panel.scale,
+            w*panel.scale,h*panel.scale,alpha*panel.drawAlpha,r,g,b)
+    end
     self.figure=figure
 end
 function Mini:new(player)
@@ -372,13 +376,13 @@ function Mini:prerender()
     end
     M.Anatomy.overlays(self.figure)
     M.Anatomy.drawCounts(self,state,self.figure,self.bodyX,self.bodyY,self.scale)
-    -- Separate small indicators retain coexisting infection/fracture signals
-    -- even when a critical red mask takes priority on the same limb.
+    -- Preserve the infection indicator when a critical red mask takes priority.
+    -- Fractures already have their blue body-part tint; drawing a second X
+    -- obscures the wrap and can appear detached from the figure.
     for _,bp in ipairs(self.figure.bps) do
         local status=statuses[bp.bodyPart:getIndex()]
         local x=self.bodyX+bp.centerX*self.scale;local y=self.bodyY+bp.centerY*self.scale
         if status.infection then self:symbol("infection",x-4,y,a) end
-        if status.bone then self:symbol("bone",x+4,y,a) end
     end
 end
 

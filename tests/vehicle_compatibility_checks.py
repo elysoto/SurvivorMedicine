@@ -3,6 +3,13 @@ from config import CACHE, game_dir, workshop_dir, atlas_metadata
 from pathlib import Path
 
 def verify(J,Manager,run,root,mod):
+    # PZ serializes a null Java string as an empty string in BodyDamage.
+    buffer=J('java.nio.ByteBuffer').allocate(32)
+    J('zombie.GameWindow').WriteString(buffer,None)
+    buffer.flip()
+    loaded_empty=J('zombie.GameWindow').ReadString(buffer)
+    assert loaded_empty is not None and str(loaded_empty)==''
+    Manager.env.rawset('SM_V_RELOADED_EMPTY_SPLINT',loaded_empty)
     players=J('zombie.characters.IsoPlayer').players
     previous=players[0];players[0]=Manager.env.rawget('SM_N_PLAYER')
     checks=[]
@@ -60,6 +67,15 @@ def verify(J,Manager,run,root,mod):
         assert(math.abs(M.Native.read(SM_N_PART,'getSplintFactor')-.1)<.0001)
         assert(w.supportType=='SurvivorMedicine.StabilizationWrap')
         assert(SM_N_PART:getSplintItem()=='Base.RippedSheets')
+        M.syncNativeFractures(SM_N_PLAYER,state,M.now())
+        assert(w.supportType=='SurvivorMedicine.StabilizationWrap')
+        -- Actual PZ string serialization changes a nil splint item to "".
+        assert(M.Native.read(SM_N_PART,'getSplintItem')==nil)
+        SM_N_PART:setSplintItem(SM_V_RELOADED_EMPTY_SPLINT)
+        M.syncNativeFractures(SM_N_PLAYER,state,M.now())
+        assert(w.supportType=='SurvivorMedicine.StabilizationWrap' and w.supportMaterial=='Base.RippedSheets')
+        -- Both representations also remain equivalent in the reverse direction.
+        w.nativeSupportItem='';SM_N_PART:setSplintItem(nil)
         M.syncNativeFractures(SM_N_PLAYER,state,M.now())
         assert(w.supportType=='SurvivorMedicine.StabilizationWrap')
         SM_N_PART:setFractureTime(20);M.syncNativeFractures(SM_N_PLAYER,state,M.now())

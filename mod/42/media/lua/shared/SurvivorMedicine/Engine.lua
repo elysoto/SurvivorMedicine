@@ -73,7 +73,9 @@ function M.syncNativeFractures(player,state,now)
                 mirror.alignmentQuality=.5
                 mirror.nativeSupportFactor=factor;mirror.nativeSupportItem=item
             elseif (mirror.nativeSupportFactor and math.abs(factor-mirror.nativeSupportFactor)>.001)
-                or item~=mirror.nativeSupportItem then
+                -- BodyDamage.save writes a nil splint item as an empty string;
+                -- loading it must not turn a cloth-only wrap into a splint.
+                or (item or "")~=(mirror.nativeSupportItem or "") then
                 -- A native action or another mod replaced the support.
                 mirror.supportType=item;mirror.supportMaterial=nil;mirror.supportReturns=nil
                 mirror.alignmentQuality=.5;mirror.nativeSupportFactor=factor;mirror.nativeSupportItem=item

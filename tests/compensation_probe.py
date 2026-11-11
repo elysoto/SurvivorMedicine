@@ -274,13 +274,17 @@ assert(C.used(15,true,false) and not C.used(15,false,true))
 assert(not C.used(8,true,false) and C.used(8,false,true))
 assert(C.used(6,true,false) and C.used(6,false,true))
 C.forget(a);C.forget(b)
--- A hand fracture is compensated at rest, but not while attacking. The
+-- A hand fracture is compensated at rest, and half is compensated while attacking. The
 -- native fracture clock remains active throughout.
 SM_C_PART_A:setDeepWoundTime(0);SM_C_PART_A:setFractureTime(40);SM_C_PART_A:SetHealth(50)
 a.attacking=false;C.tick(a,.8);SM_C_PART_A:DamageUpdate();C.tick(a,.8)
 assert(math.abs(SM_C_PART_A:getHealth()-50)<.0001 and SM_C_PART_A:getFractureTime()>0)
 C.forget(a);a.attacking=true;C.tick(a,.8);SM_C_PART_A:DamageUpdate();C.tick(a,.8)
-assert(math.abs(SM_C_PART_A:getHealth()-(50-.014285714))<.0001)
+assert(math.abs(SM_C_PART_A:getHealth()-(50-.007142857))<.0001)
+-- A separately recorded hit during use is never refunded as fracture damage.
+C.forget(a);SM_C_PART_A:SetHealth(50);C.tick(a,.8);SM_C_PART_A:DamageUpdate()
+SM_C_PART_A:AddDamage(1);C.noteDamage(a);C.tick(a,.8)
+assert(math.abs(SM_C_PART_A:getHealth()-(49-.014285714))<.0001)
 -- A transition to activity invalidates the preceding at-rest estimate.
 C.forget(a);SM_C_PART_A:SetHealth(50);a.attacking=false
 C.tick(a,.8);SM_C_PART_A:DamageUpdate();a.attacking=true;C.tick(a,.8)
@@ -293,17 +297,17 @@ local stamp,remote=10000,{}
 isServer=function() return true end;getTimestampMs=function() return stamp end
 SurvivorMedicine.runtimeFor=function() return remote end
 SM_C_PART_A:setDeepWoundTime(0);SM_C_PART_A:setFractureTime(40);a.attacking=false
-local function remoteCase(active,reported,advance,shouldRefund)
+local function remoteCase(active,reported,advance,shouldRefund,changedDuringSample)
  C.forget(a);SM_C_PART_A:SetHealth(50);remote.actionActive=active;remote.actionReportedAt=reported
  C.tick(a,.8);SM_C_PART_A:DamageUpdate();stamp=stamp+(advance or 0);C.tick(a,.8)
- local expected=shouldRefund and 50 or 50-.014285714
+ local expected=shouldRefund and 50 or (changedDuringSample and 50-.014285714 or 50-.007142857)
  assert(math.abs(SM_C_PART_A:getHealth()-expected)<.0001)
 end
 remoteCase(false,stamp,0,true)
 remoteCase(true,stamp,0,false)
 remoteCase(false,nil,0,false)
 remoteCase(false,stamp-3000,0,false)
-remoteCase(false,stamp,3000,false)
+remoteCase(false,stamp,3000,false,true)
 isServer,SurvivorMedicine.runtimeFor,getTimestampMs=previousServer,previousRuntime,previousClock
 C.forget(a)
 -- Custom physiology damage occurs after settlement. A fresh baseline keeps

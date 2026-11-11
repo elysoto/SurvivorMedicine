@@ -540,9 +540,29 @@ function H.quickTreatment(panel,id,key)
     if w and (M.menuAvailable(state,w,key) or (key=="direct" and M.pressureState(panel:getDoctor(),id,player))) then return M.queue(panel:getDoctor(),id,key,false,player) end
 end
 H.overlays=M.Anatomy.overlays
+function H.alignCharacterTitleButtons(window)
+    local width=window:getWidth()
+    for _,button in ipairs({window.pinButton,window.collapseButton}) do
+        if button then
+            local x=width-button:getWidth()-1
+            if button:getX()~=x then button:setX(x) end
+        end
+    end
+end
 function H.install()
     if H.installed then return end
     H.installed=true
+    -- Tabs share this title bar. Other mods can move the buttons before a tab
+    -- changes the Java window width, leaving their Lua and actual positions out
+    -- of sync. Align against actual geometry after the normal window render.
+    if ISCharacterInfoWindow and type(ISCharacterInfoWindow.render)=="function" then
+        local renderCharacterWindow=ISCharacterInfoWindow.render
+        function ISCharacterInfoWindow:render(...)
+            local result=renderCharacterWindow(self,...)
+            if M.enabled then H.alignCharacterTitleButtons(self) end
+            return result
+        end
+    end
     local create=ISHealthPanel.createChildren
     function ISHealthPanel:createChildren() create(self);if owned(self) then H.attach(self) end end
     -- Vanilla update sizes every ancestor to its text content. Let it continue

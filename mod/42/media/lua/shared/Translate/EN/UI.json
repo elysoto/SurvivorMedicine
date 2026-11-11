@@ -383,7 +383,7 @@
   "UI_SM_461": "Test failed: unsuitable or contaminated culture.",
   "UI_SM_462": "Test passed: suitable culture verified.",
   "UI_SM_463": "Test processed culture",
-  "UI_SM_464": "Right-drag around the tool to align the bones and support, then secure the straps.",
+  "UI_SM_464": "Drag each piece onto its outline; release when it turns green. Press Space to secure the strap.",
   "UI_SM_465": "Trace the entire tissue boundary before lifting. Scraping healthy tissue reduces quality.",
   "UI_SM_466": "Follow the needle path, then hold tension steady in the green band.",
   "UI_SM_467": "This development build supports single-player only.",

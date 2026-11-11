@@ -85,7 +85,9 @@ function C.tick(player,multiplier,baselineOnly)
             local refund=math.min(old.dose*scale,math.max(0,delta-old.fracture*scale))
             if refund>0 then part:AddHealth(refund) end
         end
-        local compensableFracture=used and 0 or fracture
+        -- At rest, offset the native ongoing fracture damage. During use,
+        -- retain half of it while leaving direct hits and other damage intact.
+        local compensableFracture=used and fracture*.5 or fracture
         if wound>0 or fracture>0 then
             nextSnapshots[i]={part=part,health=part:getHealth(),signature=sig,used=used,events=events,multiplier=multiplier,
                 dose=wound+compensableFracture,fracture=fracture-compensableFracture}

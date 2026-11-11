@@ -3,7 +3,7 @@ local M=SurvivorMedicine
 ISUIElement=ISPanel
 ISMouseDrag={dragging={}}
 Joypad={Texture={AButton="A"}};JoypadState={players={}}
-ISCharacterInfoWindow={createChildren=function(self) self.smBaseCreated=true end}
+ISCharacterInfoWindow={createChildren=function(self) self.smBaseCreated=true end,render=function(self) self.smBaseRendered=true end}
 function ISPanel:getX() return self.x end
 function ISPanel:getY() return self.y end
 function ISPanel:getWidth() return self.width end

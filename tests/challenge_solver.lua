@@ -4,7 +4,6 @@ local function dist(a,b) return math.sqrt((a.x-b.x)^2+(a.y-b.y)^2) end
 function S.wait(l,time) for i=1,math.ceil(time/.025) do l:update(.025) end end
 function S.press(l,p)
  if l.work.kind=='control' and l.phase=='place' then p=l:controlHandle(l:targetAngle()) end
- if l.work.kind=='fracture' then l:turnTool(-l.toolAngle) end
  l:press(p.x,p.y)
 end
 function S.route(l,to)

@@ -706,7 +706,9 @@ function SM_UI_CHECKS()
                 local expectedX,expectedY
                 if case[1]=='support' then
                     local anchor,position,rotation
-                    if string.find(texture,'_upper',1,true) then anchor={x=.5,y=.35};position=g.logic.points[1];rotation=g.logic.toolAngle
+                    local ghost=select(4,...)==.4
+                    if ghost then anchor={x=.5,y=.35};position=g.logic.points[2];rotation=0
+                    elseif string.find(texture,'_upper',1,true) then anchor={x=.5,y=.35};position=g.logic.points[1];rotation=g.logic.toolAngle
                     elseif string.find(texture,'_lower',1,true) then anchor={x=.5,y=.65};position={x=.8,y=.65};rotation=0
                     else anchor={x=.5,y=.5};position={x=.91,y=.5};rotation=0 end
                     local dx,dy=(.5-anchor.x)*f.width,(.5-anchor.y)*f.height
@@ -720,7 +722,7 @@ function SM_UI_CHECKS()
             local steps=#a.work.units;f:prerender()
             assert(calls>0 and #a.work.units==steps,case[1])
             if case[1]=='reduce' then assert(quads==2,case[3] or 'default joint') end
-            if case[1]=='support' then assert(quads==5,'rotating fracture layers') end
+            if case[1]=='support' then assert(quads==6,'fracture layers include a placement silhouette') end
             a:forceStop()
         end
     end)

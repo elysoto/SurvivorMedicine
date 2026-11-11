@@ -42,6 +42,21 @@ def verify(J,Manager,run,root,mod):
     checks=[]
     def check(name,text):
         run(text,name);checks.append({'name':name,'passed':True})
+    check('shared character title buttons follow actual window width across tabs',"""
+        local function button(x)
+            return {x=x,getX=function(self) return self.x end,getWidth=function() return 16 end,
+                setX=function(self,x) self.x=x;self.moves=(self.moves or 0)+1 end}
+        end
+        local info={width=520,pinButton=button(200),collapseButton=button(200),
+            getWidth=function(self) return self.width end}
+        ISCharacterInfoWindow.render(info)
+        assert(info.smBaseRendered and info.pinButton.x==503 and info.collapseButton.x==503)
+        ISCharacterInfoWindow.render(info);assert(info.pinButton.moves==1)
+        info.width=630;ISCharacterInfoWindow.render(info)
+        assert(info.pinButton.x==613 and info.collapseButton.x==613)
+        SurvivorMedicine.enabled=false;info.width=700;ISCharacterInfoWindow.render(info)
+        assert(info.pinButton.x==613);SurvivorMedicine.enabled=true
+    """)
     check('native Health instance remains the character window tab and Fitness callback remains unchanged',"""
         local panel,p,w=SM_HEALTH_PANEL()
         local info={healthView=panel};ISCharacterInfoWindow.createChildren(info)

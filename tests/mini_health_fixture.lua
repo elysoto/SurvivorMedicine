@@ -61,6 +61,22 @@ function SM_MINI_CHECKS()
         local ok,error=pcall(fn)
         results[#results+1]={name=name,passed=ok,error=not ok and tostring(error) or nil}
     end
+    test('stabilization wraps use local coordinates and scale with the mini figure',function()
+        local p=player('cut');local panel=M.MiniHealth:new(p)
+        panel.bodyX=17;panel.bodyY=21;panel.scale=2;panel.drawAlpha=.5
+        local drawn={}
+        panel.drawRect=function(self,x,y,w,h,a) drawn[#drawn+1]={x=x,y=y,w=w,h=h,a=a} end
+        panel:makeFigure()
+        local bp=panel.figure.bps[1]
+        M.Anatomy.stabilizationWrap(panel.figure,bp,.8,false)
+        assert(#drawn>7)
+        local first=drawn[1]
+        assert(first.x>=panel.bodyX and first.y>=panel.bodyY and first.h==2)
+        assert(math.abs(drawn[1].a-.4)<.001)
+        panel.bodyX=27;panel.bodyY=31;drawn={}
+        M.Anatomy.stabilizationWrap(panel.figure,bp,.8,false)
+        assert(drawn[1].x==first.x+10 and drawn[1].y==first.y+10)
+    end)
     test('mini draw computes each region once and refreshes statuses on the next draw',function()
         local p,w=player('cut');local panel=M.MiniHealth:new(p);local original=panel.regionStatus
         local calls,last={},{}

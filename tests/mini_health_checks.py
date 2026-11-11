@@ -8,7 +8,20 @@ def verify(J,Manager,run,root,mod):
     for name,v in data.items():lua+='['+json.dumps(name)+']={'+','.join(k+'='+str(n) for k,n in v.items())+'},'
     run(lua+'}','mini anatomy atlas metadata')
     run((root/'tests/mini_texture_fixture.lua').read_text(encoding='utf-8'),'mini native texture adapter')
+    art=run((mod/'42/media/lua/client/SurvivorMedicine/StabilizationArt.lua').read_text(encoding='utf-8'),'location-specific stabilization artwork')
+    Manager.env.rawset('SM_STABILIZATION_ART',art[1])
+    run('''
+        for _,sex in ipairs({'male','female'}) do
+            for _,part in ipairs({0,1,2,3,4,5,11,12,13,14,15,16}) do
+                local runs=SM_STABILIZATION_ART[sex][part]
+                assert(type(runs)=='table' and #runs>7)
+                for _,row in ipairs(runs) do assert(#row==4 and row[3]>0 and row[4]>=1 and row[4]<=4) end
+            end
+        end
+        assert(SM_STABILIZATION_ART.male[0][1][1]~=SM_STABILIZATION_ART.male[1][1][1])
+    ''','every supported body part has positioned stabilization artwork')
     source=(mod/'42/media/lua/client/SurvivorMedicine/Anatomy.lua').read_text(encoding='utf-8')
+    source=source.replace('local StabilizationArt=require "SurvivorMedicine/StabilizationArt"','local StabilizationArt=SM_STABILIZATION_ART')
     run(source.replace('local M=require "SurvivorMedicine/Panel"','local M=SurvivorMedicine'),'shared anatomy overlays')
     result=run((mod/'42/media/lua/client/SurvivorMedicine/MiniHealthArt.lua').read_text(encoding='utf-8'),'high-resolution mini artwork bounds')
     Manager.env.rawset('SM_MINI_ART',result[1])

@@ -3,54 +3,32 @@
 Survivor Medicine reduces ongoing vanilla wound damage and adds blood loss, infection and recovery. Hits still hurt.
 
 [b]Quick treatment and optional Careful minigames to improve your chances.[/b]
-Quick care is automatic; First Aid speeds treatment. Optional Careful minigames can improve treatment quality. Completed steps remain; interrupted burn cuts restart.
+Quick care is automatic; First Aid speeds treatment. Optional Careful minigames can improve treatment quality. Some completed steps remain after interruption; debridement cuts restart.
 
 [h2]Familiar Health controls[/h2]
 Colored injuries, emergency buttons and expandable details augment native Health. Right-click to treat. Fitness stays; Medicines lists carried medicines.
 Transparent Mini Health adds blood/red-cell bars, regional hovers and pulsing warnings. Mini Health Plus and Nested Health Info features are included; neither mod is needed.
 [h2]Blood loss and recovery[/h2]
 Recovery offsets minor bleeding; serious wounds need pressure, packing or surgery. Low blood slows clotting; tourniquets halt it. Blood/red cells recover separately. Thirst/infection hinder recovery. Dangerous bleeding can wake you.
-Dirty dressings risk infection; looseness/saturation weaken bleeding control. Exertion can disturb clots and reopen repairs. Bandaging does not close wounds.
+Dirty dressings risk infection; looseness/saturation weaken bleeding control. Heavy activity can disturb healing in serious wounds or recently stitched injuries. Bandaging does not close wounds.
 Bandages absorb more than rags; mixed dressings are supported. Some cloth returns dirty after removal, ready to wash and disinfect.
 
-[h2]How long can you survive bleeding?[/h2]
-Approximate world-clock hours:minutes: full health, standard severity, resting/hydrated. Repeated hits are on one body part. Includes clotting/recovery; excludes impact damage and infection (including Knox). "Survives" means bleeding alone is not fatal.
-
-[b]Untreated limb wounds[/b]
+[h2]Bleeding at a glance[/h2]
+At default settings, these are starting blood-loss rates per minute for a fresh, standard-severity limb wound before clotting, recovery or treatment. Location, severity and activity change the outcome.
 [table]
-[tr][th]Wound[/th][th]1[/th][th]2[/th][th]3[/th][/tr]
-[tr][td]Scratch / abrasion[/td][td]Survives[/td][td]Survives[/td][td]Survives[/td][/tr]
-[tr][td]Laceration[/td][td]Survives[/td][td]Survives[/td][td]Survives[/td][/tr]
-[tr][td]Bite[/td][td]Survives[/td][td]Survives[/td][td]Survives[/td][/tr]
-[tr][td]Deep wound[/td][td]Survives[/td][td]3:15[/td][td]1:49[/td][/tr]
-[tr][td]Gunshot[/td][td]3:42[/td][td]1:24[/td][td]0:56[/td][/tr]
-[tr][td]Avulsion / torn flesh[/td][td]3:41[/td][td]1:24[/td][td]0:56[/td][/tr]
+[tr][th]Wound[/th][th]Starting blood loss[/th][/tr]
+[tr][td]Scratch / abrasion[/td][td]0.025%[/td][/tr]
+[tr][td]Bite[/td][td]0.12%[/td][/tr]
+[tr][td]Laceration[/td][td]0.15%[/td][/tr]
+[tr][td]Deep wound[/td][td]0.4%[/td][/tr]
+[tr][td]Gunshot / avulsion[/td][td]0.75%[/td][/tr]
 [/table]
-
-[b]Untreated gunshots by location[/b]
-[table]
-[tr][th]Wound[/th][th]1[/th][th]2[/th][th]3[/th][/tr]
-[tr][td]Limb[/td][td]3:42[/td][td]1:24[/td][td]0:56[/td][/tr]
-[tr][td]Groin[/td][td]2:32[/td][td]1:07[/td][td]0:46[/td][/tr]
-[tr][td]Torso[/td][td]1:58[/td][td]0:56[/td][td]0:40[/td][/tr]
-[tr][td]Head[/td][td]1:38[/td][td]0:49[/td][td]0:35[/td][/tr]
-[tr][td]Neck[/td][td]1:25[/td][td]0:44[/td][td]0:32[/td][/tr]
-[/table]
-
-[b]Limb gunshots with treatment[/b]
-[table]
-[tr][th]Treatment[/th][th]1[/th][th]2[/th][th]3[/th][/tr]
-[tr][td]None[/td][td]3:42[/td][td]1:24[/td][td]0:56[/td][/tr]
-[tr][td]Bandage[/td][td]4:20[/td][td]1:28[/td][td]0:58[/td][/tr]
-[tr][td]Pressure bandage[/td][td]Survives[/td][td]1:39[/td][td]1:01[/td][/tr]
-[tr][td]Wound packing[/td][td]Survives[/td][td]2:01[/td][td]1:08[/td][/tr]
-[/table]
-Dressings applied immediately and maintained. Pressure, tourniquets or surgery may be necessary. Severity, hydration, exertion and dressing condition affect survival; these are comparisons, not guarantees.
+Bandages, pressure, packing, tourniquets and surgery reduce bleeding in different ways. A fully secure tourniquet reduces remaining external bleeding by 90%; it may still bleed and needs further treatment.
 
 [h2]Wounds and treatment[/h2]
 Repeated wounds of one type worsen the injury; different types share one regional dressing. Deep limb injuries impair use.
 Clean/disinfect wounds, remove fragments, drain abscesses, remove dead tissue and repair deeper damage before closing the skin.
-Fractures use vanilla effects; unsupported use can cause damage. Cloth, splints, casts and slings provide support. Cold packs ease ordinary muscle strain for four hours. Tourniquets buy time but can cause numbness and nerve damage.
+Fractures use vanilla movement and combat effects. Cloth stabilization protects against unsupported fracture damage, while splints and casts provide stronger support. Using an unsupported fracture can still cause damage. Cold packs ease ordinary muscle strain for four hours. Tourniquets buy time but can cause numbness and nerve damage.
 
 [h2]Field Medical Pack[/h2]
 Capacity 8, weight 0.1, 60% weight reduction. [b]25% shorter Quick care after skill bonuses[/b] with all supplies/tools in one carried pack; no stacking. Nested packs are taken out, then returned; tools/partly used supplies stay inside.
@@ -99,6 +77,6 @@ They Knew handles Knox separately. Pulse/Indicator read native injuries. TOC+/ba
 Competing overhauls may trigger automatic exclusion.
 
 [h2]Options and languages[/h2]
-Sandbox: bleeding, recovery, infection, timing, minigames and Mini Health. Sounds: Options > Survivor Medicine. English, Russian, Simplified Chinese, Korean, Japanese and Spanish.
+Sandbox: bleeding, recovery, infection, timing, skill requirements, minigames and Mini Health. Careful minigames can be required where available. Sounds: Options > Survivor Medicine. English, Russian, Simplified Chinese, Korean, Japanese and Spanish.
 [b]Single-player and multiplayer.[/b] Back up saves; restart after updates; enable one copy.
 Mod ID: SurvivorMedicine

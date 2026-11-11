@@ -48,6 +48,16 @@ function A:patientAvailable()
     return M.Net.inReach(self.character,self.patient)
         and (not self.patientPosition or M.Net.still(self.patient,self.patientPosition))
 end
+local function waitingForTreatment(player,action)
+    local pending=M.runtimeFor(player).pendingTreatmentCompletion
+    return pending~=nil and pending~=action and not pending.completionAttempted and not pending.cancelled
+end
+function A:waitToStart()
+    -- B42 may advance the native queue in perform() before delivering the
+    -- preceding treatment's complete(). Do not reserve its still-unspent
+    -- supplies or inspect stale fracture state during that handoff.
+    return waitingForTreatment(self.character,self)
+end
 function A:isValid()
     if self.finished or self.cancelled then return false end
     if self.key=="direct" and self.smPressureBound and M.runtimeFor(self.character).treatmentAction~=self then return false end
@@ -165,6 +175,9 @@ end
 function A:perform()
     if self.cancelled or self.performed or (self.key=="direct" and self.finished) then return end
     self.performed=true
+    if not isClient() and self.key~="direct" and not self.completionAttempted then
+        M.runtimeFor(self.character).pendingTreatmentCompletion=self
+    end
     self:cleanup()
     ISBaseTimedAction.perform(self)
 end
@@ -175,6 +188,8 @@ function A:complete()
     if self.cancelled then return self.committed==true end
     if self.completionAttempted then return self.committed==true end
     self.completionAttempted=true
+    local runtime=M.runtimeFor(self.character)
+    if runtime.pendingTreatmentCompletion==self then runtime.pendingTreatmentCompletion=nil end
     if self.careful then
         -- Checkpoints already committed physical work and materials. Never
         -- apply them again when B42 delivers complete()/perform() separately.
@@ -452,7 +467,11 @@ function M.queue(player,id,key,careful,patient,material)
         ISTimedActionQueue.queueActions(player,prepare,id,key,patient,material)
         local queue=ISTimedActionQueue.getTimedActionQueue(player)
         for _,action in ipairs(queue and queue.queue or {}) do
-            if action.addActionsFunction==prepare then action.smTreatmentRequest=request;break end
+            if action.addActionsFunction==prepare then
+                action.smTreatmentRequest=request
+                action.waitToStart=function(self) return waitingForTreatment(player,self) end
+                break
+            end
         end
     else
         ISTimedActionQueue.add(A:new(player,id,key,careful==true,patient,material))

@@ -1090,10 +1090,31 @@ def verify(J,Manager,run,root,mod):
         local before=#M.T.inventory(p:getInventory());local a=action()
         local log,xp=ISLogSystem,addXp;ISLogSystem={logAction=function() end};addXp=function() end
         local ok,err=pcall(function()
-            a:perform();assert(a:complete() and w.dressing.kind=='ordinary')
+            local nextAction=M.Action:new(p,w.id,'ordinary',false,p)
+            a:perform();assert(nextAction:waitToStart())
+            assert(a:complete() and w.dressing.kind=='ordinary')
+            assert(not nextAction:waitToStart())
             assert(#M.T.inventory(p:getInventory())==before-1 and a:complete())
             local cancelled=action();cancelled:stop()
             assert(not cancelled:complete() and #M.T.inventory(p:getInventory())==before-1)
+        end)
+        ISLogSystem=log;addXp=xp;assert(ok,err)
+    """)
+    check('queued fracture stabilizations wait for the first supply commit',"""
+        local M=SurvivorMedicine;local p=SM_HEALTH_PLAYER();local state=M.state(p)
+        local first=M.add(state,'fracture',0,1,0);local second=M.add(state,'fracture',1,1,0)
+        local a=M.Action:new(p,first.id,'stabilize',false,p)
+        local b=M.Action:new(p,second.id,'stabilize',false,p)
+        for _,action in ipairs({a,b}) do
+            action.setActionAnim=function() end;action.setOverrideHandModels=function() end;action.setAnimVariable=function() end
+        end
+        local log,xp=ISLogSystem,addXp;ISLogSystem={logAction=function() end};addXp=function() end
+        local ok,err=pcall(function()
+            a:start();local firstCloth=a.plan[1].item
+            a:perform();assert(b:waitToStart() and not first.supported)
+            assert(a:complete() and first.supported and not b:waitToStart())
+            b:start();assert(b.plan[1].item~=firstCloth)
+            b:perform();assert(b:complete() and second.supported)
         end)
         ISLogSystem=log;addXp=xp;assert(ok,err)
     """)

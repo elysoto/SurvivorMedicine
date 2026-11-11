@@ -7,7 +7,7 @@ Quick care is automatic; First Aid speeds treatment. Optional Careful minigames 
 
 [h2]Familiar Health controls[/h2]
 Colored injuries, emergency buttons and expandable details augment native Health. Right-click to treat. Fitness stays; Medicines lists carried medicines.
-Transparent Mini Health adds blood/red-cell bars, regional hovers and pulsing warnings. Mini Health Plus and Nested Health Info features are included; neither mod is needed.
+Transparent Mini Health adds blood/red-cell bars, regional hovers and pulsing warnings. Its display and nested injury details replace the main functions of Mini Health Plus and Nested Health Info; leave those mods disabled unless you need their separate features.
 [h2]Blood loss and recovery[/h2]
 Recovery offsets minor bleeding; serious wounds need pressure, packing or surgery. Low blood slows clotting; tourniquets halt it. Blood/red cells recover separately. Thirst/infection hinder recovery. Dangerous bleeding can wake you.
 Dirty dressings risk infection; looseness/saturation weaken bleeding control. Heavy activity can disturb healing in serious wounds or recently stitched injuries. Bandaging does not close wounds.
@@ -58,10 +58,8 @@ At a crafting surface.
 [*][url=https://steamcommunity.com/sharedfiles/filedetails/?id=3778856579]Medicine Moodles[/url]
 [*][url=https://steamcommunity.com/sharedfiles/filedetails/?id=3816083168]Hardship: Inertia[/url]
 [*][url=https://steamcommunity.com/sharedfiles/filedetails/?id=3783949266]ReBandaged[/url]
-[*][url=https://steamcommunity.com/sharedfiles/filedetails/?id=3710913197]Mini Health Plus[/url]
 [*][url=https://steamcommunity.com/sharedfiles/filedetails/?id=3790614739]Exercises Plus[/url]
 [*][url=https://steamcommunity.com/sharedfiles/filedetails/?id=3813362974]They Knew Continued[/url]
-[*][url=https://steamcommunity.com/sharedfiles/filedetails/?id=3779405481]Nested Health Info[/url]
 [*][url=https://steamcommunity.com/sharedfiles/filedetails/?id=3753700423]PZ Pulse[/url]
 [*][url=https://steamcommunity.com/sharedfiles/filedetails/?id=3153010942]First Aid VHS Tapes[/url]
 [*][url=https://steamcommunity.com/sharedfiles/filedetails/?id=3565698092]Injury Indicator[/url][/list]

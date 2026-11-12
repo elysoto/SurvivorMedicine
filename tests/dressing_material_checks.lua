@@ -23,7 +23,7 @@ local function fixture(types,kind)
   list[#list+1]=item;return item
  end
  for _,id in ipairs(types) do c:AddItem(id) end
- local part={setBandaged=function() end}
+ local part={setBandaged=function() end,setSplint=function() end,setSplintItem=function() end,getFractureTime=function() return 0 end}
  local p={getDescriptor=function() return {getID=function() return identity end} end,getPlayerNum=function() return identity end,
   getModData=function() return data end,getInventory=function() return c end,getPerkLevel=function() return 4 end,
   getBodyDamage=function() return {getBodyParts=function() return {get=function() return part end} end} end}
@@ -49,6 +49,25 @@ test('fracture stabilization requires one small-part cloth or two large-part clo
  assert(thigh and #thigh==2 and thigh[1].item~=thigh[2].item)
  local p2,s2,w2=fixture({'Base.Bandaid'},'fracture');w2.part=0
  assert(not T.plan(p2,'stabilize',nil,nil,nil,nil,w2))
+end)
+test('stabilization returns each actual cloth independently when removed or upgraded',function()
+ for _,case in ipairs({{'Base.RippedSheets','Base.RippedSheetsDirty',49,true},{'Base.RippedSheets','Base.RippedSheetsDirty',50,false},
+   {'Base.Bandage','Base.BandageDirty',74,true},{'Base.Bandage','Base.BandageDirty',75,false}}) do
+  local p,s,w,c,list=fixture({case[1]},'fracture');w.part=0
+  local plan=T.plan(p,'stabilize',nil,nil,nil,nil,w);assert(plan and T.finish(p,s,w,'stabilize',1,plan))
+  assert(w.supportMaterials[case[1]]==1 and #list==0)
+  ZombRand=function() return case[3] end
+  assert(T.finish(p,s,w,'unsupport',1,{}));assert(#list==(case[4] and 1 or 0))
+  if case[4] then assert(list[1]:getFullType()==case[2]) end
+  T.apply(p,s,w,'unsupport',1,{clean=1});assert(#list==(case[4] and 1 or 0))
+ end
+ ZombRand=successfulRoll
+ local p,s,w,c,list=fixture({'Base.RippedSheets','Base.Bandage','Base.Splint'},'fracture');w.part=13
+ local plan=T.plan(p,'stabilize',nil,nil,nil,nil,w);assert(T.finish(p,s,w,'stabilize',1,plan))
+ assert(w.supportMaterials['Base.RippedSheets']==1 and w.supportMaterials['Base.Bandage']==1)
+ SM_STABILIZATION_SAVE=w.supportMaterials
+ plan=T.plan(p,'support');assert(plan and T.finish(p,s,w,'support',1,plan))
+ local got=counts(list);assert(got['Base.RippedSheetsDirty']==1 and got['Base.BandageDirty']==1 and not w.supportMaterials)
 end)
 test('completed splint replaces rigid support and dressings, including resumed careful work',function()
  local p,s,w,c,list=fixture({'Base.Splint'},'fracture')

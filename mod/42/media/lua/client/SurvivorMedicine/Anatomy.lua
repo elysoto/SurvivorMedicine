@@ -25,7 +25,8 @@ function A.wounds(state,index)
 end
 -- Counts represent known injury records, never invented bullet positions.
 -- Draw at the owner's scale so main Health and Mini Health share one marker.
-function A.drawCounts(surface,state,figure,x,y,scale)
+function A.drawCounts(surface,state,figure,x,y,scale,opacity)
+    opacity=opacity or 1
     local height=getTextManager():getFontHeight(UIFont.Small)
     for _,bp in ipairs(figure.bps) do
         local count=#A.wounds(state,bp.bodyPart:getIndex())
@@ -33,8 +34,8 @@ function A.drawCounts(surface,state,figure,x,y,scale)
             local text=getText("UI_SM_WoundCount",tostring(count))
             local width=getTextManager():MeasureStringX(UIFont.Small,text)
             local px=x+(bp.centerX+6)*scale;local py=y+(bp.centerY-10)*scale
-            surface:drawRect(px-width/2-2,py-1,width+4,height+2,.8,.04,.07,.08)
-            surface:drawTextCentre(text,px,py,1,.9,.7,1,UIFont.Small)
+            surface:drawRect(px-width/2-2,py-1,width+4,height+2,.8*opacity,.04,.07,.08)
+            surface:drawTextCentre(text,px,py,1,.9,.7,opacity,UIFont.Small)
         end
     end
 end

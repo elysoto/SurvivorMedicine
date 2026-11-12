@@ -11,4 +11,10 @@ def verify(J,Manager,run,root,mod):
     materials=restored.rawget('materials')
     assert materials.rawget('Base.Bandage')==1 and materials.rawget('Base.RippedSheets')==1
     checks.append({'name':'native save serialization preserves mixed dressing capacity and exact cloth receipt','passed':True})
+    saved=Manager.env.rawget('SM_STABILIZATION_SAVE')
+    buffer=J('java.nio.ByteBuffer').allocate(4096);saved.save(buffer);buffer.flip()
+    restored=J('se.krka.kahlua.j2se.KahluaTableImpl')(J('java.util.HashMap')())
+    restored.load(buffer,J('zombie.iso.IsoWorld').getWorldVersion())
+    assert restored.rawget('Base.Bandage')==1 and restored.rawget('Base.RippedSheets')==1
+    checks.append({'name':'native save serialization preserves stabilization cloth receipt','passed':True})
     return checks

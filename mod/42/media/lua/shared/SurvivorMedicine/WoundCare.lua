@@ -111,9 +111,26 @@ function C.wash(w,soap)
     w.contamination=math.min(w.contamination,math.max(floor,w.contamination-(soap and .45 or .25)))
     if w.kind=="burn" then w.burnWashReference=M.burnSeverity(w) end
 end
+function C.returnCloth(player,materials)
+    for id,count in pairs(materials or {}) do
+        local dirty=M.dressingClothReturns[id]
+        if dirty then
+            for _=1,count do
+                local chance=dirty=="Base.BandageDirty" and 75 or 50
+                if ZombRand(100)<chance then
+                    local item=player:getInventory():AddItem(dirty)
+                    if isServer() and not (M.Net and M.Net.operator) then sendAddItemToContainer(item:getContainer(),item) end
+                end
+            end
+        end
+    end
+end
 function C.returnSupport(player,w,patient)
+    local cloth=w.supportMaterials
+    w.supportMaterials=nil -- retire the receipt before any return
     if w.supportType~="SurvivorMedicine.CastKit" then
-        if w.supportReturns then for _,id in ipairs(w.supportReturns) do player:getInventory():AddItem(id) end
+        if w.supportType=="SurvivorMedicine.StabilizationWrap" then C.returnCloth(player,cloth)
+        elseif w.supportReturns then for _,id in ipairs(w.supportReturns) do player:getInventory():AddItem(id) end
         elseif w.supportType and w.supportType~="SurvivorMedicine.StabilizationWrap" then player:getInventory():AddItem(w.supportType) end
     end
     -- A cut cast is spent. Never refund a fresh cast kit or stale native splint.

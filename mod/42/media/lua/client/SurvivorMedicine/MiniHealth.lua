@@ -65,7 +65,7 @@ end
 function Mini:new(player)
     local data=player:getModData()
     if not data.SM_MiniHealthPreferences then
-        data.SM_MiniHealthPreferences={size="large",opacity=.85,locked=false}
+        data.SM_MiniHealthPreferences={size="large",opacity=.6,locked=false}
     end
     local o=ISPanel.new(self,0,0,230,100)
     o.character=player; o.playerNum=player:getPlayerNum(); o.settings=data.SM_MiniHealthPreferences
@@ -154,10 +154,12 @@ function Mini:settingsMenu(context)
     for _,key in ipairs({"tiny","small","medium","large","xl","xxl","xxxl"}) do
         sizes:addOption(M.sizeName(key)..(self.settings.size==key and getText("UI_SM_006") or ""),self,Mini.setPreference,"size",key)
     end
-    local opacityOption=context:addOption(getText("UI_SM_290"))
+    local selectedOpacity=M.clamp(tonumber(self.settings.opacity) or .6,0,1)
+    local opacityOption=context:addOption(getText("UI_SM_BackgroundOpacity")..string.format(" (%.0f%%)",selectedOpacity*100))
     local opacity=ISContextMenu:getNew(context); context:addSubMenu(opacityOption,opacity)
-    for _,value in ipairs({.40,.65,.85,1}) do
-        opacity:addOption(string.format("%.0f%%",value*100),self,Mini.setPreference,"opacity",value)
+    for _,value in ipairs({0,.20,.40,.60,.80,1}) do
+        local current=math.abs(selectedOpacity-value)<.001
+        opacity:addOption(string.format("%.0f%%",value*100)..(current and getText("UI_SM_006") or ""),self,Mini.setPreference,"opacity",value)
     end
     context:addOption(getText("UI_SM_292"),self,Mini.openHealth,self.selected)
 end
@@ -337,26 +339,28 @@ end
 function Mini:bar(value,x,c,critical)
     local a=self.drawAlpha*(critical and self:pulse() or 1)
     local y=self.bodyY+5;local height=self.bodyH-10
-    self:drawRect(x,y,5,height,.18,.1,.1,.1)
+    self:drawRect(x,y,5,height,.18*self.drawAlpha,.1,.1,.1)
     local fill=height*M.clamp(value/100,0,1)
     self:drawRect(x,y+height-fill,5,fill,a,c[1],c[2],c[3])
 end
 function Mini:prerender()
     local state=M.state(self.character)
-    self.drawAlpha=self.settings.opacity*(self.hovering and 1 or .75)
+    local backgroundAlpha=M.clamp(tonumber(self.settings.opacity) or .6,0,1)
+    -- Background opacity is independent of the figure and warning indicators:
+    -- 0% preserves a clear background without making injuries invisible.
+    self.drawAlpha=1
     local a=self.drawAlpha
-    -- No rectangular background at rest. Even hover chrome leaves the world
-    -- visible; the tooltip, not a permanently expanded card, carries the detail.
+    if backgroundAlpha>0 then self:drawRect(0,0,self.width,self.height,backgroundAlpha,.04,.05,.05) end
     if self.hovering or self.dragging then
-        self:drawRect(0,0,self.width,self.header,.16,.04,.05,.05)
+        self:drawRect(0,0,self.width,self.header,.16*a,.04,.05,.05)
     end
     if self.hovering and not self.dragging then
         local gx,gy,w,h=self:settingsRect()
         if self:overSettings(self:getMouseX(),self:getMouseY()) then
-            self:drawRect(gx,gy,w,h,.35,.22,.30,.29)
+            self:drawRect(gx,gy,w,h,.35*a,.22,.30,.29)
         end
         self:drawTextureScaled(getTexture("media/ui/inventoryPanes/Button_Gear.png"),gx+3,gy+3,w-6,h-6,
-            math.max(.75,a),.9,.94,.92)
+            a,.9,.94,.92)
     end
     local health=M.Native.health(self.character:getBodyDamage())
     self:bar(health,4,health<30 and colours.blood or {.55,.9,.62},health<30)
@@ -369,13 +373,13 @@ function Mini:prerender()
         statuses[part]=status
         if status.injured or part==self.hoverPart then
             local c=status.critical and colours.blood or (status.infection and colours.infection or (status.bone and colours.bone or (status.bleeding and colours.blood or (status.strain and (status.minorStrain and {1,.58,0} or {.89,.28,.28}) or colours.normal))))
-            local alpha=status.critical and self.settings.opacity*self:pulse() or a*.55
-            if part==self.hoverPart then alpha=math.max(alpha,.65) end
+            local alpha=status.critical and a*self:pulse() or a*.55
+            if part==self.hoverPart then alpha=math.max(alpha,a*.65) end
             self:drawArtwork(bp.hires,0,0,alpha,c[1],c[2],c[3])
         end
     end
     M.Anatomy.overlays(self.figure)
-    M.Anatomy.drawCounts(self,state,self.figure,self.bodyX,self.bodyY,self.scale)
+    M.Anatomy.drawCounts(self,state,self.figure,self.bodyX,self.bodyY,self.scale,a)
     -- Preserve the infection indicator when a critical red mask takes priority.
     -- Fractures already have their blue body-part tint; drawing a second X
     -- obscures the wrap and can appear detached from the figure.

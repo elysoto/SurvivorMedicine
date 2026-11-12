@@ -568,18 +568,7 @@ local function returnDressingCloth(player,w)
     local materials=dressing.materials
     -- Retire the receipt first, so retries cannot return the same cloth twice.
     dressing.materials=nil
-    for id,count in pairs(materials or {}) do
-        local dirty=M.dressingClothReturns[id]
-        if dirty then
-            for _=1,count do
-                local chance=dirty=="Base.BandageDirty" and 75 or 50
-                if ZombRand(100)<chance then
-                    local item=player:getInventory():AddItem(dirty)
-                    if isServer() and not (M.Net and M.Net.operator) then sendAddItemToContainer(item:getContainer(),item) end
-                end
-            end
-        end
-    end
+    M.Care.returnCloth(player,materials)
 end
 local function applyDressing(player,state,w,kind,quality,meta)
     returnDressingCloth(player,w)
@@ -660,6 +649,7 @@ function T.apply(player,state,w,key,quality,meta)
         if w.cavityOpen then w.cavityClean=true end
     elseif key=="stabilize" then
         w.supported=true;w.supportType="SurvivorMedicine.StabilizationWrap";w.supportMaterial=meta.dressingType;w.alignmentQuality=0
+        w.supportMaterials={};for id,count in pairs(meta.materials or {}) do w.supportMaterials[id]=count end
     elseif key=="support" then
         if w.supportType=="SurvivorMedicine.StabilizationWrap" then M.Care.returnSupport(player,w,patient) end
         w.supported=true

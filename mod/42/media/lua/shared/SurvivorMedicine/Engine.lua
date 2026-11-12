@@ -66,7 +66,7 @@ function M.syncNativeFractures(player,state,now)
             local factor=N.read(part,"getSplintFactor")
             local item=N.read(part,"getSplintItem")
             if not splinted then
-                mirror.supported=false;mirror.supportType=nil;mirror.supportMaterial=nil;mirror.supportReturns=nil;mirror.alignmentQuality=nil
+                mirror.supported=false;mirror.supportType=nil;mirror.supportMaterial=nil;mirror.supportMaterials=nil;mirror.supportReturns=nil;mirror.alignmentQuality=nil
                 mirror.nativeSupportFactor=nil;mirror.nativeSupportItem=nil
             elseif not mirror.supported then
                 mirror.supported=true;mirror.supportType=item;mirror.supportReturns=nil
@@ -77,7 +77,7 @@ function M.syncNativeFractures(player,state,now)
                 -- loading it must not turn a cloth-only wrap into a splint.
                 or (item or "")~=(mirror.nativeSupportItem or "") then
                 -- A native action or another mod replaced the support.
-                mirror.supportType=item;mirror.supportMaterial=nil;mirror.supportReturns=nil
+                mirror.supportType=item;mirror.supportMaterial=nil;mirror.supportMaterials=nil;mirror.supportReturns=nil
                 mirror.alignmentQuality=.5;mirror.nativeSupportFactor=factor;mirror.nativeSupportItem=item
             end
         elseif mirror then

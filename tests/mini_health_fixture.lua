@@ -141,6 +141,34 @@ function SM_MINI_CHECKS()
         assert(reopened.settings.opacity==.4 and reopened.settings.locked)
         SM_MINI_SAVED=reopened.settings
     end)
+    test('background opacity menu marks selection and changes the body backdrop without hiding the figure',function()
+        local p,w=player('gunshot');local panel=M.MiniHealth:new(p)
+        local other=M.add(M.state(p),'fracture',w.part,1,0);other.supported=true;other.supportType='SurvivorMedicine.StabilizationWrap'
+        panel.hovering=true;panel.hoverPart=w.part;panel.my=3;panel.mx=3
+        local oldPulse=M.Anatomy.pulse;M.Anatomy.pulse=function() return 1 end
+        local ok,err=pcall(function()
+            local context=menu();panel:settingsMenu(context);local selected;local initialMarked=false
+            for _,entry in ipairs(context.options) do if entry.name==getText('UI_SM_BackgroundOpacity')..' (60%)' then initialMarked=true end end
+            assert(initialMarked)
+            for _,entry in ipairs(SM_MENU_LEAVES(context)) do if entry.name=='40%' then selected=entry;break end end
+            assert(selected);selected.callback(selected.target,unpack(selected.args));assert(panel.settings.opacity==.4)
+            context=menu();panel:settingsMenu(context);local marked=false
+            for _,entry in ipairs(SM_MENU_LEAVES(context)) do if entry.name=='40%'..getText('UI_SM_006') then marked=true end end
+            assert(marked)
+            panel:setPreference('opacity',.4)
+            SM_UI_COMMANDS={};panel:prerender();local dim=SM_UI_COMMANDS
+            panel:setPreference('opacity',1);SM_UI_COMMANDS={};panel:prerender();local full=SM_UI_COMMANDS
+            assert(#dim==#full and #dim>20)
+            assert(dim[1].kind=='rect' and dim[1].w==panel.width and dim[1].h==panel.height)
+            assert(math.abs(dim[1].a-.4)<.0001 and full[1].a==1)
+            for i=2,#full do
+                if full[i].a then assert(math.abs(dim[i].a-full[i].a)<.0001,'foreground changed '..i) end
+            end
+            panel:setPreference('opacity',0);SM_UI_COMMANDS={};panel:prerender()
+            for _,cmd in ipairs(SM_UI_COMMANDS) do assert(not (cmd.kind=='rect' and cmd.w==panel.width and cmd.h==panel.height)) end
+        end)
+        M.Anatomy.pulse=oldPulse;assert(ok,err)
+    end)
     test('position lock prevents header dragging and dragging saves coordinates',function()
         local p=player(); local panel=M.MiniHealth:new(p);panel:keepOnScreen()
         local before=panel.x
@@ -200,7 +228,7 @@ function SM_MINI_CHECKS()
         for _,option in ipairs(SM_MENU_LEAVES(SM_MINI_MENU)) do if option.args[2]=='direct' then direct=true end end
         assert(direct)
         for _,option in ipairs(SM_MINI_MENU.options) do
-            assert(option.name~=getText('UI_SM_305') and option.name~=getText('UI_SM_290'))
+            assert(option.name~=getText('UI_SM_305') and option.name~=getText('UI_SM_BackgroundOpacity'))
             assert(option.name~=getText('UI_SM_234') and option.name~=getText('UI_SM_491'))
         end
         SM_MINI_MENU=nil;panel:onMouseDown(x,y);panel:onMouseUpOutside(-1,-1)

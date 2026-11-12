@@ -681,7 +681,7 @@ def verify(J,Manager,run,root,mod):
         local row=H.emergencyButtons(p,M.state(p),w,available)
         for _,button in ipairs(row.buttons) do assert(button.x+button.width<=available-18) end
     """)
-    check('body-region disclosure caret follows its name in both states',"""
+    check('body-region disclosure caret follows collapsed summary and expanded name',"""
         local M=SurvivorMedicine;local H=M.HealthUI;local panel,p,w=SM_HEALTH_PANEL();local list=panel.listbox
         local item
         for _,entry in ipairs(list.items) do if entry.item.bodyPart:getIndex()==w.part then item=entry end end
@@ -689,12 +689,19 @@ def verify(J,Manager,run,root,mod):
         for _,expanded in ipairs({false,true}) do
             panel.smSettings.expanded[w.part]=expanded;SM_UI_COMMANDS={}
             H.drawRow(list,0,item,false)
-            local expected=M.fitText(M.partNames[w.part+1],H.listWidth(list)-40)..(expanded and ' v' or ' >')
-            local found=false
+            local expected=M.fitText(M.partNames[w.part+1],H.listWidth(list)-40)..(expanded and ' v' or '')
+            local found,headingX,caretX=false,nil,nil
             for _,cmd in ipairs(SM_UI_COMMANDS) do
-                if cmd.kind=='text' and cmd.text==expected then found=true end
+                if cmd.kind=='text' and cmd.text==expected then found=true;headingX=cmd.x end
+                if cmd.kind=='text' and cmd.text==' >' then caretX=cmd.x end
             end
             assert(found)
+            if not expanded then
+                assert(caretX and caretX>headingX)
+                for _,cmd in ipairs(SM_UI_COMMANDS) do
+                    if cmd.kind=='text' and cmd.y==4 and cmd.text~=' >' then assert(cmd.x<caretX) end
+                end
+            end
         end
     """)
     check('wound, native muscle strain and bleeding are peers above the independent Bandaged disclosure',"""
@@ -743,7 +750,7 @@ def verify(J,Manager,run,root,mod):
             end
         end
     """)
-    check('collapsed body parts show only the colored heading; injury and strain rows appear after expansion',"""
+    check('collapsed body parts keep expanded injury and strain rows hidden',"""
         local M=SurvivorMedicine;local H=M.HealthUI;local panel,p,w=SM_HEALTH_PANEL();local state=M.state(p)
         p:getBodyDamage():getBodyParts():get(w.part).getStiffness=function() return 25 end
         w.bleed=.1;w.clot=0;w.dressing.kind='none'
@@ -757,6 +764,23 @@ def verify(J,Manager,run,root,mod):
         state.injuries={};panel.smSettings.expanded[w.part]=false
         assert(H.managed(panel,w.part) and #H.content(panel,w.part,400)==0)
         color=H.headingColor(panel,w.part);assert(color[1]==1 and color[2]==1 and color[3]==1)
+    """)
+    check('collapsed summary selects urgent known injury, support and short bleeding status within available width',"""
+        local M=SurvivorMedicine;local H=M.HealthUI;local panel,p,w=SM_HEALTH_PANEL();local state=M.state(p)
+        w.kind='gunshot';w.bleed=.1;w.clot=0;w.progress=0;w.stages={};w.dressing.kind='none'
+        local a=H.compactSummary(panel,w.part,500)
+        assert(#a==2 and a[1].text==M.catalog.gunshot.label and string.find(a[2].text,getText('UI_SM_CompactBleeding_moderate'),1,true))
+        local fracture=M.add(state,'fracture',w.part,1,0);fracture.supported=true;fracture.supportType='SurvivorMedicine.StabilizationWrap'
+        a=H.compactSummary(panel,w.part,500);assert(#a==3 and a[3].text==' +1')
+        state.injuries={fracture};a=H.compactSummary(panel,w.part,500)
+        assert(#a==2 and string.find(a[2].text,getText('UI_SM_CompactStable'),1,true))
+        fracture.supportType='SurvivorMedicine.CastKit';a=H.compactSummary(panel,w.part,500)
+        assert(string.find(a[2].text,getText('UI_SM_074'),1,true))
+        state.injuries={};local hidden=M.add(state,'internal',w.part,1,0)
+        assert(#H.compactSummary(panel,w.part,500)==0)
+        state.injuries={w};local narrow=H.compactSummary(panel,w.part,45)
+        local width=0;for _,segment in ipairs(narrow) do width=width+getTextManager():MeasureStringX(UIFont.Small,segment.text) end
+        assert(width<=45)
     """)
     check('heading tint follows effective bleeding severity without exposing unknown internal injury locations',"""
         local M=SurvivorMedicine;local H=M.HealthUI;local panel,p,w=SM_HEALTH_PANEL();local state=M.state(p)

@@ -92,6 +92,63 @@ function H.headingColor(panel,index)
     if rate>0 then return {1,.65,.65} end
     return {1,1,1}
 end
+-- Collapsed rows stay one line and never disclose undiagnosed internal wounds.
+-- The return value is separately colored text segments, already fitted to width.
+function H.compactSummary(panel,index,width)
+    local player=panel:getPatient();local state=M.state(player)
+    local wounds=H.wounds(state,index);local selected,bestRate,bestRank=nil,-1,-1
+    local rankByKind={internal=8,gunshot=7,avulsion=6,deep=5,fracture=4,bite=3,cut=2,scratch=1}
+    for _,w in ipairs(wounds) do
+        local rate=M.catalog[w.kind].internal and 0 or M.bleedRate(w,M.runtimeFor(player).pressure==w.id,state)
+        local severity=rate>=.4 and 4 or (rate>=.2 and 3 or (rate>=.05 and 2 or (rate>0 and 1 or 0)))
+        local rank=rankByKind[w.kind] or 0
+        if severity>bestRate or (severity==bestRate and rank>bestRank) then selected,bestRate,bestRank=w,severity,rank end
+    end
+    local label,status,statusColor
+    if selected then
+        label=M.woundLabel(state,selected)
+        if bestRate>0 then
+            local names={"light","moderate","heavy","extreme"};local colors={{1,.65,.65},{1,.48,.48},{1,.3,.3},{1,.1,.1}}
+            status=getText("UI_SM_CompactBleeding_"..names[bestRate]);statusColor=colors[bestRate]
+        elseif state.examined[selected.id] and (selected.infection or 0)>.25 then
+            status=getText("UI_SM_232");statusColor={1,.75,.4}
+        elseif M.tourniquet(state,selected) then status=getText("UI_SM_474");statusColor={1,.75,.4}
+        elseif selected.supported then
+            local support=selected.supportType
+            local key=support=="SurvivorMedicine.StabilizationWrap" and "UI_SM_CompactStable"
+                or (support=="SurvivorMedicine.CastKit" and "UI_SM_074"
+                or (M.supportProfile(selected).rigid and "UI_SM_CompactSplinted" or M.supportProfile(selected).labelKey))
+            status=getText(key);statusColor={.65,.85,.75}
+        else status,statusColor=M.WoundSummary.dressingStatus(selected) end
+    else
+        local stiffness=player:getBodyDamage():getBodyParts():get(index):getStiffness()
+        if stiffness>=5 then label=getText(stiffness<20 and "IGUI_health_MinorStiffness" or "IGUI_health_Stiffness") end
+    end
+    if not label or width<=0 then return {} end
+    local tm=getTextManager();local function measure(s) return tm:MeasureStringX(UIFont.Small,s) end
+    local separator=" - ";local extra=#wounds>1 and (" +"..tostring(#wounds-1)) or ""
+    local suffix=status and separator..status..extra or extra
+    if measure(label..suffix)>width then suffix=extra end
+    if measure(label..suffix)>width then suffix="" end
+    if measure(label..suffix)>width then
+        -- Keep UTF-8 characters whole when truncating translated names.
+        local result="";local i=1;local ellipsis="..."
+        if measure(ellipsis)>width then return {} end
+        while i<=#label do
+            local b=string.byte(label,i);local n=b<128 and 1 or (b<224 and 2 or (b<240 and 3 or 4))
+            local nextText=result..string.sub(label,i,i+n-1)
+            if measure(nextText..ellipsis)>width then break end
+            result=nextText;i=i+n
+        end
+        return {{text=result..ellipsis,color=M.WoundSummary.labelColor}}
+    end
+    local result={{text=label,color=M.WoundSummary.labelColor}}
+    if suffix~="" then
+        if status and suffix~=extra then result[#result+1]={text=separator..status,color=statusColor} end
+        if extra~="" then result[#result+1]={text=extra,color=M.WoundSummary.valueColor} end
+    end
+    return result
+end
 function H.content(panel,index,width,forTooltip)
     local player=panel:getPatient();local state=M.state(player);local rows={}
     if not forTooltip and not panel.smSettings.expanded[index] then return rows end
@@ -484,9 +541,27 @@ function H.drawRow(list,y,item,alt)
     for _,row in ipairs(rows) do height=height+H.rowHeight(row) end
     item.tooltip=H.tooltip(panel,index)
     if list.selected==item.itemindex then list:drawRect(0,y,list.width,height,.16,.3,.52,.55) end
-    local caret=panel.smSettings.expanded[index] and " v" or " >"
     local color=H.headingColor(panel,index)
-    list:drawText(M.fitText(M.partNames[index+1],H.listWidth(list)-40)..caret,5,y+4,color[1],color[2],color[3],1,UIFont.Small)
+    local heading=M.fitText(M.partNames[index+1],H.listWidth(list)-40)
+    if panel.smSettings.expanded[index] then
+        list:drawText(heading.." v",5,y+4,color[1],color[2],color[3],1,UIFont.Small)
+    else
+        local tm=getTextManager();local function measure(text) return tm:MeasureStringX(UIFont.Small,text) end
+        local prefix=" - ";local caret=" >"
+        list:drawText(heading,5,y+4,color[1],color[2],color[3],1,UIFont.Small)
+        local x=5+measure(heading)
+        local available=math.max(0,H.listWidth(list)-x-measure(prefix)-measure(caret)-8)
+        local summary=H.compactSummary(panel,index,available)
+        if #summary>0 then
+            list:drawText(prefix,x,y+4,color[1],color[2],color[3],1,UIFont.Small)
+            x=x+measure(prefix)
+        end
+        for _,segment in ipairs(summary) do
+            local c=segment.color;list:drawText(segment.text,x,y+4,c[1],c[2],c[3],1,UIFont.Small)
+            x=x+measure(segment.text)
+        end
+        list:drawText(caret,x,y+4,color[1],color[2],color[3],1,UIFont.Small)
+    end
     local ly=y+f+6
     local hoveredEntry
     if list:isMouseOver() then local _,entry=H.hit(list,list:getMouseX(),list:getMouseY());hoveredEntry=entry end

@@ -7,35 +7,50 @@ Quick care is automatic; First Aid speeds treatment. Optional Careful minigames 
 
 [h2]Familiar Health controls[/h2]
 Colored injuries, emergency buttons and expandable details augment native Health. Right-click to treat. Fitness stays; Medicines lists carried medicines.
-Transparent Mini Health adds blood/red-cell bars, regional hovers and pulsing warnings. Its display and nested injury details replace the main functions of Mini Health Plus and Nested Health Info; leave those mods disabled unless you need their separate features.
+Transparent Mini Health adds blood/red-cell bars, regional hovers and pulsing warnings.
 [h2]Blood loss and recovery[/h2]
-Recovery offsets minor bleeding; serious wounds need pressure, packing or surgery. Low blood slows clotting; tourniquets halt it. Blood/red cells recover separately. Thirst/infection hinder recovery. Dangerous bleeding can wake you.
-Dirty dressings risk infection; looseness/saturation weaken bleeding control. Heavy activity can disturb healing in serious wounds or recently stitched injuries. Bandaging does not close wounds.
-Bandages absorb more than rags; mixed dressings are supported. Some cloth returns dirty after removal, ready to wash and disinfect.
-
-[h2]Bleeding at a glance[/h2]
-At default settings, these are starting blood-loss rates per minute for a fresh, standard-severity limb wound before clotting, recovery or treatment. Location, severity and activity change the outcome.
-[table]
-[tr][th]Wound[/th][th]Starting blood loss[/th][/tr]
-[tr][td]Scratch / abrasion[/td][td]0.025%[/td][/tr]
-[tr][td]Bite[/td][td]0.12%[/td][/tr]
-[tr][td]Laceration[/td][td]0.15%[/td][/tr]
-[tr][td]Deep wound[/td][td]0.4%[/td][/tr]
-[tr][td]Gunshot / avulsion[/td][td]0.75%[/td][/tr]
-[/table]
-Bandages, pressure, packing, tourniquets and surgery reduce bleeding in different ways. A fully secure tourniquet reduces remaining external bleeding by 90%; it may still bleed and needs further treatment.
+[b]Minor wounds can clot on their own, but deep wounds and gunshots can bleed you out.[/b]
+[list]
+[*][b]Control bleeding[/b] - Bandage small wounds. Use pressure, packing or a tourniquet for severe bleeding.
+[*][b]Blood volume[/b] - Recovers up to 15 percentage points per hour. Thirst and very low blood slow recovery.
+[*][b]Red cells[/b] - Recover up to 12.5 percentage points per day. Infection and sepsis slow recovery.
+[*][b]Dressings[/b] - Change dirty, loose or saturated dressings.
+[*][b]Recovery[/b] - Heavy activity can disturb serious wounds and fresh stitches. Dangerous bleeding can wake you.
+[/list]
+At default settings; recovery rates assume bleeding has stopped.
 
 [h2]Wounds and treatment[/h2]
 Repeated wounds of one type worsen the injury; different types share one regional dressing. Deep limb injuries impair use.
 Clean/disinfect wounds, remove fragments, drain abscesses, remove dead tissue and repair deeper damage before closing the skin.
-Fractures use vanilla movement and combat effects. Cloth stabilization protects against unsupported fracture damage. Casts double the base healing rate of the previous splint. Using an unsupported fracture can still cause damage. Cold packs ease ordinary muscle strain for four hours. Tourniquets buy time but can cause numbness and nerve damage.
 
 [h2]Field Medical Pack[/h2]
-Capacity 8, weight 0.1, 60% weight reduction. [b]25% shorter Quick care after skill bonuses[/b] with all supplies/tools in one carried pack; no stacking. Nested packs are taken out, then returned; tools/partly used supplies stay inside.
-Craft: two clean ripped sheets, one thread use and a kept needle at a surface. No bonus to Careful care, examination, pressure or removal. Failed returns leave it in inventory.
+[list]
+[*]Capacity 8, weight 0.1, 60% weight reduction.
+[*][b]25% faster Quick care[/b] after skill bonuses when all supplies and tools are in one carried pack. Bonuses do not stack.
+[*]A nested pack is taken out and returned after treatment. Tools and partially used supplies remain inside; if it cannot be returned, it stays in your inventory.
+[*]Craft at a surface with two clean ripped sheets, one thread use and a reusable needle.
+[*]No speed bonus for Careful care, examination, direct pressure or removal.
+[/list]
 
 [h2]Field supplies and friends[/h2]
-Find dressings, irrigation, iodine, supports and casts. Wash/disinfect supplies and tools. Clean surgical clothing improves preparation; dirty/stained clothing gives no bonus. Make needles: paperclip + hammer/file/whetstone; hook + file. Medical Check / Health treats friends using your skill/supplies. NPC health and treatment remain unchanged.
+[list]
+[*][b]Adhesive bandage[/b] - Light wound coverage with a small reduction in bleeding.
+[*][b]Bandage[/b] - Covers wounds; larger bleeding may need stronger treatment.
+[*][b]Prepared pressure pad[/b] - An absorbent dressing for wounds and pressure bandages.
+[*][b]Prepared burn dressing[/b] - A ready-made dressing for covering wounds, including burns.
+[*][b]Prepared irrigation[/b] - Flushes and cleans deeper wounds.
+[*][b]Iodine antiseptic[/b] - Disinfects wounds and helps protect against contamination.
+[*][b]Tourniquet[/b] - Reduces limb bleeding to buy time; prolonged use can damage nerves.
+[*][b]Splint[/b] - Rigid support for a fracture. A finished splint needs no additional dressings.
+[*][b]Plaster cast kit[/b] - Casts an aligned, splinted fracture and doubles the splint’s base healing rate.
+[*][b]Prepared sling[/b] - Light support for injured arms; it does not replace a rigid splint.
+[*][b]Elastic support bandage[/b] - Supports sprains during recovery.
+[*][b]Cold pack[/b] - Eases ordinary muscle strain over four hours.
+[*][b]Plantain poultice[/b] - Supports healing of open wounds.
+[*][b]Garlic poultice[/b] - Helps with uncomplicated local wound infection.
+[*][b]Comfrey poultice[/b] - Temporarily supports fracture healing.
+[/list]
+Wash and disinfect supplies and tools. Clean surgical clothing improves preparation; dirty or stained clothing gives no bonus. Make needles from a paperclip or fishing hook. Medical Check / Health lets you treat friends with your own supplies and skill. NPC health and treatment remain unchanged.
 [h2]Infection and medicines[/h2]
 Infection can progress to abscesses, dead tissue and sepsis. Antibiotics help, but infected pockets/tissue still need treatment. Bottles hold 10 doses with 12-hour coverage each. Other mods' infection-reducing medicines are recognized by their properties, with strength scaled to the remedy. Poultices act locally. Antibiotics do not cure zombification.
 
@@ -72,7 +87,6 @@ They Knew handles Knox separately. Pulse/Indicator read native injuries. TOC+/ba
 [*]Wound Expansion
 [*]Extensive Health Rework Evolved
 [*]Immersive Medicine[/list]
-Competing overhauls may trigger automatic exclusion.
 
 [h2]Options and languages[/h2]
 Sandbox: bleeding, recovery, infection, timing, skill requirements, minigames and Mini Health. Careful minigames can be required where available. Sounds: Options > Survivor Medicine. English, Russian, Simplified Chinese, Korean, Japanese and Spanish.

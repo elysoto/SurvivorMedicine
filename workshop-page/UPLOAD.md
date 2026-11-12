@@ -50,4 +50,4 @@ Steam permits an 8,000-byte Workshop description. Keep the final UTF-8 payload b
 
 ## Bleeding figures
 
-The earlier survival-time tables predate the native wound-timer changes. They are not included in the current description; fresh simulations are needed before publishing survival times. The text-only description instead gives initial standard limb bleeding rates.
+The earlier survival-time tables predate the native wound-timer changes. They are not included in the current description; fresh simulations are needed before publishing survival times. The current description focuses on what players experience rather than numerical bleeding rates.

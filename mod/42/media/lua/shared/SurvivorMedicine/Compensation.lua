@@ -79,10 +79,10 @@ function C.tick(player,multiplier,baselineOnly)
         local old=previous[i]
         if not baselineOnly and old and old.part==part and current>0 and old.used==used and old.events==events and old.signature==sig then
             local delta=old.health-current
-            -- FPS and game-speed multipliers may change between callbacks.
-            -- The smaller value deliberately under-refunds on transitions.
-            local scale=old.multiplier>0 and math.min(1,math.max(0,multiplier/old.multiplier)) or 0
-            local refund=math.min(old.dose*scale,math.max(0,delta-old.fracture*scale))
+            -- The native update between snapshots uses the multiplier from
+            -- the previous player callback. Using the current frame's smaller
+            -- multiplier under-refunds normal frame-time fluctuations.
+            local refund=math.min(old.dose,math.max(0,delta-old.fracture))
             if refund>0 then part:AddHealth(refund) end
         end
         -- At rest, offset the native ongoing fracture damage. During use,

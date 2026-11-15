@@ -67,6 +67,37 @@ def verify(J,Manager,run,root,mod):
         local before=#list;assert(not M.T.finish(p,s,w,'clean',.8,plan))
         assert(#list==before and f.amount==1 and not M.T.plan(p,'clean'))
     """)
+    check('deep irrigation can use clean water and soap, with atomic supply validation',"""
+        local M=SurvivorMedicine;local p,c,list,s=SM_CARE_fixture();local w=M.add(s,'deep',0,1,0)
+        w.contamination=.8;w.irrigationNeeded=true
+        local bottle,f=SM_CARE_fluid(c,Fluid.Water,1);local soap=SM_CARE_drainable(c,'Base.Soap2',3)
+        c:AddItem('Base.Bandage')
+        local ok,_,plan=M.T.check(p,s,w,'clean',false);assert(ok and #plan==3)
+        f.purity=.5;assert(not M.T.finish(p,s,w,'clean',.8,plan) and f.amount==1 and soap.left==3)
+        f.purity=1;assert(M.T.finish(p,s,w,'clean',.8,plan))
+        assert(math.abs(f.amount-.75)<.001 and soap.left==2 and c:contains(bottle))
+        assert(not M.Care.needsCleaning(w) and (w.sterileUntil or 0)<=M.now())
+        w.contamination=.8;w.irrigationNeeded=true;c:AddItem('Base.Bandage');soap.left=0
+        assert(not M.T.check(p,s,w,'clean',false))
+    """)
+    check('dirty deep wounds can close and recover at a reduced rate',"""
+        local M=SurvivorMedicine;local p,c,list,s=SM_CARE_fixture()
+        local w=M.add(s,'deep',0,1,0);s.examined[w.id]=0
+        w.contamination=.6;w.infection=0;w.bleed=0;w.stages.repair={quality=1}
+        assert(M.T.eligible(s,w,'close',true))
+        assert(M.T.apply(p,s,w,'close',1,{clean=1}))
+        assert(w.stages.close and w.irrigationNeeded)
+        local function simulate(dirty)
+            local state={blood=100,cells=100,injuries={},nextId=1,sepsis=0,doses={},lastDose=-1e5,antibioticCourse=0}
+            local wound=M.add(state,'deep',0,1,0)
+            wound.contamination=dirty and .6 or 0;wound.infection=0;wound.bleed=0
+            wound.irrigationNeeded=dirty;wound.stages.close={quality=1};wound.stages.repair={quality=1}
+            M.step(state,60,{now=60,random=function() return 1 end})
+            return wound.progress
+        end
+        local dirty,clean=simulate(true),simulate(false)
+        assert(dirty>0 and clean>dirty and dirty/clean<=.36)
+    """)
     check('iodine bottle loses one dose and lasts longer with less treatment soreness than alcohol',"""
         local M=SurvivorMedicine;local p,c,list,s=SM_CARE_fixture();local w=M.add(s,'cut',0,1,0)
         w.contamination=.6;local bottle=SM_CARE_drainable(c,'SurvivorMedicine.Iodine',10)

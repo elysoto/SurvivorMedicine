@@ -133,7 +133,7 @@ function S.compact(player,state,w)
         if d.kind=="tourniquet" and M.now()-(d.applied or M.now())>90 then add(getText("UI_SM_475")) end
     end
     if examined(state,w) then
-        if M.Care.needsCleaning(w) then add(getText("UI_SM_DirtyWound")) end
+        if M.Care.needsCleaning(w) or (w.stages.close and ((w.contamination or 0)>.25 or w.irrigationNeeded)) then add(getText("UI_SM_DirtyWound")) end
         -- Inflammation and infection are wound conditions, listed with the other
         -- clinical statuses; the dressing disclosure holds only dressing state.
         if (w.infection>.05 or (w.abscess or 0)>.1) then add(M.infectionStage(w)) end

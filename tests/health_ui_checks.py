@@ -773,7 +773,13 @@ def verify(J,Manager,run,root,mod):
         local fracture=M.add(state,'fracture',w.part,1,0);fracture.supported=true;fracture.supportType='SurvivorMedicine.StabilizationWrap'
         a=H.compactSummary(panel,w.part,500);assert(#a==3 and a[3].text==' +1')
         state.injuries={fracture};a=H.compactSummary(panel,w.part,500)
-        assert(#a==2 and string.find(a[2].text,getText('UI_SM_CompactStable'),1,true))
+        assert(#a==2 and string.find(a[2].text,getText('UI_SM_CompactSupportNeeded'),1,true))
+        w.bleed=0;w.clot=1;w.dressing.kind='ordinary';w.contamination=.9;state.examined[w.id]=true
+        state.injuries={w};a=H.compactSummary(panel,w.part,500)
+        assert(string.find(a[2].text,getText('UI_SM_DirtyWound'),1,true))
+        local warning=H.compactSummary(panel,w.part,80)
+        assert(#warning>0 and warning[1].text~=M.woundLabel(state,w))
+        state.injuries={fracture}
         fracture.supportType='SurvivorMedicine.CastKit';a=H.compactSummary(panel,w.part,500)
         assert(string.find(a[2].text,getText('UI_SM_074'),1,true))
         state.injuries={};local hidden=M.add(state,'internal',w.part,1,0)
@@ -1275,6 +1281,15 @@ def verify(J,Manager,run,root,mod):
         assert(not M.hasMenuTreatments(p,bruise))
         panel:updateBodyPartList();assert(panel:doBodyPartContextMenu(p:getBodyDamage():getBodyParts():get(3),0,0)==nil)
     """)
+    check('regional dressing is visible under both a burn and a deep wound',"""
+        local M=SurvivorMedicine;local H=M.HealthUI;local panel,p,w=SM_HEALTH_PANEL();local s=M.state(p)
+        s.injuries={};s.dressings={};local deep=M.add(s,'deep',2,1,0);local burn=M.add(s,'burn',2,1,0)
+        s.examined[deep.id]=0;s.examined[burn.id]=0;panel.smSettings.expanded[2]=true
+        M.setDressing(s,2,{kind='ordinary',clean=1,saturation=0,security=1})
+        local visible={}
+        for _,row in ipairs(H.content(panel,2,400)) do if row.dressing then visible[row.id]=true end end
+        assert(visible[deep.id] and visible[burn.id] and deep.dressing==burn.dressing)
+    """)
     check('Careful choices are last in the matching treatment group and cleaning requires exposed access',"""
         local M=SurvivorMedicine;local panel,p,w=SM_HEALTH_PANEL();local s=M.state(p);s.examined[w.id]=0
         w.kind='deep';w.contamination=.6;w.stages.control=true;w.stages.explore=true;w.stages.repair=true
@@ -1287,7 +1302,7 @@ def verify(J,Manager,run,root,mod):
         assert(#clean==3 and clean[1].subMenu and clean[2].args[2]=='clean')
         assert(not clean[2].args[3] and clean[3].args[3] and clean[3].args[2]=='clean')
         assert(clean[3].name==getText('UI_SM_Carefully_clean'))
-        assert(not M.menuAvailable(s,w,'close'),'dirty wound must be cleaned before closure')
+        assert(M.menuAvailable(s,w,'close'),'dirty wounds can be closed with increased risk')
         w.dressing.kind='pressure';assert(M.menuAvailable(s,w,'clean') and not M.T.eligible(s,w,'clean'))
         w.dressing.kind='none';w.stages.close={};assert(not M.menuAvailable(s,w,'clean'))
         local dressing=ISContextMenu.get();M.addDressingOptions(dressing,p,w)
@@ -1295,6 +1310,20 @@ def verify(J,Manager,run,root,mod):
         for _,option in ipairs(dressing.options) do
             if option.subMenu then assert(option.name==getText("UI_SM_MenuOrdinary") or option.name==getText("UI_SM_320") or option.name==getText("UI_SM_301") or option.name==getText("UI_SM_474")) end
         end
+    """)
+    check('clean button opens applicable disinfection and irrigation or washing choices',"""
+        local M=SurvivorMedicine;local H=M.HealthUI;local panel,p,w=SM_HEALTH_PANEL();local s=M.state(p)
+        s.examined[w.id]=0;w.bleed=0;w.contamination=.6;w.sterileUntil=0;w.stages={}
+        local oldX,oldY=getMouseX,getMouseY;getMouseX=function() return 100 end;getMouseY=function() return 120 end
+        for _,case in ipairs({{'deep','clean'},{'cut','wash'}}) do
+            w.kind=case[1]
+            local menu=H.quickTreatment(panel,w.id,case[2]);assert(menu)
+            local found={}
+            for _,option in ipairs(SM_MENU_LEAVES(menu)) do found[option.args[2]]=true end
+            assert(found[case[2]] and found.disinfect and found.iodine)
+            assert(not found.ordinary and not found.close)
+        end
+        getMouseX,getMouseY=oldX,oldY
     """)
     check('TOC hides custom tourniquet menu choices while existing custom devices retain release',"""
         local original=getActivatedMods

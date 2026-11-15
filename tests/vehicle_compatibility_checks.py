@@ -88,6 +88,25 @@ def verify(J,Manager,run,root,mod):
         assert(not w.supported and w.supportType==nil and w.supportMaterial==nil and M.onPart(state,13)[1]==w)
         SM_N_BODY:RestoreToFullHealth()
     """)
+    check('torso, head, neck and pelvic fractures retain native stabilization support',"""
+        local M=SurvivorMedicine;M.enabled=true
+        for _,index in ipairs({6,7,8,9,10}) do
+            SM_N_BODY:RestoreToFullHealth()
+            local state=M.state(SM_N_PLAYER)
+            local part=SM_N_BODY:getBodyParts():get(index)
+            part:setFractureTime(40);M.syncNativeFractures(SM_N_PLAYER,state,M.now())
+            local w=M.onPart(state,index)[1]
+            assert(w and w.nativeFracture and M.T.eligible(state,w,'stabilize'))
+            assert(M.T.stabilizationCount(w)==((index==8 or index==9) and 1 or 2))
+            local priorXP=addXp;addXp=function() end
+            assert(M.T.apply(SM_N_PLAYER,state,w,'stabilize',1,{clean=1,dressingType='Base.RippedSheets'}))
+            addXp=priorXP
+            assert(M.Native.read(part,'isSplint') and math.abs(M.Native.read(part,'getSplintFactor')-.1)<.0001)
+            M.syncNativeFractures(SM_N_PLAYER,state,M.now())
+            assert(w.supported and w.supportType=='SurvivorMedicine.StabilizationWrap')
+        end
+        SM_N_BODY:RestoreToFullHealth()
+    """)
     check('external splint replacement and removal discard stale returnable supplies',"""
         local M=SurvivorMedicine;M.enabled=true;SM_N_BODY:RestoreToFullHealth()
         local state=M.state(SM_N_PLAYER);SM_N_PART:setFractureTime(40);SM_N_PART:setSplint(true,.1)

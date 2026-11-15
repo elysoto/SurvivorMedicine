@@ -571,6 +571,7 @@ function M.treatmentTooltip(player,w,key,careful,ok,reason,patient,material)
             if key=="tourniquet" and M.T.improvisedTourniquet(material) then count=M.T.tourniquetCount(material) end
             if count>0 then lines[#lines+1]=((need[1]=="dressing" and material) and getItemName(material) or M.materialName(need[1])).." x"..count end
         end
+        if key=="clean" then lines[#lines+1]=getText("UI_SM_TipIrrigationAlternative") end
         if key=="support" and not (work and work.supportType and work.supportType~="Base.Splint") then
             lines[#lines+1]=getText("UI_SM_SplintAlternative",getItemName("Base.Splint"))
         end
@@ -593,7 +594,6 @@ local function entry(context,player,w,key,careful,labelKey,patient,items,materia
     if pressure then label=getText(pressure=="holding" and "UI_SM_ReleasePressure" or "UI_SM_CancelPressureReturn") end
     local work=w.procedures and w.procedures[key]
     if work and #work.units>0 and #work.units<work.total then label=getText("UI_SM_ResumeTreatment")..": "..(labelOverride or (careful and getText("UI_SM_Carefully_"..key) or M.treatmentLabels[key])) end
-    if not ok and not pressure then label=label.." - "..reason end
     local option=context:addOption(label,player,M.queue,w.id,key,careful,patient,material)
     local itemType=material or (key=="adhesive" and M.T.items.adhesive[1])
     if key=="disinfect" then
@@ -662,7 +662,7 @@ local function materialMenu(context,player,w,key,patient,items)
         for _,id in ipairs(choices) do entry(sub,player,w,key,true,nil,patient,items,id,getItemName(id).." x"..count) end
     end
 end
-function M.addTreatmentMenus(context,player,w,patient)
+function M.addTreatmentMenus(context,player,w,patient,onlyGroup)
     patient=patient or player
     local state=M.state(patient);local groups={};local targets={}
     -- Snapshot only for this menu build; execution always replans from live inventory.
@@ -670,16 +670,20 @@ function M.addTreatmentMenus(context,player,w,patient)
     -- Dressing type/condition lives in the Health list and its hover. A
     -- notAvailable info row here renders red like an error, so it is not added.
     for _,key in ipairs(M.T.order) do
-        if key~="adhesive" and (M.menuAvailable(state,w,key) or (key=="direct" and M.pressureState(player,w.id,patient))) then
+        if key~="adhesive" and (not onlyGroup or (GROUPED[key] and GROUPED[key][1]==onlyGroup))
+            and (M.menuAvailable(state,w,key) or (key=="direct" and M.pressureState(player,w.id,patient))) then
             local grouped=GROUPED[key]
             if grouped and grouped[3] and not M.P.kind(w,key) then grouped=nil end
             local target=context
             if grouped then
                 local name=grouped[1]
                 if not groups[name] then
-                    local option=context:addOption(getText(GROUP_TITLES[name]))
-                    option.iconTexture=getTexture(M.P.actionIcons[GROUP_ICONS[name]])
-                    groups[name]=ISContextMenu:getNew(context);context:addSubMenu(option,groups[name])
+                    if onlyGroup==name then groups[name]=context
+                    else
+                        local option=context:addOption(getText(GROUP_TITLES[name]))
+                        option.iconTexture=getTexture(M.P.actionIcons[GROUP_ICONS[name]])
+                        groups[name]=ISContextMenu:getNew(context);context:addSubMenu(option,groups[name])
+                    end
                 end
                 target=groups[name]
                 if grouped[4] then

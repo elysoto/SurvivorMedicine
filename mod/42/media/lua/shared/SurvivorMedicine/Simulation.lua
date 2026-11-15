@@ -182,7 +182,13 @@ function M.step(state,minutes,env)
         local recovery=M.option("TissueRecovery")/((w.recoveryDays or def.days*w.severity)*1440)
         local care=(w.infection>.5 and .1 or 1)*(active and .35 or 1)
         care=care*(.65+.7*M.healingQuality(w))*(1-.6*(w.trauma or 0))
-        if M.hasInfectionSource(w) then care=care*.1 end
+        -- Deep contamination is a recovery penalty, not a healing or closure
+        -- lock. A wound closed without irrigation retains its cleaning need.
+        if M.hasInfectionSource(w) then care=care*.1
+        elseif def.open and (def.major or w.kind=="bite") and
+            ((w.contamination or 0)>.25 or w.irrigationNeeded or (w.cavityOpen and not w.cavityClean)) then
+            care=care*.35
+        end
         if w.kind=="frostbite" then
             if env.cold then care=0 elseif w.protected then care=care*1.25 end
         end

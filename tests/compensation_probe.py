@@ -248,6 +248,7 @@ call(compiler.loadstring('SurvivorMedicine={Native={read=function(p,n) return p[
 call(compiler.loadstring(module_source.replace('local M=require "SurvivorMedicine/Engine"','local M=SurvivorMedicine'), 'comp module',Manager.env))
 Manager.env.rawset('SM_C_PART_A',wound(covered=False))
 Manager.env.rawset('SM_C_PART_B',wound(covered=False))
+Manager.env.rawset('SM_C_TIME',Time)
 module_tests=r'''
 local C=SurvivorMedicine.Compensation
 local function actor(part)
@@ -260,6 +261,27 @@ local function actor(part)
  return p
 end
 local a,b=actor(SM_C_PART_A),actor(SM_C_PART_B)
+-- The native update uses the multiplier at the previous player callback.
+-- A lower multiplier at the next callback must not shrink that refund.
+SM_C_PART_A:setDeepWoundTime(0);SM_C_PART_A:setBurnTime(60);SM_C_PART_A:SetHealth(50)
+SM_C_TIME:setMultiplier(2);local beforeMultiplier=SM_C_TIME:getMultiplier()
+C.tick(a,beforeMultiplier);SM_C_PART_A:DamageUpdate()
+SM_C_TIME:setMultiplier(.8);C.tick(a,SM_C_TIME:getMultiplier())
+assert(math.abs(SM_C_PART_A:getHealth()-50)<.0001)
+C.forget(a);SM_C_PART_A:SetHealth(50)
+SM_C_TIME:setMultiplier(2);C.tick(a,SM_C_TIME:getMultiplier());SM_C_PART_A:DamageUpdate()
+SM_C_PART_A:AddDamage(1);C.noteDamage(a)
+SM_C_TIME:setMultiplier(.8);C.tick(a,SM_C_TIME:getMultiplier())
+assert(SM_C_PART_A:getHealth()<49)
+C.forget(a);SM_C_PART_A:SetHealth(50)
+for i=1,80 do
+ SM_C_TIME:setMultiplier(i%2==0 and .7 or 2.2)
+ C.tick(a,SM_C_TIME:getMultiplier());SM_C_PART_A:DamageUpdate()
+end
+SM_C_TIME:setMultiplier(1);C.tick(a,SM_C_TIME:getMultiplier())
+assert(math.abs(SM_C_PART_A:getHealth()-50)<.001)
+C.forget(a)
+SM_C_PART_A:setBurnTime(0);SM_C_PART_A:setDeepWoundTime(50)
 SM_C_PART_A:SetHealth(50);SM_C_PART_B:SetHealth(50)
 for i=1,30 do
  C.tick(a,.8);C.tick(b,.8)

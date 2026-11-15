@@ -97,29 +97,42 @@ end
 function H.compactSummary(panel,index,width)
     local player=panel:getPatient();local state=M.state(player)
     local wounds=H.wounds(state,index);local selected,bestRate,bestRank=nil,-1,-1
+    local status,statusColor,warning
     local rankByKind={internal=8,gunshot=7,avulsion=6,deep=5,fracture=4,bite=3,cut=2,scratch=1}
     for _,w in ipairs(wounds) do
         local rate=M.catalog[w.kind].internal and 0 or M.bleedRate(w,M.runtimeFor(player).pressure==w.id,state)
         local severity=rate>=.4 and 4 or (rate>=.2 and 3 or (rate>=.05 and 2 or (rate>0 and 1 or 0)))
+        local priority,text,color=0,nil,nil
+        local known=state.examined[w.id]~=nil
+        if severity>0 then
+            local names={"light","moderate","heavy","extreme"};local colors={{1,.65,.65},{1,.48,.48},{1,.3,.3},{1,.1,.1}}
+            priority=10+severity;text=getText("UI_SM_CompactBleeding_"..names[severity]);color=colors[severity]
+        elseif known and ((w.infection or 0)>.05 or (w.abscess or 0)>.1) then
+            priority=9;text=M.infectionStage(w);color={1,.75,.4}
+        elseif known and (M.Care.needsCleaning(w) or (w.stages.close and ((w.contamination or 0)>.25 or w.irrigationNeeded))) then
+            priority=8;text=getText("UI_SM_DirtyWound");color={1,.75,.4}
+        elseif known and w.retained then
+            priority=7;text=getText("UI_SM_SummaryForeign");color={.78,.65,1}
+        elseif w.kind=="fracture" and (not w.supported or not M.supportProfile(w).rigid) then
+            priority=7;text=getText("UI_SM_CompactSupportNeeded");color={1,.75,.4}
+        end
         local rank=rankByKind[w.kind] or 0
-        if severity>bestRate or (severity==bestRate and rank>bestRank) then selected,bestRate,bestRank=w,severity,rank end
+        if priority>bestRate or (priority==bestRate and rank>bestRank) then
+            selected,bestRate,bestRank=w,priority,rank;status,statusColor=text,color
+        end
     end
-    local label,status,statusColor
+    local label
     if selected then
         label=M.woundLabel(state,selected)
-        if bestRate>0 then
-            local names={"light","moderate","heavy","extreme"};local colors={{1,.65,.65},{1,.48,.48},{1,.3,.3},{1,.1,.1}}
-            status=getText("UI_SM_CompactBleeding_"..names[bestRate]);statusColor=colors[bestRate]
-        elseif state.examined[selected.id] and (selected.infection or 0)>.25 then
-            status=getText("UI_SM_232");statusColor={1,.75,.4}
-        elseif M.tourniquet(state,selected) then status=getText("UI_SM_474");statusColor={1,.75,.4}
-        elseif selected.supported then
+        warning=bestRate>0
+        if not warning and M.tourniquet(state,selected) then status=getText("UI_SM_474");statusColor={1,.75,.4}
+        elseif not warning and selected.supported then
             local support=selected.supportType
             local key=support=="SurvivorMedicine.StabilizationWrap" and "UI_SM_CompactStable"
                 or (support=="SurvivorMedicine.CastKit" and "UI_SM_074"
                 or (M.supportProfile(selected).rigid and "UI_SM_CompactSplinted" or M.supportProfile(selected).labelKey))
             status=getText(key);statusColor={.65,.85,.75}
-        else status,statusColor=M.WoundSummary.dressingStatus(selected) end
+        elseif not warning then status,statusColor=M.WoundSummary.dressingStatus(selected) end
     else
         local stiffness=player:getBodyDamage():getBodyParts():get(index):getStiffness()
         if stiffness>=5 then label=getText(stiffness<20 and "IGUI_health_MinorStiffness" or "IGUI_health_Stiffness") end
@@ -128,6 +141,10 @@ function H.compactSummary(panel,index,width)
     local tm=getTextManager();local function measure(s) return tm:MeasureStringX(UIFont.Small,s) end
     local separator=" - ";local extra=#wounds>1 and (" +"..tostring(#wounds-1)) or ""
     local suffix=status and separator..status..extra or extra
+    if warning and measure(label..suffix)>width and measure(status)<=width then
+        return {{text=status,color=statusColor}}
+    end
+    if warning and measure(label..suffix)>width then label=status end
     if measure(label..suffix)>width then suffix=extra end
     if measure(label..suffix)>width then suffix="" end
     if measure(label..suffix)>width then
@@ -140,7 +157,7 @@ function H.compactSummary(panel,index,width)
             if measure(nextText..ellipsis)>width then break end
             result=nextText;i=i+n
         end
-        return {{text=result..ellipsis,color=M.WoundSummary.labelColor}}
+        return {{text=result..ellipsis,color=warning and statusColor or M.WoundSummary.labelColor}}
     end
     local result={{text=label,color=M.WoundSummary.labelColor}}
     if suffix~="" then
@@ -172,11 +189,10 @@ function H.content(panel,index,width,forTooltip)
     end
     local device=wounds[1] and M.tourniquet(state,wounds[1])
     if device then add(getText("UI_SM_474"),28,{1,.75,.4}) end
-    local dressingShown=false
     for woundIndex,w in ipairs(wounds) do
         local title=M.woundLabel(state,w)
         local status,color=M.WoundSummary.dressingStatus(w)
-        local dressing=known(state,w) and status~=nil and not dressingShown
+        local dressing=known(state,w) and status~=nil and M.catalog[w.kind].open
         -- Hover summaries always show the dressing details; the caret only
         -- controls the list row, so the tooltip never depends on it.
         local expanded=dressing and (forTooltip or panel.smDressings[w.id])
@@ -198,7 +214,6 @@ function H.content(panel,index,width,forTooltip)
         -- Clinical status belongs above the dressing. Only this separate row
         -- toggles Bandaged; opening it never hides wound bleeding/protection.
         if dressing then
-            dressingShown=true
             add(status..(forTooltip and "" or (expanded and " v" or " >")),28,color,w.id,w.id)
             if expanded then
                 for _,detail in ipairs(M.WoundSummary.dressingDetails(w,state)) do add(detail.text,42,detail.color,w.id,nil,nil,true) end
@@ -209,15 +224,17 @@ function H.content(panel,index,width,forTooltip)
         local covered=key=="direct"
         for _,dressing in ipairs(DRESSINGS) do if key==dressing and key~="remove" then covered=true;break end end
         if key and not covered then
-            local label=M.buttonLabel(key,w)
+            local cleaning=key=="wash" or key=="washSoap" or key=="clean"
+            local label=cleaning and getText("UI_SM_076") or M.buttonLabel(key,w)
+            local tooltip=cleaning and getText("UI_SM_MenuClean") or H.actionTooltip(key,w)
             local buttonWidth=H.buttonWidth(width)
             if emergency and #emergency.buttons==1 then
                 -- Fill the second slot before starting another action row.
                 emergency.buttons[2]={key=key,next=key,label=label,icon=key,
-                    x=28+buttonWidth+8,width=buttonWidth,lines=M.wrapText(label,buttonWidth-34),tooltip=H.actionTooltip(key,w)}
+                    x=28+buttonWidth+8,width=buttonWidth,lines=M.wrapText(label,buttonWidth-34),tooltip=tooltip}
                 emergency.text=emergency.text.." / "..label
             else
-                rows[#rows+1]={text=label,buttonLines=M.wrapText(label,buttonWidth-34),width=buttonWidth,tooltip=H.actionTooltip(key,w),indent=28,id=w.id,next=key,gap=4}
+                rows[#rows+1]={text=label,buttonLines=M.wrapText(label,buttonWidth-34),width=buttonWidth,tooltip=tooltip,indent=28,id=w.id,next=key,gap=4}
             end
         end
         if #rows>0 then rows[#rows].gap=6 end
@@ -612,6 +629,11 @@ function H.emergencyClick(panel,id,key,x,y)
 end
 function H.quickTreatment(panel,id,key)
     local player=panel:getPatient();local state=M.state(player);local w=M.find(state,id)
+    if w and (key=="wash" or key=="washSoap" or key=="clean") and M.menuAvailable(state,w,key) then
+        local context=ISContextMenu.get(panel.playerNum,getMouseX(),getMouseY())
+        M.addTreatmentMenus(context,panel:getDoctor(),w,player,"clean")
+        return context
+    end
     if w and (M.menuAvailable(state,w,key) or (key=="direct" and M.pressureState(panel:getDoctor(),id,player))) then return M.queue(panel:getDoctor(),id,key,false,player) end
 end
 H.overlays=M.Anatomy.overlays

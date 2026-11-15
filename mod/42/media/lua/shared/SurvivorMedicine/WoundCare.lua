@@ -51,6 +51,7 @@ function C.openRegion(state,index)
     return false
 end
 function C.water(item,amount)
+    if not item or not item.getFluidContainer then return false end
     local f=item:getFluidContainer()
     -- A trace of water in alcohol/poison is not clean washing water.
     return f and f:contains(Fluid.Water) and not f:contains(Fluid.TaintedWater)
@@ -74,6 +75,7 @@ function C.alcoholEntry(item,dose,strict)
 end
 function C.entryValid(entry)
     local item=entry.item
+    if entry.waterAmount then return C.water(item,entry.waterAmount) end
     if entry.group=="tourniquetStrap" or entry.group=="tourniquetTwine" then
         return not item:isEquipped() and (entry.group~="tourniquetTwine" or item:getCurrentUses()>=(entry.uses or 5))
     end

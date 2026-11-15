@@ -36,7 +36,7 @@ function T.isDirtyItem(item) return T.dirtyItems[item:getFullType()]==true end
 local stabilizationCloth={['Base.Bandage']=true,['Base.AlcoholBandage']=true,['Base.BandageDirty']=true,
     ['Base.RippedSheets']=true,['Base.AlcoholRippedSheets']=true,['Base.RippedSheetsDirty']=true}
 function T.stabilizationCount(wound)
-    return (wound.part==4 or wound.part==5 or (wound.part>=11 and wound.part<=14)) and 2 or 1
+    return (wound.part>=4 and wound.part<=7 or (wound.part>=10 and wound.part<=14)) and 2 or 1
 end
 T.defs={
     wash={label=getText("UI_SM_505"),seconds=20},
@@ -221,13 +221,28 @@ function T.plan(player,key,work,preferred,items,material,wound)
         end
         local ok,reason=take(need[1],count,true)
         if not ok then
+            -- A wash of clean water and soap is an alternative when no
+            -- prepared irrigation or other fluid is available. Keep the
+            -- fluid group so Careful checkpoints share the existing receipt.
+            if key=="clean" and need[1]=="fluid" then
+                local water,soap
+                for _,item in ipairs(items) do
+                    if not used[item] and not water and M.Care.water(item,.25) then water=item end
+                    if not used[item] and item:getFullType()=="Base.Soap2" and item:getCurrentUses()>0 then soap=item end
+                end
+                if water and soap and water~=soap then
+                    plan[#plan+1]={item=water,consume=true,group="fluid",fluidAmount=.25,waterAmount=.25,fullCount=1}
+                    plan[#plan+1]={item=soap,consume=true,group="soap",fullCount=1}
+                    used[water]=true;used[soap]=true;ok=true
+                end
+            end
             if key=="tourniquet" and not material then
                 for _,id in ipairs(T.tourniquetMaterials) do
                     local alternative=T.plan(player,key,work,preferred,items,id)
                     if alternative then return alternative end
                 end
             end
-            return nil,reason
+            if not ok then return nil,reason end
         end
     end
     for _,group in ipairs({def.tool or false,def.secondTool or false}) do
@@ -350,7 +365,7 @@ local function indicated(state,w,key)
             and not M.Care.openRegion(state,w.part),getText("UI_SM_031")
     end
     if key=="uncast" then return w.supported and w.supportType=="SurvivorMedicine.CastKit",getText("UI_SM_266") end
-    if key=="stabilize" then return w.kind=="fracture" and M.limb(w.part) and not w.supported,getText("UI_SM_371") end
+    if key=="stabilize" then return w.kind=="fracture" and not w.supported,getText("UI_SM_371") end
     if key=="support" then return def.orthopedic and (not w.supported or w.supportType=="SurvivorMedicine.StabilizationWrap"),getText("UI_SM_371") end
     if key=="unsupport" then return w.supported==true and w.supportType~="SurvivorMedicine.CastKit",getText("UI_SM_280") end
     if key=="warm" then return w.kind=="frostbite" and not w.protected,getText("UI_SM_283") end
@@ -380,10 +395,6 @@ local function indicated(state,w,key)
         if key=="repair" and w.bleed>0 and not w.stages.control then return false,getText("UI_SM_094") end
         if key=="close" and state.examined[w.id]~=nil
             and ((w.abscess or 0)>.1 or (w.deadTissue or 0)>.1 or w.infection>.25) then return false,getText("UI_SM_357") end
-        if key=="close" and M.Care.needsCleaning(w) then
-            return false,getText(M.Care.cleaningKind(w)=="wash" and "UI_SM_WashFirst" or "UI_SM_IrrigateFirst")
-        end
-        if key=="close" and w.cavityOpen and not w.cavityClean then return false,getText("UI_SM_212") end
         if key=="close" and def.major and not w.stages.repair then return false,getText("UI_SM_358") end
         return true
     end

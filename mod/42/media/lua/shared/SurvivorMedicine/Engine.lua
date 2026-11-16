@@ -217,8 +217,8 @@ function M.importSnapshot(player,state,index,s,now,daysPerUnit,options)
             if actual=="burn" and not s.burnWash then w.burnWashReference=M.burnSeverity(w) end
             w.infection=math.max(w.infection or 0,M.clamp(s.infection/100,0,1))
             if s.infected then w.infection=math.max(.3,w.infection) end
-            -- Select the strongest open injury as the initial source of the
-            -- single shared regional dressing when importing native coverage.
+            -- Vanilla stores one regional dressing; assign it to the strongest
+            -- imported open wound instead of duplicating its materials.
             if M.catalog[actual].open and (not dressingTarget or w.bleed>dressingTarget.bleed) then dressingTarget=w end
             if options and options.initial and s.bleeding<=0 then w.clot=1 end
             if (kind=="deep" or kind=="cut") and s.stitch>0 and not stitchImported then
@@ -282,8 +282,7 @@ function M.importSnapshot(player,state,index,s,now,daysPerUnit,options)
             stitchable.stages.close=true;stitchable.reopened=false;stitchable.cavityOpen=nil;stitchable.cavityClean=nil
         end
     end
-    -- An existing regional dressing already covers a newly imported wound;
-    -- only import native dressing metadata when this region had no wound.
+    -- Do not copy an existing region's native dressing onto a new wound.
     if dressingTarget and s.covered and not existingOpen and not (state.pendingBandageSync and state.pendingBandageSync[index]) then
         local d=dressingTarget.dressing
         local itemType=s.dressingType

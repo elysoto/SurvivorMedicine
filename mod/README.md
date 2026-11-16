@@ -226,11 +226,11 @@ heals and is removed. Poor work slows healing; it does not permanently block it.
 ## Bleeding and dressings
 
 Each body part has one wound of each type; another wound of the same type worsens
-the existing one. Different wound types can coexist with a fracture. Open wounds
-on a body part share one dressing, its condition and its supplies. Applying or
-removing it covers or uncovers the whole region once. Its bleeding reduction and
-absorbency are shared across the covered wounds. Surgical progress remains tied
-to the individual wound.
+the existing one. Different wound types can coexist with a fracture. Each open
+wound needs its own dressing and tracks its condition and supplies separately.
+Treating or removing one dressing leaves the others in place. Vanilla exposes
+only one bandage flag per body part, so it reports a part as bandaged once all
+its open wounds are covered. Surgical progress belongs to each wound.
 
 At default settings, dressing capacity subtracts blood points per minute:
 ordinary 0.05, pressure 0.2, packing 0.4. Continuous held pressure adds 0.3 on
@@ -426,11 +426,13 @@ execution; they cannot be bypassed by changing treatment mode.
 ## Quick and Careful procedures
 
 Quick procedures are automatic timed actions. The major-surgery stages total a
-10-minute baseline before skill and duration modifiers. Quick treatment and
-medical preparation times divide by `1 + 0.3 * First Aid`: level 10 takes one
-quarter of the level-0 time. Alcohol wound disinfection starts at 20 seconds
-and takes 5 seconds at level 10; the Field Medical Pack bonus applies separately
-after skill scaling (3.75 seconds at level 10). Careful procedures have
+44.5-second baseline before skill and duration modifiers. Most Quick treatment
+and medical preparation times divide by `1 + 0.3 * First Aid`: level 10 takes
+one quarter of the level-0 time. Ordinary and adhesive bandages instead use
+vanilla's 2.5-second timing at level 0 and approximately 1.67 seconds at level
+10. Alcohol wound disinfection starts at 5 seconds
+and takes 1.25 seconds at level 10; the Field Medical Pack bonus applies separately
+after skill scaling (0.9375 seconds at level 10). Careful procedures have
 no procedure countdown: they take as long as the player needs to complete the
 interactive work while the world remains active at 1x. First Aid, preparation,
 lighting, pain and relevant tools affect preparation/precision.

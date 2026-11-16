@@ -647,6 +647,7 @@ function Field:controlView()
     -- Scale only the interactive wound scene; the body background remains at
     -- full size. Input applies this same transform in reverse.
     local kind=l.work.kind
+    if kind=="clean" and l.work.cleanBurnPart~=nil then return nil end
     if kind=="clean" or kind=="drain" or kind=="suture" or (kind=="debride" and not l.work.burnCut) then
         return {scale=.75,x=.5,y=.5-(.5-.43)/.75}
     end
@@ -756,7 +757,9 @@ function Field:stroke(a,b,c,width,alpha)
     local ax,ay=self:project(a.x*self.width,a.y*self.height)
     local bx,by=self:project(b.x*self.width,b.y*self.height)
     local dx,dy=bx-ax,by-ay;local length=math.max(.001,math.sqrt(dx*dx+dy*dy))
-    local nx,ny=-dy/length,dx/length;local thickness=(width or 1)*(self.view and self.view.scale or 1)
+    -- A subpixel-width Lua for-loop draws zero lines. Keep every visible
+    -- stroke at least one pixel, including dirt under the reduced wound view.
+    local nx,ny=-dy/length,dx/length;local thickness=math.max(1,(width or 1)*(self.view and self.view.scale or 1))
     for i=0,thickness-1 do
         local offset=i-(thickness-1)/2
         self:drawLine(nil,ax+nx*offset,ay+ny*offset,bx+nx*offset,by+ny*offset,1,alpha or 1,c[1],c[2],c[3])
@@ -1470,18 +1473,38 @@ function Field:instrument(l,k)
         end
     elseif k=="clean" then
         local dx,dy=math.cos(l.toolAngle),math.sin(l.toolAngle)
-        local factor=2/(self.view and self.view.scale or 1)
-        local rear={x=p.x-dx*.208*factor,y=p.y-dy*.208*factor};local neck={x=p.x-dx*.0585*factor,y=p.y-dy*.0585*factor}
-        self:stroke(rear,neck,{.42,.61,.64},15.6*factor)
-        self:stroke(rear,neck,{.82,.9,.85},10.4*factor)
-        self:stroke(rear,neck,{.3,.69,.8},3.9*factor)
-        self:metal(neck,p,2.6*factor)
+        local scale=self.view and self.view.scale or 1
+        local function point(along,across)
+            return {x=p.x+(dx*along-dy*across)/(self.width*scale),
+                    y=p.y+(dy*along+dx*across)/(self.height*scale)}
+        end
+        local function stroke(a,b,color,width,alpha)
+            self:stroke(a,b,color,width/scale,alpha)
+        end
+        local function polygon(vertices,color,alpha)
+            local offsets={}
+            for i,v in ipairs(vertices) do local q=point(v[1],v[2]);offsets[i]={q.x-p.x,q.y-p.y} end
+            self:fragmentPolygon(p,0,offsets,color,alpha)
+        end
+        -- Clear barrel, blunt nozzle, flange and plunger; the player's pointer
+        -- stays anchored at the spray tip while the entire instrument rotates.
+        polygon({{-82,-10},{-20,-10},{-16,-6},{-16,6},{-20,10},{-82,10}},{.20,.31,.32},1)
+        polygon({{-79,-7},{-21,-7},{-19,-4},{-19,4},{-21,7},{-79,7}},{.72,.85,.83},.96)
+        polygon({{-75,0},{-21,0},{-21,5},{-75,5}},{.37,.70,.74},.75)
+        stroke(point(-78,-6),point(-22,-6),{.96,.98,.95},2,.9)
+        for t=-68,-28,10 do stroke(point(t,-7),point(t,-3),{.22,.34,.34},1,.9) end
+        stroke(point(-17,0),point(-4,0),{.68,.75,.72},5,1)
+        stroke(point(-4,0),point(0,0),{.88,.92,.87},3,1)
+        stroke(point(-83,-14),point(-83,14),{.82,.89,.85},4,1)
+        stroke(point(-84,0),point(-103,0),{.55,.65,.63},5,1)
+        stroke(point(-104,-9),point(-104,9),{.86,.92,.88},4,1)
         if l.held and (l.cleanPressure or 0)>.08 then
             local dirty=l.cleanRunoff or 1
             local flowColor={.52-dirty*.18,.85-dirty*.35,.93-dirty*.48}
-            for i=1,5 do
-                local t=(i+(l.time*5)%1)/6
-                self:oval({x=p.x+dx*.08*t,y=p.y+dy*.08*t},.003,.004,flowColor,l.cleanPressure*(1-t))
+            for i=1,4 do
+                local t=(i+(l.time*5)%1)/5
+                local q=point(18*t,math.sin(i*1.7+l.time*4)*1.3)
+                self:oval(q,2/(self.width*scale),2/(self.height*scale),flowColor,l.cleanPressure*(1-t*.6))
             end
         end
     elseif k=="explore" then
@@ -1529,7 +1552,9 @@ end
 function Field:dirtPiece(l,index)
     local p,d=l.points[index],l.cleanDebris[index]
     local dx,dy=math.cos(d.angle),math.sin(d.angle)
-    local size=d.size*2/(self.view and self.view.scale or 1)
+    local remaining=M.clamp(l.cleanLoads[index] or 0,0,1)
+    local scale=self.view and self.view.scale or 1
+    local size=d.size*2*(.45+.55*remaining)/scale
     local function point(x,y)
         return {x=p.x+(dx*x-dy*y)*size/self.width,y=p.y+(dy*x+dx*y)*size/self.height}
     end
@@ -1540,21 +1565,35 @@ function Field:dirtPiece(l,index)
     end
     local tone=d.tone*.1
     if d.kind==1 then
-        polygon({{-6,-2},{-4,-5},{1,-6},{6,-2},{5,3},{0,5},{-5,3}},{.20+tone,.19+tone,.16+tone})
-        polygon({{-4,-3},{1,-5},{4,-2},{0,0},{-3,1}},{.39+tone,.37+tone,.31+tone})
-        self:stroke(point(-2,2),point(3,1),{.12,.10,.09},1,.85)
+        polygon({{-7,-2},{-5,-5},{0,-7},{3,-5},{7,-2},{5,4},{0,6},{-6,3}},{.12,.09,.075})
+        polygon({{-5,-2},{-3,-5},{1,-5},{5,-2},{4,3},{0,4},{-4,2}},{.42+tone,.34+tone,.25+tone})
+        polygon({{-3,-3},{0,-4},{3,-2},{1,0},{-2,0}},{.65+tone,.54+tone,.39+tone})
+        self:stroke(point(-2,2),point(3,1),{.24,.17,.12},1,.9)
     elseif d.kind==2 then
-        polygon({{-10,0},{-6,-3},{6,-2},{10,1},{3,3},{-7,2}},{.34+tone,.19+tone*.6,.11})
-        polygon({{-8,0},{-5,-2},{7,-1},{3,1}},{.60+tone,.39+tone,.21})
-        self:stroke(point(-7,1),point(5,0),{.22,.12,.07},1,.8)
+        polygon({{-11,0},{-7,-4},{2,-4},{7,-2},{11,1},{4,4},{-8,3}},{.14,.085,.055})
+        polygon({{-9,0},{-5,-3},{5,-2},{9,1},{3,3},{-7,2}},{.46+tone,.28+tone*.6,.15})
+        polygon({{-7,-1},{-4,-2},{5,-1},{2,0}},{.72+tone,.52+tone,.31})
+        self:stroke(point(-7,1),point(5,1),{.24,.14,.08},1,.9)
     else
+        polygon({{-7,-1},{-4,-4},{0,-3},{4,-4},{7,-1},{5,3},{0,4},{-5,3}},{.16,.11,.08})
+        polygon({{-5,-1},{-3,-3},{1,-2},{4,-2},{5,1},{2,2},{-4,2}},{.52+tone,.40+tone,.28+tone})
         for strand=-1,1 do
             local previous=point(-7,strand*2)
             for step=1,9 do
                 local q=point(-7+step*1.6,strand*2+math.sin(step*.7+strand)*1.7)
                 self:stroke(previous,q,{.43+tone,.34+tone,.25+tone},2,.95)
-                self:stroke(previous,q,{.67+tone,.56+tone,.4+tone},1,.7);previous=q
+                self:stroke(previous,q,{.76+tone,.65+tone,.48+tone},1,.9);previous=q
             end
+        end
+    end
+    -- Tiny washed-off flecks fan outward as the main piece breaks apart.
+    local breakup=1-remaining
+    if breakup>.08 then
+        for i=1,4 do
+            local q={x=p.x+d.dx*breakup*(.012+i*.004),
+                y=p.y+d.dy*breakup*(.012+i*.004)+math.sin(i*2.4)*.006*breakup}
+            self:oval(q,(1.4+i*.12)/(self.width*scale),(1.2+i*.12)/(self.height*scale),
+                {.35+d.tone*.1,.25+d.tone*.08,.16},remaining*.8)
         end
     end
 end
@@ -2107,7 +2146,47 @@ function Field:prerender()
     if l.burn and l.work.burnCut then self:burnScene(l);self.view=nil;self:clearStencilRect();return end
     local variant=1+math.floor(l.work.seed)%3
     local activeClosure=k=="suture" and l.phase=="tension" and M.clamp(l.tension/.6,0,1) or 0
-    if k=="repair" or k=="control" then
+    if k=="clean" and l.cleanBurn then
+        local region=burnRegionForPart[l.work.cleanBurnPart] or "arm"
+        local raw=getTexture("media/textures/ProcedureBurn/"..region.."_raw.png")
+        local hasBody=self:bodyBackground()
+        local fullArt=hasBody and (region~="head" and region~="torso" and region~="abdomen"
+            or self.body.region==region.."_male")
+        if fullArt then
+            -- These burn illustrations use the same body framing as the
+            -- corresponding base. Drawing them whole avoids a visible oval
+            -- seam where a cropped patch would cover the surrounding skin.
+            local tone=self.body.tone
+            self:drawTextureScaled(raw,0,0,self.width,self.height,1,tone[1],tone[2],tone[3])
+        elseif hasBody then
+            local tone=self.body.tone
+            local spans,firstRow,lastRow={},128,0
+            for _,piece in ipairs(l.cleanBurn.pieces) do
+                for _,strip in ipairs(piece.strips) do
+                    local span=spans[strip.row] or {left=1,right=0};spans[strip.row]=span
+                    span.left=math.min(span.left,strip.left);span.right=math.max(span.right,strip.right)
+                    firstRow=math.min(firstRow,strip.row);lastRow=math.max(lastRow,strip.row)
+                end
+            end
+            for _,piece in ipairs(l.cleanBurn.pieces) do
+                for _,strip in ipairs(piece.strips) do
+                    -- Blend into gender-specific artwork without leaving an
+                    -- obvious oval edge around the older burn illustration.
+                    local span=spans[strip.row];local width=(strip.right-strip.left)/4
+                    for n=0,3 do
+                        local left=strip.left+n*width;local center=left+width/2
+                        local fade=M.clamp(math.min((center-span.left)/.035,(span.right-center)/.035,
+                            (strip.row-firstRow)/6,(lastRow-strip.row)/6),0,1)
+                        if fade>0 then
+                            self:drawSubTexture(raw,left*1774,strip.row*887/128,width*1774,887/128,
+                                left*self.width,strip.row*self.height/128,width*self.width+1,self.height/128+1,
+                                fade,tone[1],tone[2],tone[3])
+                        end
+                    end
+                end
+            end
+        else self:drawTextureScaled(raw,0,0,self.width,self.height,1,1,1,1) end
+    elseif k=="repair" or k=="control" then
         self:surgicalCutaway(l)
     elseif P.bodyKinds[k] and k~="extract" then
         local suffix=k=="suture" and "_horizontal" or ""
@@ -2366,7 +2445,6 @@ function Field:prerender()
     elseif k=="clean" then
         for i,p in ipairs(pts) do
             local load=l.cleanLoads[i]
-            if load>0 then self:dirtPiece(l,i) end
             if load<1 then self:oval(p,.014,.026,{.42,.73,.78},(1-load)*.15) end
         end
         -- Pressure has a broad skill-dependent green band; no numeric target.
@@ -2417,6 +2495,11 @@ function Field:prerender()
             self:instrument({tip=tip,threadFrom=exit,threadSlack=8*(1-closure)},"suture")
         elseif l.phase~="retract" and k~="reduce" and l.phase~="tension" and not l.done and not (k=="explore" and l.phase=="place")
             and not (k=="control" and (l.phase=="place" or (l.phase=="ligate" and not l.held))) then self:instrument(l,k) end
+    end
+    -- The large nozzle can cover a remaining piece completely. Draw the
+    -- debris last so the player can always see what still needs rinsing.
+    if k=="clean" and not l.done then
+        for i in ipairs(l.points) do if l.cleanLoads[i]>0 then self:dirtPiece(l,i) end end
     end
     if not l.done then self:challengeOverlay(l) end
     if l.faultLock>0 then

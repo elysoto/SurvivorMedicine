@@ -54,8 +54,8 @@ for name in ['Core','Therapeutics','Infections','Simulation','Procedures','BurnC
 
 nativeWounds=(MOD/'42/media/lua/shared/SurvivorMedicine/NativeWounds.lua').read_text(encoding='utf-8')
 run(nativeWounds.replace('local M=require "SurvivorMedicine/Engine"','local M=SurvivorMedicine'),'native wound projection')
-run((ROOT/'tests/regional_dressing_tests.lua').read_text(encoding='utf-8'),'regional dressing and wound merge')
-checks.append({'name':'one wound per type and shared regional dressing','passed':bool(Manager.env.rawget('SM_REGIONAL_DRESSING_TESTS_PASSED'))})
+run((ROOT/'tests/regional_dressing_tests.lua').read_text(encoding='utf-8'),'independent dressing and wound merge')
+checks.append({'name':'one wound per type and independent dressings','passed':bool(Manager.env.rawget('SM_REGIONAL_DRESSING_TESTS_PASSED'))})
 
 tests=r'''
 local M=SurvivorMedicine
@@ -191,7 +191,7 @@ test('tourniquet eligibility restricted to limbs',function()
     assert(not M.T.eligible(s,w,'tourniquet'))
     w.part=11; assert(M.T.eligible(s,w,'tourniquet'))
 end)
-test('automatic major surgery baseline totals ten minutes',function()
+test('automatic major surgery baseline uses the configured stage timings',function()
     local p={getPerkLevel=function() return 0 end}
     local quick=0
     local w=M.add(state(),'gunshot',0,1,0)
@@ -199,7 +199,7 @@ test('automatic major surgery baseline totals ten minutes',function()
         quick=quick+M.T.duration(p,k,false,w,{})
         assert(M.T.duration(p,k,true,w)==nil)
     end
-    assert(math.abs(quick-600)<.0001)
+    assert(math.abs(quick-44.5)<.0001)
 end)
 test('staged surgery enforces prerequisites and preserves completed stages',function()
     local s=state(); local w=M.add(s,'gunshot',0,1,0)
@@ -326,8 +326,8 @@ test('pressure dressing consumes two mixed supplies exactly once',function()
     local s=state(); local w=M.add(s,'gunshot',0,1,0); local second=M.add(s,'cut',0,1,0)
     local plan=M.T.plan(player,'pressure'); assert(plan and #plan==2)
     assert(M.T.finish(player,s,w,'pressure',.7,plan))
-    assert(container:getItems():size()==0 and part.covered)
-    assert(w.dressing.kind=='pressure' and second.dressing==w.dressing)
+    assert(container:getItems():size()==0 and not part.covered)
+    assert(w.dressing.kind=='pressure' and second.dressing.kind=='none')
     assert(w.dressing.itemType=='Base.Bandage')
     assert(not M.T.finish(player,s,w,'pressure',.7,plan))
 end)

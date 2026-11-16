@@ -21,38 +21,20 @@ assert(controlled.controlProgress==.5 and controlled.nativeScale==70 and not con
 assert(not controlled.procedures.control and not controlled.procedures.repair)
 assert(close(M.bleedRate(controlled,false,prior),originalRate+.75))
 local scratch=M.add(s,'scratch',0,1,5)
-assert(#s.injuries==2 and scratch.dressing==cut.dressing)
-local other=M.add(s,'burn',1,1,5)
-assert(other.dressing~=cut.dressing)
+assert(#s.injuries==2 and scratch.dressing~=cut.dressing)
 local dressing={kind='ordinary',clean=.9,saturation=0,security=1,itemType='Base.RippedSheets',
  materials={['Base.RippedSheets']=1},capacity=1}
-M.setDressing(s,0,dressing)
-assert(cut.dressing==dressing and scratch.dressing==dressing)
+cut.dressing=dressing
+assert(not M.bandageView(s,0).bandaged)
 local cutRate=M.bleedRate(cut,false,s);local scratchRate=M.bleedRate(scratch,false,s)
-local unclotted=math.max(0,M.unclottedBleed(cut)-M.clotCapacity(cut))+
- math.max(0,M.unclottedBleed(scratch)-M.clotCapacity(scratch))
-assert(close(cutRate+scratchRate,math.max(0,unclotted-.05)))
+assert(close(scratchRate,math.max(0,M.unclottedBleed(scratch)-M.clotCapacity(scratch))))
 M.step(s,1,{now=6,strain=false,cold=false,thirst=0,random=function() return 1 end})
-assert(close(dressing.clean,.9-1/1440))
-assert(close(dressing.saturation,(cutRate+scratchRate)/12))
-local function ordered(reverse)
- local value=state()
- local first=M.add(value,reverse and 'scratch' or 'cut',0,1,0)
- local second=M.add(value,reverse and 'cut' or 'scratch',0,1,0)
- local bandage={kind='ordinary',clean=1,saturation=0,security=1,capacity=1}
- M.setDressing(value,0,bandage)
- local result=M.step(value,1,{now=1,strain=false,cold=false,thirst=0,random=function() return 1 end})
- return result.loss,bandage.saturation
-end
-local lossA,saturationA=ordered(false);local lossB,saturationB=ordered(true)
-assert(close(lossA,lossB) and close(saturationA,saturationB))
--- Network serialization copies tables by value; rebinding restores identity.
-local copy={injuries={{kind='cut',part=0,dressing={kind='none'}},
- {kind='scratch',part=0,dressing={kind='none'}}},dressings={[0]=dressing}}
-M.bindDressings(copy)
-assert(copy.injuries[1].dressing==copy.dressings[0] and copy.injuries[2].dressing==copy.dressings[0])
--- Treating one wound applies/removes the same dressing for both, paying and
--- returning its material only once.
+assert(close(dressing.clean,.9-1/1440) and close(dressing.saturation,cutRate/12))
+local legacy={injuries={{kind='cut',part=0,bleed=.15,dressing=dressing},
+ {kind='scratch',part=0,bleed=.025,dressing=dressing}},dressings={[0]=dressing}}
+M.bindDressings(legacy)
+assert(legacy.dressings==nil and legacy.injuries[1].dressing==dressing
+ and legacy.injuries[2].dressing.kind=='none')
 local beforeNow,beforeSync,beforeXP,beforePerks,beforeRand=M.now,M.T.syncBandage,addXp,Perks,ZombRand
 M.now=function() return 6 end;M.T.syncBandage=function() end;addXp=function() end
 Perks={Doctor='Doctor'};ZombRand=function() return 0 end
@@ -61,19 +43,15 @@ local inv={AddItem=function(self,id) returned=returned+1;return {} end}
 local actor={getPerkLevel=function() return 0 end,getInventory=function() return inv end}
 M.patientByState[s]=actor
 local ok,err=pcall(function()
- assert(M.T.apply(actor,s,cut,'remove',1,{clean=1}))
- assert(cut.dressing==scratch.dressing and cut.dressing.kind=='none' and returned==1)
  assert(M.T.apply(actor,s,scratch,'ordinary',1,{clean=1,materials={['Base.RippedSheets']=1},
    dressingType='Base.RippedSheets',capacity=1}))
- assert(cut.dressing==scratch.dressing and cut.dressing.kind=='ordinary')
+ assert(M.bandageView(s,0).bandaged and cut.dressing==dressing and scratch.dressing~=dressing)
  assert(M.T.apply(actor,s,cut,'remove',1,{clean=1}))
- assert(returned==2 and cut.dressing.kind=='none' and scratch.dressing.kind=='none')
+ assert(cut.dressing.kind=='none' and scratch.dressing.kind=='ordinary' and returned==1)
+ assert(not M.bandageView(s,0).bandaged)
 end)
 M.now,M.T.syncBandage,addXp,Perks,ZombRand=beforeNow,beforeSync,beforeXP,beforePerks,beforeRand
 assert(ok,tostring(err))
-local remaining=s.dressings[0]
-M.removeInjury(s,1);assert(s.dressings[0]==remaining)
-M.removeInjury(s,1);assert(s.dressings[0]==nil)
 -- Multiple detailed wound types map to vanilla's one slot per type. A
 -- gunshot and a deep wound share its deep timer, without summing the timers.
 local projection=state()

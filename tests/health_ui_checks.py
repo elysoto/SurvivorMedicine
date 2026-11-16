@@ -323,7 +323,7 @@ def verify(J,Manager,run,root,mod):
         for _,row in ipairs(H.content(panel,w.part,panel.listbox.width)) do
             assert(not row.detail)
             if row.id==second.id then
-                if row.next then button=row;position=offset+2
+                if row.next=='close' then button=row;position=offset+2
                 elseif row.buttons then
                     for _,choice in ipairs(row.buttons) do if choice.next=='close' then button=choice;position=offset+2 end end
                 end
@@ -522,7 +522,7 @@ def verify(J,Manager,run,root,mod):
             assert((key=='direct')==(name=='SMPress'),'only direct may choose its animation by body part: '..key)
         end
     """)
-    check('Bandaged disclosure shows one shared regional dressing and hides details by default',"""
+    check('Bandaged disclosure shows wound dressing details only when expanded',"""
         local M=SurvivorMedicine;local H=M.HealthUI;local panel,p,w=SM_HEALTH_PANEL();local s=M.state(p)
         w.dressing.kind='pressure';w.dressing.clean=.2;w.dressing.saturation=.95;w.dressing.security=.3;w.sterileUntil=M.now()+360
         s.examined[w.id]=0;panel:focusRegion(w.part)
@@ -569,7 +569,7 @@ def verify(J,Manager,run,root,mod):
             assert(not string.find(line,getText('UI_SM_Saturated'),1,true))
             if styles[index] then colors[#colors+1]=styles[index][1] end
         end
-        assert(colors[1]==1 and colors[2]==1,'both wounds share the compromised regional dressing')
+        assert(colors[1]==1 and colors[2]~=1,'only the covered wound has the compromised dressing')
         assert(string.find(table.concat(lines,' '),getText('UI_SM_037'),1,true))
         local antiseptic=M.WoundSummary.display(getText('UI_SM_037'),300)[1]
         assert(antiseptic.color[1]==.65 and antiseptic.color[2]==.85)
@@ -863,7 +863,7 @@ def verify(J,Manager,run,root,mod):
             assert(call.text~=getText('UI_SM_WoundCount','3'))
         end
         assert(markers==1)
-        a.dressing.kind='ordinary';assert(a.dressing==b.dressing)
+        a.dressing.kind='ordinary';b.dressing.kind='ordinary';assert(a.dressing~=b.dressing)
         local mini=M.MiniHealth:new(p);mini.hoverPart=0
         local styled=0
         for _,row in ipairs(mini:infoRows()) do
@@ -1281,14 +1281,14 @@ def verify(J,Manager,run,root,mod):
         assert(not M.hasMenuTreatments(p,bruise))
         panel:updateBodyPartList();assert(panel:doBodyPartContextMenu(p:getBodyDamage():getBodyParts():get(3),0,0)==nil)
     """)
-    check('regional dressing is visible under both a burn and a deep wound',"""
+    check('independent dressing appears only under its wound',"""
         local M=SurvivorMedicine;local H=M.HealthUI;local panel,p,w=SM_HEALTH_PANEL();local s=M.state(p)
         s.injuries={};s.dressings={};local deep=M.add(s,'deep',2,1,0);local burn=M.add(s,'burn',2,1,0)
         s.examined[deep.id]=0;s.examined[burn.id]=0;panel.smSettings.expanded[2]=true
-        M.setDressing(s,2,{kind='ordinary',clean=1,saturation=0,security=1})
+        deep.dressing={kind='ordinary',clean=1,saturation=0,security=1}
         local visible={}
         for _,row in ipairs(H.content(panel,2,400)) do if row.dressing then visible[row.id]=true end end
-        assert(visible[deep.id] and visible[burn.id] and deep.dressing==burn.dressing)
+        assert(visible[deep.id] and not visible[burn.id] and deep.dressing~=burn.dressing)
     """)
     check('Careful choices are last in the matching treatment group and cleaning requires exposed access',"""
         local M=SurvivorMedicine;local panel,p,w=SM_HEALTH_PANEL();local s=M.state(p);s.examined[w.id]=0
@@ -1310,6 +1310,25 @@ def verify(J,Manager,run,root,mod):
         for _,option in ipairs(dressing.options) do
             if option.subMenu then assert(option.name==getText("UI_SM_MenuOrdinary") or option.name==getText("UI_SM_320") or option.name==getText("UI_SM_301") or option.name==getText("UI_SM_474")) end
         end
+    """)
+    check('clean shortcut remains available alongside emergency actions after dressing removal',"""
+        local M=SurvivorMedicine;local H=M.HealthUI;local panel,p,w=SM_HEALTH_PANEL();local s=M.state(p)
+        s.examined[w.id]=0;w.kind='cut';w.bleed=.3;w.clot=0;w.contamination=.6;w.stages={}
+        w.dressing.kind='none';panel:focusRegion(w.part)
+        local clean,pressure,bandage=0,false,false
+        for _,row in ipairs(H.content(panel,w.part,300)) do
+            if row.next=='cleanMenu' or row.next=='wash' then clean=clean+1 end
+            for _,button in ipairs(row.buttons or {}) do
+                pressure=pressure or button.key=='direct';bandage=bandage or button.key=='bandage'
+                if button.next=='wash' then clean=clean+1 end
+            end
+        end
+        assert(clean==1, 'clean shortcut must remain visible')
+        assert(bandage, 'bandage shortcut must remain visible')
+        w.bleed=0;w.contamination=0;w.sterileUntil=0
+        local shortcut=false
+        for _,row in ipairs(H.content(panel,w.part,300)) do if row.next=='cleanMenu' then shortcut=true end end
+        assert(shortcut and M.menuAvailable(s,w,'disinfect'))
     """)
     check('clean button opens applicable disinfection and irrigation or washing choices',"""
         local M=SurvivorMedicine;local H=M.HealthUI;local panel,p,w=SM_HEALTH_PANEL();local s=M.state(p)
@@ -1537,20 +1556,20 @@ def verify(J,Manager,run,root,mod):
     medical=run("""
         local M=SurvivorMedicine;local panel,p,w=SM_HEALTH_PANEL();local s=M.state(p)
         s.injuries={};s.dressings={};local a=M.add(s,'gunshot',0,1,0);local b=M.add(s,'scratch',0,1,0)
-        M.setDressing(s,0,{kind='ordinary',clean=.8,security=.9,saturation=.3,itemType='Base.Bandage'})
+        a.dressing={kind='ordinary',clean=.8,security=.9,saturation=.3,itemType='Base.Bandage'}
         s.tourniquets={[0]={applied=12,security=.9}}
         return s
-    """,'regional dressing save fixture')[1]
+    """,'independent dressing save fixture')[1]
     buffer=J('java.nio.ByteBuffer').allocate(65536);medical.save(buffer);buffer.flip()
     restored=J('se.krka.kahlua.j2se.KahluaTableImpl')(J('java.util.HashMap')())
     restored.load(buffer,J('zombie.iso.IsoWorld').getWorldVersion())
     Manager.env.rawset('SM_INDIVIDUAL_RESTORED',restored)
-    check('native save roundtrip restores a shared dressing and regional tourniquet',"""
+    check('native save roundtrip preserves independent dressings and regional tourniquet',"""
         local s=SM_INDIVIDUAL_RESTORED;local a,b=s.injuries[1],s.injuries[2]
         SurvivorMedicine.bindDressings(s)
         assert(a.id~=b.id and a.part==b.part)
         assert(a.dressing.kind=='ordinary' and a.dressing.saturation==.3)
-        assert(a.dressing==b.dressing)
+        assert(a.dressing~=b.dressing and b.dressing.kind=='none')
         assert(s.tourniquets[0].applied==12 and s.tourniquets[0].security==.9)
     """)
     snapshots=json.loads((CACHE/'procedure-ui-drawcalls.json').read_text(encoding='utf-8'))

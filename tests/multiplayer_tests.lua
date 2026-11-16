@@ -621,27 +621,32 @@ test('server returns exact dirty cloth to the treating doctor once and ignores r
  assert(not begin('remove').ok and #d.list==2)
 end)
 
-test('regional dressing covers different wounds and is removed once by a second doctor',function()
+test('separate wound dressing remains independent across doctors and copied state',function()
  local d,p,second=SM_MP_player(8950,'shared-doctor'),SM_MP_player(8951,'shared-patient'),SM_MP_player(8952,'shared-second')
  SM_MP_command(d,'hello');SM_MP_command(p,'hello');SM_MP_command(second,'hello')
  SM_MP_item(d,18950)
  local state=M.state(p);local cut=M.add(state,'cut',0,1,M.now());local bite=M.add(state,'bite',0,1,M.now())
- assert(cut.dressing==bite.dressing)
+ assert(cut.dressing~=bite.dressing)
  local begin=SM_MP_command(d,'begin',{patient=p.id,injury=cut.id,key='ordinary'})
  assert(begin.ok)
  SM_MP_CLOCK=SM_MP_CLOCK+begin.duration*1000+200;N.sessions[begin.token].heartbeat=SM_MP_CLOCK/1000
  assert(SM_MP_command(d,'finish',{token=begin.token}).ok)
- assert(#d.list==0 and cut.dressing==bite.dressing and bite.dressing.kind=='ordinary')
+ assert(#d.list==0 and cut.dressing.kind=='ordinary' and bite.dressing.kind=='none')
+ SM_MP_item(d,18951)
+ local secondDressing=SM_MP_command(d,'begin',{patient=p.id,injury=bite.id,key='ordinary'})
+ assert(secondDressing.ok)
+ SM_MP_CLOCK=SM_MP_CLOCK+secondDressing.duration*1000+200;N.sessions[secondDressing.token].heartbeat=SM_MP_CLOCK/1000
+ assert(SM_MP_command(d,'finish',{token=secondDressing.token}).ok and #d.list==0)
  -- Simulate the copied server state arriving on a client: table references
  -- are copied separately, so the normal binding must restore the shared one.
  local mirror=N.copy(state);M.bindDressings(mirror)
- assert(mirror.injuries[1].dressing==mirror.injuries[2].dressing)
- local removal=SM_MP_command(second,'begin',{patient=p.id,injury=bite.id,key='remove'})
+ assert(mirror.injuries[1].dressing~=mirror.injuries[2].dressing and mirror.injuries[1].dressing.kind=='ordinary' and mirror.injuries[2].dressing.kind=='ordinary')
+ local removal=SM_MP_command(second,'begin',{patient=p.id,injury=cut.id,key='remove'})
  assert(removal.ok)
  SM_MP_CLOCK=SM_MP_CLOCK+removal.duration*1000+200;N.sessions[removal.token].heartbeat=SM_MP_CLOCK/1000
  local random=ZombRand;ZombRand=function() return 0 end
  local ok=SM_MP_command(second,'finish',{token=removal.token},'shared-remove-once').ok;ZombRand=random
- assert(ok and cut.dressing==bite.dressing and cut.dressing.kind=='none' and #second.list==1)
+ assert(ok and cut.dressing.kind=='none' and bite.dressing.kind=='ordinary' and #second.list==1)
  assert(SM_MP_command(second,'finish',{token=removal.token},'shared-remove-once').ok and #second.list==1)
 end)
 
@@ -782,7 +787,7 @@ test('staged receipt retains a different native hit already awaiting observation
  local ok,err=pcall(function()
   assert(SM_MP_command(p,'injury',{part=0,sequence=1,snapshot=client,generation=0}).ok)
   assert(#state.injuries==2 and state.injuries[1].kind=='scratch' and state.injuries[2].kind=='cut')
-  assert(state.injuries[1].dressing==state.injuries[2].dressing)
+  assert(state.injuries[1].dressing~=state.injuries[2].dressing)
  end)
  N.nativeBridge,M.NativeWounds.projectOne,M.NativeWounds.observeOne=bridge,project,observe
  N.connections[p.id]=nil;SM_MP_PLAYERS[p.id]=nil

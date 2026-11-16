@@ -728,7 +728,7 @@
   "UI_SM_StitchCutter": "Scissors, scalpel or small knife",
   "UI_SM_SummaryTissueRepair": "Tissue repair needs review",
   "UI_SM_Extract_Descend": "Insert",
-  "UI_SM_Extract_DescendHelp": "Hold at the wound and guide the tool down to the fragment.",
+  "UI_SM_Extract_DescendHelp": "Click and hold the instrument; guide it down to the fragment.",
   "UI_SM_Extract_WithdrawHelp": "Keep holding; guide the fragment back out.",
   "UI_SM_Extract_RetryHelp": "The tool came out. Start again at the wound.",
   "UI_SM_Extract_Tissue": "The tool pressed into tissue. Start again.",

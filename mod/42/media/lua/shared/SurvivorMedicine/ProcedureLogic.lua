@@ -97,21 +97,51 @@ function L:resetExtraction(seed)
     self.points={entry,finish};self.segment=1
     self.lane=.034+self.traits.skill*.0015+self.traits.preparation*.007
     self.routeProgress=0;self.extractProgress=0;self.resistance=0
+    self.extractionGrabOffset=nil
     self.fragment=point(finish.x,finish.y);self.fragmentAngle=math.pi*.5
     self.gripAngle=math.pi*.5;self.toolTip=entry
     self.contactLoad=0;self.pullLoad=0;self.pullTime=self.time
     self.phase="descend";self.feedback=getText("UI_SM_Extract_DescendHelp")
 end
+function L:cleanContains(p)
+    if self.cleanBurn then return BurnCutting.contains(self.cleanBurn,p) end
+    return P.insideWound(self.work,p)
+end
+function L:cleanDirection(p)
+    -- Search outward in screen-space directions and choose the nearest edge.
+    -- Aspect is approximate until the field first renders; it affects only
+    -- which equally plausible exit is chosen, not input or collision.
+    local aspect=self.aspect or 1.7
+    local best,dx,dy=math.huge,-1/aspect,0
+    for i=0,15 do
+        local heading=i*math.pi/8
+        local x,y=math.cos(heading)/aspect,math.sin(heading)
+        for step=1,100 do
+            local length=step*.01
+            if length>=best then break end
+            if not self:cleanContains(point(p.x+x*length,p.y+y*length)) then
+                best,dx,dy=length,x,y;break
+            end
+        end
+    end
+    return dx,dy,math.min(.08,best)
+end
 function L:extractionResetAttempt(message)
     local finish=self.points[2]
-    self.held=false;self.phase="descend";self.routeProgress=0
+    self.held=false;self.extractionGrabOffset=nil;self.phase="descend";self.routeProgress=0
     self.extractProgress=0;self.contactLoad=0;self.pullLoad=0;self.resistance=0
     self.fragment=point(finish.x,finish.y);self.toolTip=point(self.points[1].x,self.points[1].y)
     self.feedback=getText(message)
 end
 function L:extractionPress()
-    if self.phase=="descend" and self:near(self.points[1],math.max(.045,self.lane)) then
-        self.held=true;self.pullTime=self.time;self.last=point(self.tip.x,self.tip.y)
+    local tool=self.toolTip or self.points[1]
+    -- Accept clicks on the visible shaft as well as its tip. Preserve the
+    -- grab offset so the instrument doesn't jump to the mouse on pickup.
+    local shaft=math.abs(self.tip.x-tool.x)<=.075 and self.tip.y>=math.max(0,tool.y-.30) and self.tip.y<=tool.y+.05
+    if self.phase=="descend" and (shaft or self:near(tool,math.max(.045,self.lane))) then
+        self.extractionGrabOffset=point(tool.x-self.tip.x,tool.y-self.tip.y)
+        self.held=true;self.pullTime=self.time
+        self:positionTip();self.last=point(self.tip.x,self.tip.y)
         self.extractionTravel=0;self.extractionOff=0;self.feedback=nil
     end
 end
@@ -213,8 +243,10 @@ function L:configureChallenge()
         self.cleanDebris={}
         self.toolAngle=math.pi
         for i=1,#self.points do
+            local dx,dy,limit=self:cleanDirection(self.points[i])
             self.cleanDebris[i]={kind=1+math.floor(jitter(seed,i+91)*3),size=.8+.5*jitter(seed,i+101),
-                angle=jitter(seed,i+111)*math.pi*2,tone=jitter(seed,i+121)}
+                angle=jitter(seed,i+111)*math.pi*2,tone=jitter(seed,i+121),
+                dx=dx,dy=dy,limit=math.max(.01,limit),travel=0}
         end
         self.feedback=getText("UI_SM_IrrigationHold")
     end
@@ -307,13 +339,25 @@ function L:reset()
     elseif k=="clean" then
         self.cleanPressure=0;self.cleanPenalty=0
         self.cleanExposure=0;self.cleanRunoff=1;self.cleanLoads={}
+        self.cleanBurn=self.work.cleanBurnPart~=nil and BurnCutting.new(self.work.cleanBurnPart) or nil
         self.cleanBand={math.max(.28,.43-self.traits.skill*.009),math.min(.8,.66+self.traits.skill*.009)}
-        self.cleanRadius=.035+self.radius*.3
+        self.cleanRadius=.055+self.radius*.3
         local count=self.work.profile=="bite" and 5 or self.work.profile=="puncture" and 4 or 3
         for i=1,count do
-            local t=.13+.74*((i-1+.2+.6*jitter(seed,i))/(count))
-            local p=P.woundAt(self.work,t)
-            p.x=p.x+(jitter(seed,i+31)-.5)*(p.right-p.left)*.65
+            -- Keep pieces evenly separated so enlarged sprites do not merge
+            -- into a single apparent target in smaller wound illustrations.
+            local t=.10+.80*((i-.5+(jitter(seed,i)-.5)*.2)/count)
+            local p
+            if self.cleanBurn then
+                -- Use separate regions of the actual burn art, rather than
+                -- the unrelated oval wound mask used by the old scene.
+                local piece=self.cleanBurn.pieces[({1,5,3})[i]]
+                local strip=piece.strips[math.ceil(#piece.strips/2)]
+                p=point((strip.left+strip.right)/2,(strip.row+.5)/128)
+            else
+                p=P.woundAt(self.work,t)
+                p.x=p.x+(jitter(seed,i+31)-.5)*(p.right-p.left)*.65
+            end
             self.points[i]=p;self.cleanLoads[i]=1
         end
     end
@@ -353,8 +397,9 @@ function L:positionTip()
     if self.work.kind=="extract" then
         amp=amp*1.4
         local seed=self.work.seed or 1
-        self.tip=point(clamp(self.mouse.x+amp*(.65*math.sin(self.time*5.1+seed)+.35*math.sin(self.time*11.7)),0,1),
-            clamp(self.mouse.y+amp*(.55*math.sin(self.time*6.3+.7)+.25*math.sin(self.time*13.1+seed)),0,1))
+        local offset=self.held and self.extractionGrabOffset or nil
+        self.tip=point(clamp(self.mouse.x+(offset and offset.x or 0)+amp*(.65*math.sin(self.time*5.1+seed)+.35*math.sin(self.time*11.7)),0,1),
+            clamp(self.mouse.y+(offset and offset.y or 0)+amp*(.55*math.sin(self.time*6.3+.7)+.25*math.sin(self.time*13.1+seed)),0,1))
         return
     end
     local offset=self.repairGrabOffset or self.fractureGrabOffset
@@ -846,19 +891,28 @@ function L:irrigate(dt)
     if not self.held or pressure<.08 then self.feedback=getText("UI_SM_IrrigationHold");return end
     local low,high=self.cleanBand[1],self.cleanBand[2]
     local flow=clamp(pressure/low,0,1)
-    local contact=false
-    -- Rinse every piece within the spray footprint. The cursor can sweep
-    -- freely between pieces; the nozzle and debris consistently flow left.
+    local contact=false;local closest,closestDistance=nil,math.huge
+    -- Pieces flow toward their nearest edge and break up after a short rinse.
     for i,p in ipairs(self.points) do
         if self.cleanLoads[i]>0 and self:near(p,self.cleanRadius) then
             contact=true
-            local efficiency=pressure>high and .35 or 1
-            local travel=dt*flow*efficiency*.1
-            p.x=p.x-travel
-            self.cleanLoads[i]=P.insideWound(self.work,p) and 1 or 0
+            local gap=distance(self.tip,p)
+            if gap<closestDistance then closest,closestDistance=self.cleanDebris[i],gap end
+            local efficiency=pressure>high and .5 or 1
+            local travel=dt*flow*efficiency*.2
+            local debris=self.cleanDebris[i]
+            travel=math.min(travel,debris.limit-debris.travel)
+            p.x=p.x+debris.dx*travel;p.y=p.y+debris.dy*travel
+            debris.travel=debris.travel+travel
+            self.cleanLoads[i]=math.max(0,1-debris.travel/debris.limit)
             self.covered[i]=self.cleanLoads[i]<=0
             self.feedback=getText("UI_SM_IrrigationFlushing")
         end
+    end
+    if closest then
+        local target=angle(point(0,0),point(closest.dx*(self.aspect or 1.7),closest.dy)) or self.toolAngle
+        local delta=(target-self.toolAngle+math.pi)%(2*math.pi)-math.pi
+        self.toolAngle=self.toolAngle+delta*math.min(1,dt*8)
     end
     self.cleanRunoff=0
     for _,load in ipairs(self.cleanLoads) do self.cleanRunoff=self.cleanRunoff+load/#self.cleanLoads end

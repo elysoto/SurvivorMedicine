@@ -123,6 +123,7 @@ def verify(J,Manager,run,root,mod):
         print('SKIP Take A Bath and Shower: source not installed')
     if (workshop/'3634630898/mods/OCsChallengeTraits/42.20/media/lua/server/StartingInjuriesMain.lua').is_file():
         challenge=(workshop/'3634630898/mods/OCsChallengeTraits/42.20/media/lua/server/StartingInjuriesMain.lua').read_text(encoding='utf-8-sig')
+        challenge=challenge.replace('Events.OnNewGame.Add(onNewGame)','SM_CT_INIT=initWounds')
         challenge=challenge.replace('Events.OnNewGame.Add(initWounds)','SM_CT_INIT=initWounds')
         run(challenge,'actual Challenge Traits starting injury initializer')
         check('actual Challenge Traits burn start preserves dirty dressings and supplied native bandage life',"""

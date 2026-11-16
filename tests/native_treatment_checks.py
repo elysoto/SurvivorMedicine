@@ -106,15 +106,15 @@ def verify(J,Manager,run,root,mod):
         local bandage=c:AddItem('Base.Bandage')
         local action=ISApplyBandage:new(p,p,bandage,SM_N_PART,true)
         assert(action:complete() and action:complete())
-        assert(a.dressing==b.dressing and a.dressing.kind=='ordinary' and #list==0)
+        assert(a.dressing~=b.dressing and a.dressing.kind=='ordinary' and b.dressing.kind=='none' and #list==0)
     """)
-    check('native bandage pays once per region and removal preserves the tourniquet',"""
+    check('native bandage applies to one wound and removal preserves the tourniquet',"""
         local M=SurvivorMedicine;local p,c,list,s=SM_NT_fixture()
         local a=M.add(s,'gunshot',13,1,0);local b=M.add(s,'cut',13,1,0)
         local first=c:AddItem('Base.Bandage')
         assert(ISApplyBandage:new(p,p,first,SM_N_PART,true):complete())
-        assert(a.dressing==b.dressing and a.dressing.kind=='ordinary' and #list==0)
-        assert(SM_N_PART:bandaged())
+        assert(a.dressing~=b.dressing and a.dressing.kind=='ordinary' and b.dressing.kind=='none' and #list==0)
+        assert(not SM_N_PART:bandaged())
         M.T.apply(p,s,a,'tourniquet',1,{clean=1})
         local removal=ISApplyBandage:new(p,p,nil,SM_N_PART,false)
         local random=ZombRand;ZombRand=function() return 0 end

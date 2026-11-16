@@ -3,6 +3,12 @@ local results={}
 local function test(name,fn)
     local ok,err=pcall(fn); results[#results+1]={name=name,passed=ok,error=not ok and tostring(err) or nil}
 end
+test('automatic supply preparation and laboratory work use quarter-duration baselines',function()
+    local p={getPerkLevel=function() return 0 end}
+    assert(M.Clinic.duration(p,'sterilize')==45*48*M.option('Duration'))
+    assert(M.Clinic.duration(p,'study')==30*48*M.option('Duration'))
+    assert(M.Clinic.duration(p,'culture')==11.25*48*M.option('Duration'))
+end)
 local function fixture()
     local p=SM_UI_PLAYER('cut'); local list={}; local c={}
     function c:getContainingItem() return nil end

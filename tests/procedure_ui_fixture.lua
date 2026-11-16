@@ -293,6 +293,30 @@ function SM_UI_CHECKS()
     local function test(name,fn)
         local ok,err=pcall(fn); rows[#rows+1]={name=name,passed=ok,error=not ok and tostring(err) or nil}
     end
+    test('irrigation draws every dirt shape even in the scaled view',function()
+        local p,w=SM_UI_PLAYER('deep');w.contamination=.8
+        local a=SM_UI_ACTION(p,w,'clean',true);local l=a.game.logic;local f=a.game.field
+        f.view={scale=.75,x=.5,y=.5}
+        for kind=1,3 do
+            l.cleanDebris[1].kind=kind;SM_UI_COMMANDS={};f:dirtPiece(l,1)
+            local lines=0;for _,cmd in ipairs(SM_UI_COMMANDS) do if cmd.kind=='line' then lines=lines+1 end end
+            assert(lines>5,'dirt shape '..kind..' must draw its filled silhouette')
+        end
+        a:forceStop()
+    end)
+    test('burn cleaning uses the selected arm burn footprint rather than an oval wound',function()
+        local p,w=SM_UI_PLAYER('burn');w.part=2;w.contamination=.8
+        local a=SM_UI_ACTION(p,w,'clean',true);local l=a.game.logic;local f=a.game.field
+        assert(l.cleanBurn and l.work.cleanBurnPart==2 and not f:controlView())
+        for _,point in ipairs(l.points) do assert(M.BurnCutting.contains(l.cleanBurn,point)) end
+        SM_UI_COMMANDS={};f:prerender();local raw,oval=false,false
+        for _,cmd in ipairs(SM_UI_COMMANDS) do
+            if cmd.kind=='image' and string.find(tostring(cmd.source),'ProcedureBurn/arm_raw.png',1,true) then raw=true end
+            if cmd.kind=='image' and string.find(tostring(cmd.source),'ProcedureWounds/surface_',1,true) then oval=true end
+        end
+        assert(raw and not oval,'burn cleaning must draw the arm burn artwork')
+        a:forceStop()
+    end)
     test('burn debridement is one checkpoint, restarts on interruption, and completes in any piece order',function()
         local p,w=SM_UI_PLAYER('burn');w.deadTissue=.4
         p.getPerkLevel=function() return 0 end

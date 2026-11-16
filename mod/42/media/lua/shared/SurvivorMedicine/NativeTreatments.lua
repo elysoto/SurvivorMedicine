@@ -99,16 +99,7 @@ local specs={
             if a.item then return {{item=a.item,consume=true,group=k=="adhesive" and "adhesive" or "dressing"}} end
         end,
         finish=function(a,p,s,w,k,quality,supplies)
-            local result=M.T.finish(p,s,w,k,quality,supplies)
-            if result and k=="remove" then
-                -- Vanilla removal covers a region. Our wound-specific menus
-                -- still remove only their selected dressing; neither releases
-                -- a separately applied tourniquet.
-                for _,other in ipairs(M.onPart(s,w.part)) do
-                    if other~=w and other.dressing.kind~="none" then M.T.apply(p,s,other,"remove",1,{clean=1}) end
-                end
-            end
-            return result
+            return M.T.finish(p,s,w,k,quality,supplies)
         end},
     {class=ISCleanBurn,key=key("clean"),
         -- Dry mechanical burn cleaning is not surgical irrigation. It does not

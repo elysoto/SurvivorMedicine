@@ -293,12 +293,13 @@ function W.observePart(player,state,index,previous,now,damaged,multiplier,option
         W.importEvidence(player,state,index,incoming,now,options and options.daysPerUnit,options)
     end
     -- Honor another mod's native bandage action when no new injury caused the
-    -- transition. A fresh hit can clear vanilla's flag; in that case keep our
-    -- shared dressing (whose security was reduced by the new injury).
+    -- transition. A fresh hit can clear vanilla's flag; in that case retain
+    -- each existing wound's dressing and import the new wound uncovered.
     if previous and not incoming and previous.covered~=current.covered then
         local open
         for _,w in ipairs(M.onPart(state,index)) do
-            if M.catalog[w.kind].open then open=w;break end
+            if M.catalog[w.kind].open and ((current.covered and w.dressing.kind=="none")
+                or (not current.covered and w.dressing.kind~="none")) then open=w;break end
         end
         if open then
             if current.covered and open.dressing.kind=="none" then
@@ -308,9 +309,9 @@ function W.observePart(player,state,index,previous,now,damaged,multiplier,option
                     itemType=item,clean=current.dirty and .25 or M.clamp(.5+current.bandageLife/60,.5,1),
                     saturation=0,security=1}
                 if item and M.dressingClothReturns[item] then d.materials={[item]=1} end
-                M.setDressing(state,index,d)
+                open.dressing=d
             elseif not current.covered and open.dressing.kind~="none" then
-                M.setDressing(state,index,{kind="none",clean=1,saturation=0,security=1})
+                open.dressing={kind="none",clean=1,saturation=0,security=1}
             end
         end
     end
@@ -384,8 +385,8 @@ function W.observePart(player,state,index,previous,now,damaged,multiplier,option
             end
         end
     end
-    -- A native hit may have dropped the bandage flag even though our shared
-    -- dressing remains in place. Restore it only after importing the hit.
+    -- A native hit may have dropped the regional flag. Recompute it after
+    -- importing the hit, including any newly uncovered wound.
     if incoming then
         local hasOpen=false
         for _,w in ipairs(M.onPart(state,index)) do if M.catalog[w.kind].open then hasOpen=true;break end end
@@ -404,6 +405,12 @@ function W.observePart(player,state,index,previous,now,damaged,multiplier,option
     return W.read(part),incoming~=nil,incoming
 end
 function W.forget(player) W.players[player]=nil end
+function W.noteBandageSync(player,index)
+    local runtime=W.players[player];local previous=runtime and runtime.parts[index]
+    if not previous then return end
+    local current=W.read(player:getBodyDamage():getBodyParts():get(index))
+    for _,key in ipairs({"covered","bandageLife","dirty","dressingType"}) do previous[key]=current[key] end
+end
 function W.forgetPart(player,index)
     local runtime=W.players[player]
     if runtime then runtime.parts[index]=nil end

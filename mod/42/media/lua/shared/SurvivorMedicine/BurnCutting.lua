@@ -87,6 +87,13 @@ function B.new(part)
     end
     return attempt
 end
+-- Irrigation uses the same body-part-specific burn footprint as debridement.
+function B.contains(attempt,p)
+    for _,piece in ipairs(attempt.pieces) do
+        if inside(p,piece.vertices) then return true end
+    end
+    return false
+end
 
 -- Regular wounds already supply an exterior cutting line for each of their
 -- six pieces. Build a narrow removable strip between that line and the wound

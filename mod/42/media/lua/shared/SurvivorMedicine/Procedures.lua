@@ -233,7 +233,7 @@ end
 function P.count(w,kind)
     if kind=="isolate" or kind=="drain" or kind=="test" then return 3 end
     if kind=="suture" then return 4+math.min(3,math.ceil(w.severity)) end
-    if kind=="extract" then return w.debris and 3 or 1 end
+    if kind=="extract" then return 1 end
     if kind=="control" then return 2 end
     if kind=="explore" or kind=="repair" or kind=="reduce" then return 3 end
     if kind=="debride" then return 6 end
@@ -284,6 +284,13 @@ function P.work(w,key)
     end
     if kind=="clean" and work.total~=1 and #work.units<work.total then
         -- Retain already-paid supplies when reopening an unfinished old wash.
+        local faults=0;for _,value in pairs(work.faults or {}) do faults=faults+value end
+        work.total=1;work.units={};work.faults={[1]=faults}
+    end
+    if kind=="clean" then work.cleanBurnPart=w.kind=="burn" and w.part or nil end
+    if kind=="extract" and work.total~=1 and #work.units<work.total then
+        -- An unfinished older glass procedure becomes one extraction. Keep
+        -- its paid supplies and accumulated faults without granting credit.
         local faults=0;for _,value in pairs(work.faults or {}) do faults=faults+value end
         work.total=1;work.units={};work.faults={[1]=faults}
     end

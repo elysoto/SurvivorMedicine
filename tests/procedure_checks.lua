@@ -54,39 +54,71 @@ local function packFixture(types)
     return player,root,pack,contents,put
 end
 
+test('all automatic treatments take one quarter of their original baseline',function()
+    local player=fixture({})
+    for key,def in pairs(T.defs) do
+        if key~='direct' and key~='ordinary' and key~='adhesive' then
+            local expected=(def.fraction and 600*def.fraction or def.seconds)/4
+            assert(math.abs(T.duration(player,key,false,nil,{})-expected)<.000001,key)
+        end
+    end
+end)
+test('ordinary and adhesive bandaging follow vanilla First Aid timing',function()
+    local player=fixture({})
+    for _,skill in ipairs({0,5,10}) do
+        player.getPerkLevel=function() return skill end
+        for _,key in ipairs({'ordinary','adhesive'}) do
+            assert(math.abs(T.duration(player,key,false,nil,{})-(120-4*skill)/48)<.000001)
+        end
+    end
+end)
+test('requested quick procedures use matching durations at every First Aid skill',function()
+    local player=fixture({})
+    for _,skill in ipairs({0,5,10}) do
+        player.getPerkLevel=function() return skill end
+        local extraction=T.duration(player,'extract',false,nil,{})
+        assert(math.abs(T.duration(player,'support',false,nil,{})-extraction)<.000001)
+        assert(math.abs(T.duration(player,'cast',false,nil,{})-extraction)<.000001)
+        assert(math.abs(T.duration(player,'close',false,nil,{})-extraction)<.000001)
+        assert(math.abs(T.duration(player,'repair',false,nil,{})-extraction)<.000001)
+        assert(math.abs(T.duration(player,'debride',false,nil,{})-extraction)<.000001)
+        assert(math.abs(T.duration(player,'drain',false,nil,{})-T.duration(player,'reduce',false,nil,{}))<.000001)
+    end
+end)
+
 test('complete carried medical pack supplies earn one 25-percent Quick bonus and are selected',function()
     local player,root,pack,contents,put=packFixture({'Base.Bandage','Base.Needle','Base.Thread'})
     local bandage,needle,thread=root:getItems():get(0),root:getItems():get(1),root:getItems():get(2)
-    assert(T.duration(player,'ordinary',false)==5)
+    assert(T.duration(player,'ordinary',false)==2.5)
     put(bandage)
-    assert(T.duration(player,'ordinary',false)==3.75)
+    assert(T.duration(player,'ordinary',false)==1.875)
     assert(T.plan(player,'ordinary')[1].item==bandage)
     put(needle)
-    assert(T.duration(player,'close',false)==180)
+    assert(T.duration(player,'close',false)==16.25)
     put(thread)
-    assert(T.duration(player,'close',false)==135)
+    assert(T.duration(player,'close',false)==12.1875)
     assert(T.packForPlan(player,T.plan(player,'close'))==pack)
     local loose={getFullType=function() return 'Base.Thread' end,getContainer=function() return root end}
-    assert(T.duration(player,'close',false,nil,{{item=needle},{item=loose}})==180)
+    assert(T.duration(player,'close',false,nil,{{item=needle},{item=loose}})==16.25)
     player.getPerkLevel=function() return 10 end
-    assert(math.abs(T.duration(player,'close',false)-135/4)<.000001)
+    assert(math.abs(T.duration(player,'close',false)-12.1875/4)<.000001)
     assert(T.duration(player,'close',true,{kind='cut'})==nil)
-    assert(T.duration(player,'examine',false)==8/4)
+    assert(T.duration(player,'examine',false)==2/4)
     assert(T.duration(player,'direct',false)==3600/4)
-    assert(T.duration(player,'remove',false)==5/4)
-    assert(T.duration(player,'rework',false)==20/4)
+    assert(T.duration(player,'remove',false)==1.25/4)
+    assert(T.duration(player,'rework',false)==5/4)
 end)
 
 test('medical pack timing respects partial surgery and the exact selected native supplies',function()
     local player,root,pack,contents,put=packFixture({'Base.Bandage','Base.Bandage'})
     local packed,loose=root:getItems():get(0),root:getItems():get(1);put(packed)
-    assert(T.duration(player,'ordinary',false,nil,{{item=packed}})==3.75)
-    assert(T.duration(player,'ordinary',false,nil,{{item=loose}})==5)
+    assert(T.duration(player,'ordinary',false,nil,{{item=packed}})==1.875)
+    assert(T.duration(player,'ordinary',false,nil,{{item=loose}})==2.5)
     -- A two-dressing treatment cannot pool one packed and one loose dressing.
-    assert(T.duration(player,'pressure',false)==12)
-    put(loose);assert(T.duration(player,'pressure',false)==9)
+    assert(T.duration(player,'pressure',false)==3)
+    put(loose);assert(T.duration(player,'pressure',false)==2.25)
     local original=pack.getFullType;pack.getFullType=function() return 'Base.Bag_Satchel' end
-    assert(T.duration(player,'ordinary',false,nil,{{item=packed}})==5)
+    assert(T.duration(player,'ordinary',false,nil,{{item=packed}})==2.5)
     pack.getFullType=original
 end)
 
@@ -333,14 +365,22 @@ test('cutaway extraction is controllable at common frame rates',function()
         assert(l.done and #w.units==1 and not w.faults[1] and w.units[1].quality>.9,'fps '..fps)
     end
 end)
-test('completed glass extractions remain saved when the next attempt is abandoned',function()
-    local l,w=logic('extract',3);cutawayPass(l,60)
-    assert(not l.done and #w.units==1)
-    local start=l:extractionPoint(1,0);press(l,start);l:release(start.x,start.y)
-    local resumed=P.Logic.new(w,traits,function(score) w.units[#w.units+1]={quality=score};return true end,function() end)
-    assert(resumed.unit==2 and not resumed.done and #w.units==1)
-    cutawayPass(resumed,60);assert(#w.units==2)
-    cutawayPass(resumed,60);assert(resumed.done and #w.units==3)
+test('glass uses one extraction and unfinished older work keeps its paid supplies',function()
+    local wound={id=71,part=0,kind='deep',severity=1,debris=true,
+        procedures={extract={kind='extract',total=3,seed=41,units={{quality=.8}},paid={dressing=1},faults={[1]=.2,[2]=.3}}}}
+    local w=P.work(wound,'extract')
+    assert(P.count(wound,'extract')==1 and w.total==1 and #w.units==0)
+    assert(w.paid.dressing==1 and math.abs(w.faults[1]-.5)<.000001)
+    local l=P.Logic.new(w,traits,function(score) w.units[#w.units+1]={quality=score};return true end,function() end)
+    cutawayPass(l,60);assert(l.done and #w.units==1)
+end)
+test('extraction can be grabbed on the shaft without jumping and follows the held mouse',function()
+    local l=logic('extract');local entry=l:extractionPoint(1,0)
+    local grip={x=entry.x+.02,y=entry.y-.10};press(l,grip)
+    assert(l.held and math.abs(l.tip.x-entry.x)<.000001 and math.abs(l.tip.y-entry.y)<.000001,'grab '..tostring(l.held)..' tip '..l.tip.x..','..l.tip.y)
+    local target=l:extractionPoint(1,.5)
+    l:move(grip.x+target.x-entry.x,grip.y+target.y-entry.y);l:update(.1)
+    assert(l.held and math.abs(l.toolTip.y-target.y)<.000001 and l.routeProgress>.4,'move '..tostring(l.held)..' tip '..l.toolTip.y..' target '..target.y..' progress '..l.routeProgress)
 end)
 test('cutaway extraction saves tissue-contact faults across reopening',function()
     local l,w=logic('extract');local start=l:extractionPoint(1,0);press(l,start)
@@ -615,7 +655,7 @@ test('bleeding control reuses one forceps and needle with one thread supply',fun
     assert(container:getItems():get(0):getFullType()=='Base.SutureNeedleHolder')
     assert(container:getItems():get(1):getFullType()=='Base.Needle')
 end)
-test('fracture materials are paid when support and straps are actually placed',function()
+test('a finished splint is paid at placement and does not consume extra straps',function()
     local player,container=fixture({'Base.Splint','Base.Bandage','Base.Bandage'})
     local s=state(); local w=M.add(s,'fracture',0,1,0); local p=T.beginCareful(w,'support')
     assert(T.commitWork(player,s,w,'support',p,1,.6))
@@ -624,14 +664,13 @@ test('fracture materials are paid when support and straps are actually placed',f
     assert(T.commitWork(player,s,w,'support',p,1,.6))
     assert(container:getItems():size()==2 and p.paid.support==1)
     assert(T.commitWork(player,s,w,'support',p,1,.6))
-    assert(container:getItems():size()==0 and w.supported and w.supportType=='Base.Splint')
+    assert(container:getItems():size()==2 and w.supported and w.supportType=='Base.Splint')
 end)
 test('removing a required tool stops careful work before any additional payment',function()
     local player,container=fixture({'Base.Tweezers','Base.Bandage'})
     local s=state(); local w=M.add(s,'gunshot',0,1,0,{retained=true,debris=true}); local p=T.beginCareful(w,'extract')
-    assert(T.commitWork(player,s,w,'extract',p,1,.6))
     local tool=container:getItems():get(0); container:Remove(tool)
-    assert(not T.commitWork(player,s,w,'extract',p,1,.6) and #p.units==1 and w.retained)
+    assert(not T.commitWork(player,s,w,'extract',p,1,.6) and #p.units==0 and w.retained and container:getItems():size()==1)
 end)
 test('surgical repair preserves a retained bullet for optional separate extraction',function()
     local player=fixture({'Base.Scalpel','Base.SutureNeedle','Base.SutureNeedleHolder'})
@@ -639,6 +678,20 @@ test('surgical repair preserves a retained bullet for optional separate extracti
     w.stages.control=true; w.stages.explore=true
     assert(T.finish(player,s,w,'repair',.7,T.plan(player,'repair')))
     assert(w.retained and w.repaired)
+end)
+test('clearing visible irrigation debris commits the treatment and finishes the game',function()
+    for _,sample in ipairs({{'deep',0},{'burn',6}}) do
+        local player,container=fixture({'Base.Disinfectant','Base.Bandage'})
+        local s=state();local w=M.add(s,sample[1],sample[2],1,0);w.contamination=.8
+        local work=T.beginCareful(w,'clean');local commits=0
+        local game=P.Logic.new(work,{skill=0,tolerance=.035,wobble=0,preparation=.8},function(score)
+            commits=commits+1;return T.commitWork(player,s,w,'clean',work,score,.8)
+        end,function() end)
+        SM_CHALLENGE.irrigate(game)
+        assert(game.done and not game.blocked and commits==1 and #work.units==1)
+        assert(w.contamination<=.25 and container:getItems():size()==1)
+        if sample[1]=='burn' then assert(not M.burnNeedsWash(w)) end
+    end
 end)
 test('cleaning checkpoints do not double-apply cleaning on final completion',function()
     local player=fixture({'Base.Disinfectant','Base.Bandage'})
@@ -654,13 +707,23 @@ test('repeatable cleaning starts a new paid procedure, never a free replay',func
     for i=1,p.total do assert(T.commitWork(player,s,w,'clean',p,1,.6)) end
     local fresh=T.beginCareful(w,'clean'); assert(fresh~=p and #fresh.units==0)
     assert(not T.check(player,s,w,'clean'))
-    assert(T.duration(player,'clean',false,w)==25)
+    assert(T.duration(player,'clean',false,w)==6.25)
 end)
 test('fracture surgery skips nonexistent bleeding sources',function()
     local s=state(); local w=M.add(s,'joint',0,1,0)
     assert(not T.required(w,'control') and not T.required(w,'explore') and T.required(w,'repair'))
     assert(T.eligible(s,w,'repair'))
     assert(P.kind(w,'ordinary')==nil and P.kind(w,'pressure')==nil and P.kind(w,'tourniquet')==nil)
+end)
+test('surgical control responds to clotting rather than temporary dressings',function()
+    local s=state();local w=M.add(s,'deep',0,1,0);s.examined[w.id]=0
+    assert(T.required(w,'control') and T.eligible(s,w,'control'))
+    w.dressing={kind='packing',clean=1,saturation=0,security=1}
+    assert(M.bleedRate(w,false,s)==0 and T.required(w,'control'))
+    w.clot=1
+    assert(not T.required(w,'control') and not T.eligible(s,w,'control'))
+    assert(T.eligible(s,w,'repair',true))
+    w.clot=0;assert(T.required(w,'control') and not T.eligible(s,w,'repair',true))
 end)
 test('stronger character preparation improves guidance and visible tool steadiness',function()
     local player=fixture({})
@@ -754,18 +817,18 @@ test('every joint follows its own connected translation and rotation through all
         assert(l.done and l.reductionPoint.angle==0)
     end
 end)
-test('distinct wounds share one regional dressing and it is removed once',function()
+test('distinct wounds require and retain separate dressings',function()
     local p,c,part=fixture({'Base.Bandage','Base.RippedSheets','Base.Bandage','Base.Bandage'})
     local s=state();local a=M.add(s,'gunshot',0,1,0);local b=M.add(s,'cut',0,1,0)
     local plan=T.plan(p,'ordinary');assert(T.finish(p,s,a,'ordinary',1,plan))
-    assert(c:getItems():size()==3 and a.dressing.kind=='ordinary' and b.dressing==a.dressing)
-    assert(part.covered and M.bandageView(s,0).bandaged)
+    assert(c:getItems():size()==3 and a.dressing.kind=='ordinary' and b.dressing.kind=='none')
+    assert(not part.covered and not M.bandageView(s,0).bandaged)
     assert(math.abs(M.bleedRate(a,false,s)+M.bleedRate(b,false,s)-.85)<.000001)
     assert(T.finish(p,s,a,'remove',1,{}))
-    assert(a.dressing.kind=='none' and b.dressing==a.dressing and not part.covered)
+    assert(a.dressing.kind=='none' and b.dressing.kind=='none' and not part.covered)
     assert(M.woundLabel(s,a)==M.catalog.gunshot.label and M.woundLabel(s,b)==M.catalog.cut.label)
 end)
-test('regional tourniquets preserve the shared dressing and stop clotting',function()
+test('regional tourniquets preserve wound dressings and stop clotting',function()
     local p=fixture({});local s=state()
     local a=M.add(s,'gunshot',0,1,0);a.clot=.2
     T.apply(p,s,a,'ordinary',1,{clean=1})
@@ -773,7 +836,7 @@ test('regional tourniquets preserve the shared dressing and stop clotting',funct
     local baseline=M.bleedRate(a,false,s);local otherBaseline=M.bleedRate(b,false,s)
     assert(T.apply(p,s,a,'tourniquet',1,{clean=1}))
     assert(a.dressing.kind=='ordinary' and math.abs(M.bleedRate(a,false,s)-baseline*.1)<.000001)
-    assert(b.dressing==a.dressing and math.abs(M.bleedRate(b,false,s)-otherBaseline*.1)<.000001)
+    assert(b.dressing~=a.dressing and math.abs(M.bleedRate(b,false,s)-otherBaseline*.1)<.000001)
     local clot=a.clot
     M.step(s,1,{now=1,strain=false,random=function() return 1 end})
     assert(a.clot==clot and b.clot==0)

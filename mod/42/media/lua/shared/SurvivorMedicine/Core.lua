@@ -88,23 +88,21 @@ function M.canWalkTreatment(doctor,patient,w,key,careful)
     return doctor==patient and w~=nil and not careful and walkingCare[key]==true and w.part<13
 end
 local function emptyDressing() return {kind="none",clean=1,saturation=0,security=1} end
--- Dressing is regional: rebinding also restores shared references after a
--- network copy or save/load, which may duplicate Lua tables by value.
+-- Earlier development builds saved one dressing per region. Preserve that
+-- single paid dressing on the strongest open wound; never duplicate supplies.
 function M.bindDressings(state)
-    state.dressings=state.dressings or {}
-    for _,w in ipairs(state.injuries) do
-        if M.catalog[w.kind] and M.catalog[w.kind].open then
-            local dressing=state.dressings[w.part]
-            if not dressing then dressing=w.dressing or emptyDressing();state.dressings[w.part]=dressing end
-            w.dressing=dressing
+    if not state.dressings then return end
+    for part,dressing in pairs(state.dressings) do
+        local selected
+        for _,w in ipairs(state.injuries) do
+            if w.part==part and M.catalog[w.kind] and M.catalog[w.kind].open then
+                if not selected or (w.bleed or 0)>(selected.bleed or 0) then selected=w end
+                w.dressing=emptyDressing()
+            end
         end
+        if selected then selected.dressing=dressing end
     end
-end
-function M.setDressing(state,index,dressing)
-    state.dressings=state.dressings or {};state.dressings[index]=dressing
-    for _,w in ipairs(state.injuries) do
-        if w.part==index and M.catalog[w.kind].open then w.dressing=dressing end
-    end
+    state.dressings=nil
 end
 function M.state(player)
     local data = player:getModData()
@@ -199,24 +197,12 @@ function M.add(state, kind, part, severity, now, extra)
     state.nextId = state.nextId + 1
     if extra then for key,value in pairs(extra) do w[key]=value end end
     table.insert(state.injuries,w)
-    if def.open then
-        state.dressings=state.dressings or {}
-        if not state.dressings[part] then state.dressings[part]=w.dressing end
-        w.dressing=state.dressings[part]
-    end
     return w
 end
 function M.removeInjury(state,index)
     local w=state.injuries[index]
     if state.examined then state.examined[w.id]=nil end
     table.remove(state.injuries,index)
-    if state.dressings and M.catalog[w.kind].open then
-        local keep=false
-        for _,other in ipairs(state.injuries) do
-            if other.part==w.part and M.catalog[other.kind].open then keep=true;break end
-        end
-        if not keep then state.dressings[w.part]=nil end
-    end
     return w
 end
 function M.find(state,id)

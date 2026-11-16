@@ -61,22 +61,10 @@ function M.bleedRate(w,pressure,state)
     if w.kind=="internal" then return rate*M.option("Bleeding") end
     rate=math.max(0,rate-M.clotCapacity(w))
     local d=w.dressing
-    -- Dirty affects infection only; loosening and saturation diminish the
-    -- shared regional dressing's capacity, never amplify raw bleeding.
+    -- Dirty affects infection only; loosening and saturation diminish this
+    -- wound's dressing capacity, never amplify raw bleeding.
     local integrity=(1-(1-d.security)^2)*(1-M.clamp((d.saturation-.8)/.2,0,1))
     local reduction=dressingReduction[d.kind]*integrity
-    if reduction>0 and state then
-        -- One dressing has one total bleeding-control capacity, not a full
-        -- additional capacity for every wound beneath it. Distribute it by
-        -- each external wound's share of the region's unclotted flow.
-        local regional=0
-        for _,other in ipairs(state.injuries) do
-            if other.part==w.part and other.dressing==d and not M.catalog[other.kind].internal then
-                regional=regional+math.max(0,M.unclottedBleed(other)-M.clotCapacity(other))
-            end
-        end
-        if regional>0 then reduction=reduction*rate/regional end
-    end
     if pressure then reduction=reduction+.3 end
     rate=math.max(0,rate-reduction)
     local device=M.tourniquet(state,w)
@@ -208,8 +196,7 @@ function M.step(state,minutes,env)
         end
         if w.infection>.75 then state.sepsis=M.clamp(state.sepsis+minutes/5760*infectionMultiplier,0,1) end
     end
-    -- A shared regional dressing soils and loosens once per interval; all
-    -- covered wounds contribute to its total absorbed bleeding.
+    -- Each wound's dressing soils, absorbs blood and loosens independently.
     for dressing,entry in pairs(dressings) do
         dressing.clean=M.clamp(dressing.clean-minutes/1440,0,1)
         dressing.saturation=M.clamp(dressing.saturation+entry.rate*minutes/(12*M.dressingCapacity(dressing)),0,1)

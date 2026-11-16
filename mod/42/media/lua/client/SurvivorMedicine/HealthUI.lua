@@ -237,6 +237,16 @@ function H.content(panel,index,width,forTooltip)
                 rows[#rows+1]={text=label,buttonLines=M.wrapText(label,buttonWidth-34),width=buttonWidth,tooltip=tooltip,indent=28,id=w.id,next=key,gap=4}
             end
         end
+        -- Emergency recommendations must not hide cleaning after a dressing
+        -- is removed. Keep the menu accessible as a separate shortcut.
+        if key~="wash" and key~="washSoap" and key~="clean" and state.examined[w.id]~=nil then
+            if M.menuAvailable(state,w,"wash") or M.menuAvailable(state,w,"clean")
+                or M.menuAvailable(state,w,"disinfect") or M.menuAvailable(state,w,"iodine") then
+                local label=getText("UI_SM_076");local buttonWidth=H.buttonWidth(width)
+                rows[#rows+1]={text=label,buttonLines=M.wrapText(label,buttonWidth-34),width=buttonWidth,
+                    tooltip=getText("UI_SM_MenuClean"),indent=28,id=w.id,next="cleanMenu",gap=4}
+            end
+        end
         if #rows>0 then rows[#rows].gap=6 end
     end
     return rows
@@ -605,7 +615,7 @@ function H.drawRow(list,y,item,alt)
                 button(choice.x,choice.width,h,choice.lines,choice.icon,hover,choice.disabled)
             end
         elseif row.next then
-            button(row.indent,row.width,h,row.buttonLines,row.next,hoveredEntry and hoveredEntry.id==row.id and hoveredEntry.next==row.next)
+            button(row.indent,row.width,h,row.buttonLines,row.next=="cleanMenu" and "clean" or row.next,hoveredEntry and hoveredEntry.id==row.id and hoveredEntry.next==row.next)
         else
             if row.bullet then list:drawText("-",28,ly,row.color[1],row.color[2],row.color[3],1,UIFont.Small) end
             if row.label then list:drawText(row.label,row.labelX or 42,ly,row.labelColor[1],row.labelColor[2],row.labelColor[3],1,UIFont.Small) end
@@ -629,7 +639,9 @@ function H.emergencyClick(panel,id,key,x,y)
 end
 function H.quickTreatment(panel,id,key)
     local player=panel:getPatient();local state=M.state(player);local w=M.find(state,id)
-    if w and (key=="wash" or key=="washSoap" or key=="clean") and M.menuAvailable(state,w,key) then
+    if w and ((key=="cleanMenu" and (M.menuAvailable(state,w,"wash") or M.menuAvailable(state,w,"clean")
+        or M.menuAvailable(state,w,"disinfect") or M.menuAvailable(state,w,"iodine")))
+        or ((key=="wash" or key=="washSoap" or key=="clean") and M.menuAvailable(state,w,key))) then
         local context=ISContextMenu.get(panel.playerNum,getMouseX(),getMouseY())
         M.addTreatmentMenus(context,panel:getDoctor(),w,player,"clean")
         return context

@@ -267,6 +267,7 @@ function SM_MINI_CHECKS()
     end)
     test('transparent mini has no resting text or panel background and uses native shaped anatomy',function()
         local p=player('cut');local panel=M.MiniHealth:new(p)
+        panel:setPreference('opacity',0)
         SM_UI_COMMANDS={};panel:prerender();local mask=false
         for _,cmd in ipairs(SM_UI_COMMANDS) do
             assert(cmd.kind~='text')

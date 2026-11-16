@@ -44,7 +44,7 @@ T.defs={
     iodine={label=getText("UI_SM_115"),seconds=25,materials={{"iodine",1}}},
     elastic={label=getText("UI_SM_041"),seconds=20,materials={{"elastic",1}}},
     sling={label=getText("UI_SM_047"),seconds=20,materials={{"sling",1}}},
-    cast={label=getText("UI_SM_039"),seconds=120,materials={{"cast",1}}},
+    cast={label=getText("UI_SM_039"),seconds=65,materials={{"cast",1}}},
     uncast={label=getText("UI_SM_100"),seconds=45,tool="cutter"},
     disinfect={label=getText("UI_SM_114"),seconds=20,materials={{"antiseptic",1}}},
     plantain={label=getText("UI_SM_045"),seconds=25,materials={{"plantain",1}}},
@@ -60,23 +60,22 @@ T.defs={
     remove={label=getText("UI_SM_349"),seconds=5},
     release={label=getText("UI_SM_345"),seconds=5},
     clean={label=getText("UI_SM_213"),seconds=25,materials={{"fluid",1},{"dressing",1}}},
-    support={label=getText("UI_SM_441"),seconds=25,materials={{"dressing",2},{"support",1}}},
+    support={label=getText("UI_SM_441"),seconds=65,materials={{"dressing",2},{"support",1}}},
     stabilize={label=getText("UI_SM_Stabilize"),seconds=15,materials={{"dressing",1}}},
     unsupport={label=getText("UI_SM_355"),seconds=8},
     warm={label=getText("UI_SM_330"),seconds=30,materials={{"dressing",1}}},
     reduce={label=getText("UI_SM_339"),seconds=40,materials={{"dressing",1}}},
     extract={label=getText("UI_SM_150"),seconds=65,tool="forceps",materials={{"dressing",1}}},
-    drain={label=getText("UI_SM_120"),seconds=120,tool="blade",secondTool="forceps",materials={{"fluid",1},{"dressing",2}}},
-    debride={label=getText("UI_SM_102"),seconds=90,tool="blade",materials={{"fluid",1},{"dressing",1}}},
+    drain={label=getText("UI_SM_120"),seconds=40,tool="blade",secondTool="forceps",materials={{"fluid",1},{"dressing",2}}},
+    debride={label=getText("UI_SM_102"),seconds=65,tool="blade",materials={{"fluid",1},{"dressing",1}}},
     rework={label=getText("UI_SM_353"),seconds=20,tool="stitchCutter"},
     -- One reusable forceps holds each vessel until a ligature secures it.
     -- Use the normal suturing supply plan for both automatic and careful care.
     control={label=getText("UI_SM_446"),fraction=.08,tool="clamp",suture=true,materials={{"dressing",2}}},
     explore={label=getText("UI_SM_447"),fraction=.2,tool="blade",secondTool="forceps",materials={{"fluid",1}}},
-    -- Quick major surgery retains its ten-minute baseline across the three
-    -- remaining stages after exploration and final dressing were removed.
-    repair={label=getText("UI_SM_449"),fraction=.62,tool="blade",secondTool="clamp",suture=true},
-    close={label=getText("UI_SM_445"),fraction=.30,suture=true},
+    -- Fractions divide the unmodified major-surgery baseline across stages.
+    repair={label=getText("UI_SM_449"),fraction=65/600,tool="blade",secondTool="clamp",suture=true},
+    close={label=getText("UI_SM_445"),fraction=65/600,suture=true},
 }
 T.order={"examine","direct","adhesive","ordinary","pressure","packing","tourniquet","release","remove",
     "disinfect","iodine","wash","washSoap","clean","plantain","garlic","comfrey","stabilize","support","elastic","sling","cast","uncast","unsupport","warm","reduce","extract","drain","debride","rework","control","explore","repair","close"}
@@ -311,7 +310,14 @@ function T.consume(plan,source)
 end
 function T.required(w,key)
     local def=M.catalog[w.kind]
-    if key=="control" then return def.major==true and w.bleed>0 end
+    if key=="control" then
+        if not def.major then return false end
+        local flow=M.unclottedBleed(w)
+        if not def.internal then flow=flow-M.clotCapacity(w) end
+        -- Temporary dressings and tourniquets are removed for surgery, but a
+        -- wound that has clotted does not need surgical bleeding control.
+        return flow>0.000001
+    end
     if key=="explore" then return false end
     if key=="repair" then return def.major==true end
     if key=="close" then return (def.major or def.open) and w.kind~="burn" and w.kind~="scratch" and w.kind~="bite" end
@@ -390,9 +396,9 @@ local function indicated(state,w,key)
         if electiveBite and not T.biteClosure(state,w) then return false,getText("UI_SM_BiteClosure") end
         if not T.required(w,key) and not electiveBite then return false,getText("UI_SM_429") end
         if w.stages[key] then return false,getText("UI_SM_428") end
-        if key=="explore" and w.bleed>0 and not w.stages.control then return false,getText("UI_SM_094") end
+        if key=="explore" and T.required(w,"control") and not w.stages.control then return false,getText("UI_SM_094") end
         if key=="repair" and w.stages.close then return false,getText("UI_SM_145") end
-        if key=="repair" and w.bleed>0 and not w.stages.control then return false,getText("UI_SM_094") end
+        if key=="repair" and T.required(w,"control") and not w.stages.control then return false,getText("UI_SM_094") end
         if key=="close" and state.examined[w.id]~=nil
             and ((w.abscess or 0)>.1 or (w.deadTissue or 0)>.1 or w.infection>.25) then return false,getText("UI_SM_357") end
         if key=="close" and def.major and not w.stages.repair then return false,getText("UI_SM_358") end
@@ -460,12 +466,18 @@ end
 function T.duration(player,key,careful,w,plan)
     if careful and w and M.P.kind(w,key) then return nil end
     local d=T.defs[key]
-    local baseline=d.fraction and 600*d.fraction or d.seconds
+    local baseline=(d.fraction and 600*d.fraction or d.seconds)*(not careful and key~="direct" and .25 or 1)
     local multiplier=1
     if not careful and not packExcluded[key] then
         if T.packForTreatment(player,key,w,plan) then multiplier=.75 end
     end
-    return baseline*multiplier*M.option("Duration")/(1+.3*player:getPerkLevel(Perks.Doctor))*(w and M.P.remaining(w,key) or 1)
+    local skill=player:getPerkLevel(Perks.Doctor)
+    -- Match ISApplyBandage's 120 - 4 * First Aid timed-action ticks.
+    -- Other quick procedures retain our independent skill scaling.
+    if not careful and (key=="ordinary" or key=="adhesive") then
+        return (120-4*skill)/48*multiplier*M.option("Duration")*(w and M.P.remaining(w,key) or 1)
+    end
+    return baseline*multiplier*M.option("Duration")/(1+.3*skill)*(w and M.P.remaining(w,key) or 1)
 end
 T.medicalClothing={
     ['Base.Gloves_Surgical']={group="gloves",bonus=.05},
@@ -572,6 +584,7 @@ end
 function T.syncBandage(patient,state,index)
     local view=M.bandageView(state,index)
     patient:getBodyDamage():getBodyParts():get(index):setBandaged(view.bandaged,view.getBandageLife,false,view.getBandageType)
+    if M.NativeWounds and M.NativeWounds.noteBandageSync then M.NativeWounds.noteBandageSync(patient,index) end
 end
 local function returnDressingCloth(player,w)
     local dressing=w.dressing
@@ -588,7 +601,7 @@ local function applyDressing(player,state,w,kind,quality,meta)
         security=math.min(1,.55+.45*quality+(meta.prepared and .1 or 0)),applied=M.now(),
         sterile=meta.sterile,itemType=meta.dressingType,materials=materials,
         capacity=M.dressingCapacity({capacity=meta.capacity,itemType=meta.dressingType})}
-    M.setDressing(state,w.part,dressing)
+    w.dressing=dressing
 end
 function T.apply(player,state,w,key,quality,meta)
     M.Care.noteCleaningNeed(w)
@@ -622,7 +635,7 @@ function T.apply(player,state,w,key,quality,meta)
         state.tourniquets[w.part]={applied=now,security=math.min(1,.55+.45*quality)}
     elseif key=="remove" then
         returnDressingCloth(player,w)
-        M.setDressing(state,w.part,{kind="none",clean=1,saturation=0,security=1})
+        w.dressing={kind="none",clean=1,saturation=0,security=1}
         w.stages.dress=nil;M.P.invalidate(w,"dress")
         T.syncBandage(patient,state,w.part)
     elseif key=="adhesive" or key=="ordinary" or key=="pressure" or key=="packing" or key=="control" then

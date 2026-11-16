@@ -24,14 +24,14 @@ assert(scratch.nativeScale>first and M.Native.read(part,'getScratchTime')>first)
 part:setCut(true,true)
 local withCut=W.observePart(player,s,0,repeated,now+3,true,.8)
 assert(#s.injuries==2 and s.injuries[2].kind=='cut')
-assert(s.injuries[1].dressing==s.injuries[2].dressing)
+assert(s.injuries[1].dressing~=s.injuries[2].dressing)
 assert(M.Native.read(part,'getScratchTime')>0 and M.Native.read(part,'getCutTime')>0)
 assert(math.abs(M.Native.read(part,'getFractureTime')-40)<.001)
-M.setDressing(s,0,{kind='ordinary',clean=1,saturation=0,security=1,itemType='Base.Bandage'})
+for _,w in ipairs(M.onPart(s,0)) do if M.catalog[w.kind].open then w.dressing={kind='ordinary',clean=1,saturation=0,security=1,itemType='Base.Bandage'} end end
 M.T.syncBandage(player,s,0)
 withCut=W.observePart(player,s,0,withCut,now+3.2,false,.8)
-assert(M.Native.read(part,'bandaged') and #s.injuries==2 and s.injuries[1].dressing==s.injuries[2].dressing)
-M.setDressing(s,0,{kind='none',clean=1,saturation=0,security=1})
+assert(M.Native.read(part,'bandaged') and #s.injuries==2 and s.injuries[1].dressing~=s.injuries[2].dressing)
+for _,w in ipairs(M.onPart(s,0)) do if M.catalog[w.kind].open then w.dressing={kind='none',clean=1,saturation=0,security=1} end end
 M.T.syncBandage(player,s,0)
 withCut=W.observePart(player,s,0,withCut,now+3.4,false,.8)
 assert(not M.Native.read(part,'bandaged') and #s.injuries==2)
@@ -206,9 +206,9 @@ W.importEvidence(player,s,0,evidence,now+28)
 W.projectOne(player,s,0)
 assert(#s.injuries==1 and s.injuries[1].kind=='gunshot' and M.Native.read(part,'haveBullet'))
 assert(not W.observeOne(player,s,0,now+29,.8) and #s.injuries==1)
-M.setDressing(s,0,{kind='ordinary',clean=1,saturation=0,security=1,itemType='Base.Bandage'})
+for _,w in ipairs(M.onPart(s,0)) do if M.catalog[w.kind].open then w.dressing={kind='ordinary',clean=1,saturation=0,security=1,itemType='Base.Bandage'} end end
 W.projectOne(player,s,0);assert(M.Native.read(part,'bandaged'))
-M.setDressing(s,0,{kind='none',clean=1,saturation=0,security=1})
+for _,w in ipairs(M.onPart(s,0)) do if M.catalog[w.kind].open then w.dressing={kind='none',clean=1,saturation=0,security=1} end end
 W.projectOne(player,s,0);assert(not M.Native.read(part,'bandaged') and M.Native.read(part,'haveBullet'))
 -- Wounds already have vanilla pain from their clocks; our burden should add
 -- procedure pain only, without adding a second baseline wound-pain value.
@@ -230,9 +230,11 @@ part:setBandaged(false,0,false,nil);M.importPart(player,s,0,now+33)
 assert(s.injuries[1].dressing.kind=='none')
 part:setBandaged(true,20,false,'Base.RippedSheets');M.importPart(player,s,0,now+34)
 part:setScratched(true,true);M.importPart(player,s,0,now+35)
-assert(#s.injuries==2 and M.Native.read(part,'bandaged'))
-assert(s.injuries[1].dressing==s.injuries[2].dressing and s.injuries[1].dressing.kind=='ordinary')
+assert(#s.injuries==2 and not M.Native.read(part,'bandaged'))
+assert(s.injuries[1].dressing~=s.injuries[2].dressing and s.injuries[1].dressing.kind=='ordinary')
 local sharedDressing=s.injuries[1].dressing;sharedDressing.clean=.8
+s.injuries[2].dressing={kind='ordinary',clean=.8,saturation=0,security=1}
+M.T.syncBandage(player,s,0)
 M.importPart(player,s,0,now+36)
 assert(math.abs(M.Native.read(part,'getBandageLife')-18)<.001)
 part:setBandageLife(0);M.importPart(player,s,0,now+37)
@@ -261,11 +263,11 @@ local healing={injuries={},nextId=1,examined={},tourniquets={},blood=100,cells=1
  sepsis=0,doses={},antibioticCourse=0,lastDose=-100000}
 local firstHeal=M.add(healing,'scratch',0,1,now)
 local remaining=M.add(healing,'cut',0,1,now)
-M.setDressing(healing,0,{kind='ordinary',clean=1,saturation=0,security=1})
+remaining.dressing={kind='ordinary',clean=1,saturation=0,security=1}
 local dressing=remaining.dressing;firstHeal.progress=1;remaining.progress=.2
 M.step(healing,1,{now=now+1,strain=false,thirst=0,random=function() return 1 end})
 assert(#healing.injuries==1 and healing.injuries[1]==remaining and remaining.dressing==dressing)
-assert(healing.dressings[0]==dressing and W.desired(healing,0).cut>0 and W.desired(healing,0).scratch==0)
+assert(W.desired(healing,0).cut>0 and W.desired(healing,0).scratch==0)
 -- A second vehicle wound may have a custom duration. Merging it into an
 -- existing wound must preserve both the prior recovery and the added work;
 -- later ordinary injuries must likewise extend that custom-duration record.

@@ -138,8 +138,7 @@ def verify(J,jpype,Manager,run,root,mod,Character):
         SM_N_FRACTURE.supported=true;SM_N_FRACTURE.supportType='Base.Splint';SM_N_FRACTURE.alignmentQuality=.8
         assert(not SM_N_PART:isDeepWounded() and not SM_N_PART:deepWounded() and SM_N_PART:haveBullet())
         assert(SM_N_PART:isInfectedWound() and SM_N_PART:getWoundInfectionLevel()==60)
-        assert(SM_N_PART:bandaged(),'one regional dressing covers all open wounds')
-        assert(SM_N_PART:bandaged() and not SM_N_PART:isBandageDirty() and SM_N_PART:getBandageLife()>0)
+        assert(not SM_N_PART:bandaged(),'another open wound remains uncovered')
         assert(SM_N_PART:stitched() and SM_N_PART:getStitchTime()>0)
         assert(SM_N_PART:isSplint() and SM_N_PART:getSplintFactor()==.8 and SM_N_PART:getSplintItem()=='Base.Splint')
         assert(not M.Native.read(SM_N_PART,'haveBullet'))
@@ -272,10 +271,10 @@ def verify(J,jpype,Manager,run,root,mod,Character):
         local p=SM_N_PART
         assert(p:getBandageNeededDamageLevel()>0)
         local w=M.onPart(s,13)[1]
-        M.setDressing(s,13,{kind='ordinary',clean=1,saturation=0,security=1,itemType='Base.AlcoholBandage'})
+        for _,injury in ipairs(M.onPart(s,13)) do if M.catalog[injury.kind].open then injury.dressing={kind='ordinary',clean=1,saturation=0,security=1,itemType='Base.AlcoholBandage'} end end
         assert(p:getBandageType()=='Base.AlcoholBandage' and SM_N_BODY:IsBandaged(13))
         assert(p:getBandageNeededDamageLevel()==0)
-        M.setDressing(s,13,{kind='none',clean=1,saturation=0,security=1})
+        for _,injury in ipairs(M.onPart(s,13)) do if M.catalog[injury.kind].open then injury.dressing={kind='none',clean=1,saturation=0,security=1} end end
         assert(p:getBandageNeededDamageLevel()>0)
         SM_N_BODY:RestoreToFullHealth()
         assert(SM_N_BODY:getNumPartsBleeding()==0 and not SM_N_BODY:HasInjury())
@@ -284,7 +283,7 @@ def verify(J,jpype,Manager,run,root,mod,Character):
     check('a second captured bullet worsens its existing regional wound','''
         local M=SurvivorMedicine;SM_N_BODY:RestoreToFullHealth();local s=M.state(SM_N_PLAYER)
         local first=M.add(s,'gunshot',13,1,0)
-        M.setDressing(s,13,{kind='ordinary',clean=1,security=1,saturation=0,itemType='Base.Bandage'})
+        first.dressing={kind='ordinary',clean=1,security=1,saturation=0,itemType='Base.Bandage'}
         SM_N_PART:setBandaged(true,30,false,'Base.Bandage');SM_N_PART:setHaveBullet(true,0)
         M.importPart(SM_N_PLAYER,s,13,M.now())
         local wounds=M.onPart(s,13);local gunshots=0

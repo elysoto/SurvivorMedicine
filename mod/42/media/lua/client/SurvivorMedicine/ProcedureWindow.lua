@@ -2135,18 +2135,7 @@ function Field:burnScene(l)
         self:drawRect(0,self.height-3,self.width,3,l.faultLock/.65*.65,.9,.32,.23)
     end
 end
-function Field:prerender()
-    ISPanel.prerender(self)
-    local l=self.owner.logic; local pts=l.points; local k=l.work.kind
-    l.aspect=self.width/self.height
-    self.view=self:controlView();self.body=nil
-    -- Static original illustrations are cached textures, not thousands of
-    -- per-frame skin pixels. Targets and instruments remain exact logic data.
-    self:setStencilRect(0,0,self.width,self.height)
-    if l.burn and l.work.burnCut then self:burnScene(l);self.view=nil;self:clearStencilRect();return end
-    local variant=1+math.floor(l.work.seed)%3
-    local activeClosure=k=="suture" and l.phase=="tension" and M.clamp(l.tension/.6,0,1) or 0
-    if k=="clean" and l.cleanBurn then
+function Field:cleanBurnBackground(l)
         local region=burnRegionForPart[l.work.cleanBurnPart] or "arm"
         local raw=getTexture("media/textures/ProcedureBurn/"..region.."_raw.png")
         local hasBody=self:bodyBackground()
@@ -2186,6 +2175,21 @@ function Field:prerender()
                 end
             end
         else self:drawTextureScaled(raw,0,0,self.width,self.height,1,1,1,1) end
+
+end
+function Field:prerender()
+    ISPanel.prerender(self)
+    local l=self.owner.logic; local pts=l.points; local k=l.work.kind
+    l.aspect=self.width/self.height
+    self.view=self:controlView();self.body=nil
+    -- Static original illustrations are cached textures, not thousands of
+    -- per-frame skin pixels. Targets and instruments remain exact logic data.
+    self:setStencilRect(0,0,self.width,self.height)
+    if l.burn and l.work.burnCut then self:burnScene(l);self.view=nil;self:clearStencilRect();return end
+    local variant=1+math.floor(l.work.seed)%3
+    local activeClosure=k=="suture" and l.phase=="tension" and M.clamp(l.tension/.6,0,1) or 0
+    if k=="clean" and l.cleanBurn then
+        self:cleanBurnBackground(l)
     elseif k=="repair" or k=="control" then
         self:surgicalCutaway(l)
     elseif P.bodyKinds[k] and k~="extract" then

@@ -648,7 +648,21 @@ function Field:controlView()
     -- full size. Input applies this same transform in reverse.
     local kind=l.work.kind
     if kind=="clean" and l.work.cleanBurnPart~=nil then return nil end
-    if kind=="clean" or kind=="drain" or kind=="suture" or (kind=="debride" and not l.work.burnCut) then
+    if kind=="suture" then
+        if self.owner.sutureFinish and self.sutureCamera then return self.sutureCamera end
+        local points=l.points
+        if points and points[1] and points[2] then
+            -- Keep the wound compact on the body, then zoom
+            -- both together around the active stitch. Mouse input uses the
+            -- resulting wound transform through controlView().
+            local x=(points[1].x+points[2].x)/2
+            local y=(points[1].y+points[2].y)/2
+            self.sutureCamera={scale=.6,x=x,y=y}
+            self.sutureBodyCamera={scale=1.2,x=.5+(x-.5)*.5,y=.5+(y-.5)*.5}
+        end
+        return self.sutureCamera or {scale=.5,x=.5,y=.5-(.5-.43)/.5}
+    end
+    if kind=="clean" or kind=="drain" or (kind=="debride" and not l.work.burnCut) then
         return {scale=.75,x=.5,y=.5-(.5-.43)/.75}
     end
     if l.work.kind=="extract" then
@@ -705,7 +719,8 @@ function Field:bodyBackground()
     local base=getTexture(prefix..".png")
     local skin=getTexture(prefix.."_skin.png")
     if not base then self.body=nil;return false end
-    local view=self.view;self.view=nil
+    local view=self.view
+    self.view=self.owner.work.kind=="suture" and self.sutureBodyCamera or nil
     self:anatomyTexture(base)
     if skin then self:anatomyTexture(skin,body.tone[1],body.tone[2],body.tone[3]) end
     self.view=view
@@ -923,17 +938,17 @@ end
 function Field:tension(l)
     local view=self.view;self.view=nil
     local band=l.tensionBand or {.48,.7}
-    self:drawRect(.18*self.width,.84*self.height,.64*self.width,14,1,.2,.24,.25)
-    self:drawRect((.18+.64*band[1])*self.width,.84*self.height,.64*(band[2]-band[1])*self.width,14,.95,.78,.61,.22)
+    self:drawRect(.26*self.width,.84*self.height,.48*self.width,14,1,.2,.24,.25)
+    self:drawRect((.26+.48*band[1])*self.width,.84*self.height,.48*(band[2]-band[1])*self.width,14,.95,.78,.61,.22)
     local green=l.tensionGreen or band
-    self:drawRect((.18+.64*green[1])*self.width,.84*self.height,.64*(green[2]-green[1])*self.width,14,.95,.32,.72,.45)
-    local x=(.18+.64*l.tension)*self.width
+    self:drawRect((.26+.48*green[1])*self.width,.84*self.height,.48*(green[2]-green[1])*self.width,14,.95,.32,.72,.45)
+    local x=(.26+.48*l.tension)*self.width
     self:drawRect(x-4,.84*self.height-5,8,24,1,.025,.035,.03)
     local color=self:controlColor(l)
     self:drawRect(x-2,.84*self.height-4,4,22,1,color[1],color[2],color[3])
     if l.work.kind=="test" then
-        self:drawRect(.18*self.width,.9*self.height,14,7,1,.72,.69,.43)
-        self:drawRect(.82*self.width-14,.9*self.height,14,7,1,.35,.53,.49)
+        self:drawRect(.26*self.width,.9*self.height,14,7,1,.72,.69,.43)
+        self:drawRect(.74*self.width-14,.9*self.height,14,7,1,.35,.53,.49)
     end
     self:drawTextCentre(getText("UI_SM_ControlStop"),self.width*.5,self.height*.9,.8,.86,.88,1,UIFont.Small)
     self.view=view
@@ -1541,10 +1556,10 @@ function Field:explorationTiming(l)
     local t=l.exploreTiming
     local color=(t.value<t.low or t.value>t.high) and C.blood or C.gold
     if t.value>=t.green[1] and t.value<=t.green[2] then color=C.good end
-    self:drawRect(.18*self.width,.84*self.height,.64*self.width,14,1,.2,.24,.25)
-    self:drawRect((.18+.64*t.low)*self.width,.84*self.height,.64*(t.high-t.low)*self.width,14,.95,.78,.61,.22)
-    self:drawRect((.18+.64*t.green[1])*self.width,.84*self.height,.64*(t.green[2]-t.green[1])*self.width,14,.95,.32,.72,.45)
-    local x=(.18+.64*t.value)*self.width
+    self:drawRect(.26*self.width,.84*self.height,.48*self.width,14,1,.2,.24,.25)
+    self:drawRect((.26+.48*t.low)*self.width,.84*self.height,.48*(t.high-t.low)*self.width,14,.95,.78,.61,.22)
+    self:drawRect((.26+.48*t.green[1])*self.width,.84*self.height,.48*(t.green[2]-t.green[1])*self.width,14,.95,.32,.72,.45)
+    local x=(.26+.48*t.value)*self.width
     self:drawRect(x-4,.84*self.height-5,8,24,1,.025,.035,.03)
     self:drawRect(x-2,.84*self.height-4,4,22,1,color[1],color[2],color[3])
     self:drawTextCentre(getText("UI_SM_ExploreStop"),self.width*.5,self.height*.9,.8,.86,.88,1,UIFont.Small)
@@ -1563,27 +1578,40 @@ function Field:dirtPiece(l,index)
         for i,v in ipairs(vertices) do local q=point(v[1],v[2]);offsets[i]={q.x-p.x,q.y-p.y} end
         self:fragmentPolygon(p,0,offsets,color,1)
     end
-    local tone=d.tone*.1
+    -- Muted, uneven particles rather than outlined, glossy symbols. Each
+    -- cluster has a broken silhouette, small grit and low-contrast mottling.
+    local tone=d.tone*.055
+    local earth={.255+tone,.195+tone*.7,.145+tone*.5}
+    local dark={.145+tone*.6,.105+tone*.4,.075+tone*.3}
+    local pale={.37+tone,.295+tone*.7,.215+tone*.5}
     if d.kind==1 then
-        polygon({{-7,-2},{-5,-5},{0,-7},{3,-5},{7,-2},{5,4},{0,6},{-6,3}},{.12,.09,.075})
-        polygon({{-5,-2},{-3,-5},{1,-5},{5,-2},{4,3},{0,4},{-4,2}},{.42+tone,.34+tone,.25+tone})
-        polygon({{-3,-3},{0,-4},{3,-2},{1,0},{-2,0}},{.65+tone,.54+tone,.39+tone})
-        self:stroke(point(-2,2),point(3,1),{.24,.17,.12},1,.9)
+        polygon({{-7,-1},{-6,-3},{-4,-3},{-3,-5},{-1,-4},{1,-5},{3,-3},{5,-3},{6,-1},{7,0},{5,2},{5,3},{2,3},{1,5},{-1,4},{-3,5},{-4,3},{-6,3},{-6,1}},earth)
+        polygon({{-5,-1},{-3,-3},{-1,-2},{0,0},{-2,2},{-5,1}},dark)
+        polygon({{1,-3},{3,-2},{4,0},{2,1},{0,-1}},pale)
+        polygon({{-1,2},{1,1},{3,2},{2,3},{0,4},{-2,3}},dark)
+        for _,v in ipairs({{-7,-3,1.1},{-5,4,.8},{-2,-6,.7},{3,4,.9},{7,2,.8},{6,-4,.6}}) do
+            self:oval(point(v[1],v[2]),v[3]*size/self.width,v[3]*.7*size/self.height,earth,.85)
+        end
     elseif d.kind==2 then
-        polygon({{-11,0},{-7,-4},{2,-4},{7,-2},{11,1},{4,4},{-8,3}},{.14,.085,.055})
-        polygon({{-9,0},{-5,-3},{5,-2},{9,1},{3,3},{-7,2}},{.46+tone,.28+tone*.6,.15})
-        polygon({{-7,-1},{-4,-2},{5,-1},{2,0}},{.72+tone,.52+tone,.31})
-        self:stroke(point(-7,1),point(5,1),{.24,.14,.08},1,.9)
+        -- Irregular tapered wood splinter with dark grain and a rough end.
+        polygon({{-10,-.6},{-7,-2.2},{-4,-1.8},{1,-2.2},{5,-1.4},{10,.5},{5,.9},{2,2},{-3,1.7},{-7,2},{-8,.8}},
+            {.31+tone,.225+tone*.7,.15+tone*.5})
+        self:stroke(point(-8,-.3),point(7,.2),{.17,.115,.075},1,.8)
+        self:stroke(point(-5,-1.1),point(3,-.8),{.43+tone,.325+tone*.6,.22},1,.7)
+        self:stroke(point(-7,1.2),point(-10,2.1),dark,1,.8)
+        self:oval(point(6,1.7),.8*size/self.width,.55*size/self.height,earth,.75)
     else
-        polygon({{-7,-1},{-4,-4},{0,-3},{4,-4},{7,-1},{5,3},{0,4},{-5,3}},{.16,.11,.08})
-        polygon({{-5,-1},{-3,-3},{1,-2},{4,-2},{5,1},{2,2},{-4,2}},{.52+tone,.40+tone,.28+tone})
+        -- Small tangled fibers embedded in gritty, dark residue.
+        polygon({{-5,-1},{-4,-3},{-2,-2},{0,-4},{2,-2},{4,-2},{5,0},{4,2},{2,2},{0,4},{-2,2},{-4,3},{-5,1}},dark)
         for strand=-1,1 do
-            local previous=point(-7,strand*2)
-            for step=1,9 do
-                local q=point(-7+step*1.6,strand*2+math.sin(step*.7+strand)*1.7)
-                self:stroke(previous,q,{.43+tone,.34+tone,.25+tone},2,.95)
-                self:stroke(previous,q,{.76+tone,.65+tone,.48+tone},1,.9);previous=q
+            local previous=point(-6,strand*.85)
+            for step=1,7 do
+                local q=point(-6+step*1.7,strand*.85+math.sin(step*.9+strand*1.7)*.9)
+                self:stroke(previous,q,strand==0 and pale or earth,1,.8);previous=q
             end
+        end
+        for _,v in ipairs({{-6,-3},{-4,3},{0,-4},{3,3},{6,1}}) do
+            self:oval(point(v[1],v[2]),.8*size/self.width,.6*size/self.height,earth,.8)
         end
     end
     -- Tiny washed-off flecks fan outward as the main piece breaks apart.
@@ -1593,7 +1621,7 @@ function Field:dirtPiece(l,index)
             local q={x=p.x+d.dx*breakup*(.012+i*.004),
                 y=p.y+d.dy*breakup*(.012+i*.004)+math.sin(i*2.4)*.006*breakup}
             self:oval(q,(1.4+i*.12)/(self.width*scale),(1.2+i*.12)/(self.height*scale),
-                {.35+d.tone*.1,.25+d.tone*.08,.16},remaining*.8)
+                {.26+d.tone*.055,.19+d.tone*.04,.14},remaining*.7)
         end
     end
 end
@@ -1727,17 +1755,17 @@ function Field:lab(l)
         -- Liquid belongs inside the glass, beneath the reflective tube rims.
         self:drawTextureScaled(getTexture("media/textures/ProcedureLab/assay_glass.png"),0,0,self.width,self.height,1,1,1,1)
         local y=.86*self.height
-        self:drawRect(.18*self.width-5,y-12,.64*self.width+10,24,1,.17,.23,.23)
+        self:drawRect(.26*self.width-5,y-12,.48*self.width+10,24,1,.17,.23,.23)
         for i=0,95 do
             local color=P.assayColor(i/95)
-            self:drawRect((.18+.64*i/96)*self.width,y-7,.64*self.width/96+1,14,1,color[1],color[2],color[3])
+            self:drawRect((.26+.48*i/96)*self.width,y-7,.48*self.width/96+1,14,1,color[1],color[2],color[3])
         end
-        local left=(.18+.64*l.tensionBand[1])*self.width
-        local right=(.18+.64*l.tensionBand[2])*self.width
+        local left=(.26+.48*l.tensionBand[1])*self.width
+        local right=(.26+.48*l.tensionBand[2])*self.width
         self:drawRect(left,y-20,right-left,2,1,.78,.87,.77)
         self:drawRect(left,y-20,2,7,1,.78,.87,.77)
         self:drawRect(right-2,y-20,2,7,1,.78,.87,.77)
-        local x=(.18+.64*l.tension)*self.width
+        local x=(.26+.48*l.tension)*self.width
         self:drawRect(x-5,y-11,10,22,1,.86,.88,.79)
         self:drawRect(x-1,y-8,2,16,1,.27,.36,.34)
         return
@@ -2003,6 +2031,39 @@ end
 function Field:challengeOverlay(l)
     local k=l.work.kind
     if k=="extract" and l.phase~="retract" then return end
+    if k=="suture" then
+        if l.phase=="tension" or self.owner:hasFinishAnimation() or not l.points or not l.points[1] or not l.points[2] then return end
+        local start,finish=l:route(0),l:route(1)
+        local scale=self.view and self.view.scale or 1
+        local dark={.035,.035,.03};local pale={.92,.91,.78}
+        if not l.held then
+            -- Short dashed guide identifies the current pass without covering the wound.
+            for i=0,11 do
+                local a,b=l:route(i/12),l:route((i+.45)/12)
+                self:stroke(a,b,dark,3/scale,.75);self:stroke(a,b,pale,1/scale,.8)
+            end
+            local dx,dy=5/self.width/scale,5/self.height/scale
+            for _,sign in ipairs({-1,1}) do
+                local a,b={x=start.x-dx,y=start.y-sign*dy},{x=start.x+dx,y=start.y+sign*dy}
+                self:stroke(a,b,dark,4/scale,1);self:stroke(a,b,pale,2/scale,1)
+            end
+        end
+        local color=pale
+        if (l.faultLock or 0)>0 then color=C.blood
+        elseif l.held and l.traceTip then
+            local dx=(l.traceTip.x-finish.x)*self.width;local dy=(l.traceTip.y-finish.y)*self.height
+            if dx*dx+dy*dy<=(l.hitRadius*self.width)^2 then color=C.good end
+        end
+        local radius=8/self.width/scale
+        local previous
+        for i=0,24 do
+            local t=i*math.pi*2/24
+            local q={x=finish.x+radius*math.cos(t),y=finish.y+radius*self.width/self.height*math.sin(t)}
+            if previous then self:stroke(previous,q,dark,4/scale,1);self:stroke(previous,q,color,2/scale,1) end
+            previous=q
+        end
+        return
+    end
     if k=="debride" and l.work.tissueCut then return end
     if k=="control" then
         if self.owner:hasFinishAnimation() then return end
@@ -2237,9 +2298,6 @@ function Field:prerender()
             else self:stitch(entry,exit,1.2,1) end
         end
         if not finish then
-            if l.phase~="tension" then
-                self:mark(pts[1],nil,false,"grip"); self:mark(pts[2],nil,false,"finish",pts[1])
-            end
             if l.phase=="tension" then
                 local entry,exit=P.suturePair(l.work,l.unit,0,self.owner.sutureClosure)
                 self:stitch(entry,exit,3+14*(1-self.owner.sutureClosure[l.unit]),0)

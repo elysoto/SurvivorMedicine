@@ -29,10 +29,10 @@ Clean/disinfect wounds, remove fragments, drain abscesses, remove dead tissue an
 
 [h2]Field Medical Pack[/h2]
 [list]
-[*]Capacity 8, weight 0.1, 60% weight reduction.
+[*]Capacity 4, weight 0.1, 90% weight reduction.
 [*][b]25% faster Quick care[/b] with all supplies in one carried pack.
 [*]Nested packs are taken out and returned; partly used supplies stay inside.
-[*]Craft with two clean ripped sheets, thread and a reusable needle.
+[*]Find with First Aid Kits or craft with a clean ripped sheet, four leather strips, three thread uses, a needle and scissors. Requires Tailoring 1.
 [*]No bonus to Careful care, examination, pressure or removal.
 [/list]
 

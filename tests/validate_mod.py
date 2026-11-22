@@ -75,6 +75,20 @@ local function tick(s,minutes,strain)
     end
     return damage
 end
+test('clean dressings soil after three days at rest or one day of strenuous activity',function()
+    for _,case in ipairs({{false,4320},{true,1440}}) do
+        local s=state();local w=M.add(s,'gunshot',0,1,0)
+        w.bleed=0;w.stages.close=true
+        w.dressing={kind='ordinary',clean=1,saturation=.9,security=1}
+        local function advance(minutes,now)
+            M.step(s,minutes,{now=now,strain=case[1],random=function() return 1 end})
+        end
+        advance(case[2]-1,case[2]-1)
+        assert(w.dressing.clean>.5,'dressing became dirty too soon')
+        advance(1,case[2]);assert(math.abs(w.dressing.clean-.5)<.000001)
+        advance(1,case[2]+1);assert(w.dressing.clean<.5)
+    end
+end)
 test('simulation checks infection sources without allocating localized descriptions',function()
     local s=state();local w=M.add(s,'cut',0,1,0)
     w.abscess=.5;w.deadTissue=.5;w.stages.close=true;w.contamination=.8
@@ -562,6 +576,7 @@ checks.extend(verify_only_cure(J,Manager,run,ROOT,MOD))
 from localization_checks import verify as verify_localization
 checks.extend(verify_localization(J,Manager,run,ROOT,MOD))
 
+assert str(J('zombie.entity.components.fluids.Fluid').Alcohol.getFluidTypeString()) == 'RubbingAlcohol'
 alcohol_result=run((ROOT/'tests/alcohol_supply_checks.lua').read_text(encoding='utf-8'),'alcohol and unified supply disinfection')[1]
 for i in range(1,alcohol_result.len()+1):
     row=alcohol_result.rawget(float(i))

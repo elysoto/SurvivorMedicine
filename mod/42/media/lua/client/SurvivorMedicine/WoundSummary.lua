@@ -144,7 +144,7 @@ function S.compact(player,state,w)
     end
     if w.supported then
         add(M.supportName(w))
-        if w.kind=="fracture" and not M.supportProfile(w).rigid then add(getText("UI_SM_162")) end
+        if w.kind=="fracture" and M.limb(w.part) and not M.supportProfile(w).rigid then add(getText("UI_SM_162")) end
     elseif w.kind=="fracture" then
         add(getText("UI_SM_AvoidMovingFracture"))
     end

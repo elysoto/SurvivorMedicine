@@ -1,6 +1,7 @@
 if not isServer() then return end
 local M=require "SurvivorMedicine/NetworkAuthority"
 require "SurvivorMedicine/AdminHeal"
+require "SurvivorMedicine/PackStats"
 require "SurvivorMedicine/ActionTransport"
 require "SurvivorMedicine/NativeTreatments"
 require "SurvivorMedicine/MedicineActions"

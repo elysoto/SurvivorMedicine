@@ -8,7 +8,8 @@ module SurvivorMedicine
     item BurnDressing { DisplayName = Prepared Burn Dressing, ItemType = base:normal, Weight = 0.1, Icon = SM_BurnDressing, Medical = true, WorldStaticModel = SM_BurnDressing, StaticModel = SM_BurnDressing, }
     item Irrigation { DisplayName = Prepared Irrigation, ItemType = base:drainable, Weight = 0.3, Icon = SM_Irrigation, Medical = true, UseDelta = 0.2, UseWhileEquipped = false, WorldStaticModel = SM_Irrigation, StaticModel = SM_Irrigation, }
     item Sling { DisplayName = Prepared Sling, ItemType = base:normal, Weight = 0.2, Icon = SM_Sling, Medical = true, WorldStaticModel = SM_Sling, StaticModel = SM_Sling, }
-    item MedicalPack { DisplayName = Field Medical Pack, ItemType = base:container, Weight = 0.1, Icon = SM_MedicalPack, Capacity = 8, WeightReduction = 60, CanBeEquipped = Secondary, WorldStaticModel = SM_MedicalPack, StaticModel = SM_MedicalPack, }
+    item MedicalPack { DisplayName = Field Medical Pack, ItemType = base:container, Weight = 0.1, Icon = SM_MedicalPack, Capacity = 4, WeightReduction = 90, AcceptItemFunction = SurvivorMedicine.PackFilter.accept, BodyLocation = base:fannypackfront, CanBeEquipped = base:fannypackfront, ClothingItem = SM_FieldPackFront, ClothingItemExtra = SurvivorMedicine.MedicalPackBack, ClothingItemExtraOption = FannyPack_WearBack, ClothingExtraSubmenu = FannyPack_WearFront, EquipSound = EquipFannyPack, primaryAnimMask = HoldingBagRight, secondaryAnimMask = HoldingBagLeft, WorldStaticModel = SM_MedicalPack, StaticModel = SM_MedicalPack, }
+    item MedicalPackBack { DisplayName = Field Medical Pack, ItemType = base:container, Weight = 0.1, Icon = SM_MedicalPack, Capacity = 4, WeightReduction = 90, AcceptItemFunction = SurvivorMedicine.PackFilter.accept, BodyLocation = base:fannypackback, CanBeEquipped = base:fannypackback, ClothingItem = SM_FieldPackBack, ClothingItemExtra = SurvivorMedicine.MedicalPack, ClothingItemExtraOption = FannyPack_WearFront, ClothingExtraSubmenu = FannyPack_WearBack, EquipSound = EquipFannyPack, primaryAnimMask = HoldingBagRight, secondaryAnimMask = HoldingBagLeft, WorldStaticModel = SM_MedicalPack, StaticModel = SM_MedicalPack, }
 
     item Culture { DisplayName = Antibiotic Starter Culture, ItemType = base:normal, Weight = 0.1, Icon = SM_Culture, Medical = true, WorldStaticModel = SM_Culture, StaticModel = SM_Culture, }
     item ClinicManual { DisplayName = Field Medicine Manual, ItemType = base:normal, Weight = 0.2, Icon = SM_ClinicManual, WorldStaticModel = SM_ClinicManual, StaticModel = SM_ClinicManual, }
@@ -65,7 +66,8 @@ module SurvivorMedicine
     craftRecipe SM_MakeMedicalPack
     {
         timedAction = Making, time = 100, Tags = AnySurfaceCraft;Health, category = Medical,
-        inputs { item 2 [Base.RippedSheets] flags[ItemCount], item 1 [Base.Thread], item 1 [Base.Needle] mode:keep, }
+        SkillRequired = Tailoring:1,
+        inputs { item 1 [Base.RippedSheets] flags[ItemCount], item 4 [Base.LeatherStrips] flags[ItemCount], item 3 [Base.Thread], item 1 [Base.Needle] mode:keep, item 1 [Base.Scissors;Base.ScissorsBlunt;Base.ScissorsBluntMedical;Base.ScissorsForged] mode:keep, }
         outputs { item 1 SurvivorMedicine.MedicalPack, }
     }
     item Sample { DisplayName = Unidentified Mold Sample, ItemType = base:normal, Weight = 0.2, Icon = SM_Sample, Medical = true, WorldStaticModel = SM_Sample, }

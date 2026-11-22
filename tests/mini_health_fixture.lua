@@ -159,7 +159,7 @@ function SM_MINI_CHECKS()
             SM_UI_COMMANDS={};panel:prerender();local dim=SM_UI_COMMANDS
             panel:setPreference('opacity',1);SM_UI_COMMANDS={};panel:prerender();local full=SM_UI_COMMANDS
             assert(#dim==#full and #dim>20)
-            assert(dim[1].kind=='rect' and dim[1].w==panel.width and dim[1].h==panel.height)
+            assert(dim[1].kind=='rect' and dim[1].w==panel.width and dim[1].y==panel.header and dim[1].h==panel.height-panel.header)
             assert(math.abs(dim[1].a-.4)<.0001 and full[1].a==1)
             for i=2,#full do
                 if full[i].a then assert(math.abs(dim[i].a-full[i].a)<.0001,'foreground changed '..i) end
@@ -172,10 +172,26 @@ function SM_MINI_CHECKS()
     test('position lock prevents header dragging and dragging saves coordinates',function()
         local p=player(); local panel=M.MiniHealth:new(p);panel:keepOnScreen()
         local before=panel.x
-        panel:setPreference('locked',true); panel:onMouseDown(panel.width-10,10);panel:onMouseMove(20,0)
+        panel:setPreference('locked',true); panel:onMouseDown(panel.width/2,10);panel:onMouseMove(20,0)
         assert(panel.x==before and not panel.dragging)
-        panel:setPreference('locked',false);panel:onMouseDown(panel.width-10,10);panel:onMouseMove(20,0);panel:onMouseUp(panel.width-10,10)
+        panel:setPreference('locked',false);panel:onMouseDown(panel.width/2,10);panel:onMouseMove(20,0);panel:onMouseUp(panel.width/2,10)
         assert(panel.x==before+20 and panel.settings.x==panel.x and not panel.captured)
+    end)
+    test('header stays transparent until hover and the native close icon appears locally',function()
+        local panel=M.MiniHealth:new(player())
+        panel:setX(200);panel:setY(100);panel.owner=panel;panel.hovering=false;SM_UI_COMMANDS={};panel:prerender()
+        for _,cmd in ipairs(SM_UI_COMMANDS) do
+            assert(not (cmd.kind=='rect' and cmd.x==panel.x and cmd.y==panel.y and cmd.w==panel.width and cmd.h==panel.header))
+            assert(not (cmd.kind=='image' and string.find(cmd.source,'Button_Close',1,true)))
+        end
+        panel.hovering=true;SM_UI_COMMANDS={};panel:prerender();local close,header=false,false
+        for _,cmd in ipairs(SM_UI_COMMANDS) do
+            if cmd.kind=='image' and string.find(cmd.source,'Button_Close',1,true) then
+                close=cmd.x>=panel.x and cmd.x+cmd.w<=panel.x+panel.width and cmd.y>=panel.y and cmd.y+cmd.h<=panel.y+panel.header
+            end
+            if cmd.kind=='rect' and cmd.x==panel.x and cmd.y==panel.y and cmd.w==panel.width and cmd.h==panel.header then header=true end
+        end
+        assert(close and header)
     end)
     test('settings gear is hover-only and opens settings without dragging, even when locked',function()
         local panel=M.MiniHealth:new(player())

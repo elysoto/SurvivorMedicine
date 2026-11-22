@@ -1,6 +1,6 @@
 local M=SurvivorMedicine;local rows={};local serial=50100
 local saved={xp=addXp,recipe=RecipeCodeOnTest,cell=getCell,fluids=Fluid,context=ISContextMenu,tip=ISToolTip,enabled=M.enabled};addXp=function() end
-Fluid={RubbingAlcohol='RubbingAlcohol',Water='Water',TaintedWater='TaintedWater'};M.enabled=true
+Fluid={Alcohol='RubbingAlcohol',Water='Water',TaintedWater='TaintedWater'};M.enabled=true
 local function menu()
  local o={options={}}
  function o:addOption(name,...) local item={name=name,args={...}};self.options[#self.options+1]=item;return item end
@@ -66,9 +66,15 @@ test('topical alcohol checks actual concentration, exact vanilla volume gate and
  f.strength=.4;f.amount=.15;assert(not M.T.check(p,s,w,'disinfect',false))
  f.amount=.1501;assert(M.T.check(p,s,w,'disinfect',false))
  f.amount=0;assert(not M.Care.alcoholEntry(item))
- local rubbing,rf=bottle(c,'Base.Disinfectant',1,.1,Fluid.RubbingAlcohol)
+ local rubbing,rf=bottle(c,'Base.Disinfectant',1,.1,Fluid.Alcohol)
  assert(not M.T.check(p,s,w,'disinfect',false))
  rf.strength=1;local ok,_,plan=M.T.check(p,s,w,'disinfect',false);assert(ok and plan[1].fluidAmount==.05)
+end)
+test('refilled disinfectant bottles accept suitable spirits as well as rubbing alcohol',function()
+ local p,c,list,s,w=fixture();local bottleItem,f=bottle(c,'Base.Disinfectant',.5,.4)
+ local ok,reason,plan=M.T.check(p,s,w,'disinfect',false);assert(ok,reason)
+ assert(plan[1].item==bottleItem and plan[1].fluidAmount==.15)
+ assert(M.T.finish(p,s,w,'disinfect',1,plan) and math.abs(f.amount-.35)<.000001)
 end)
 test('reserved alcohol cannot be spent after dilution or partial emptying',function()
  local p,c,list,s,w=fixture();local item,f=bottle(c,'Base.Vodka',.3,.4)

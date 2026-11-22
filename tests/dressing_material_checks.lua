@@ -23,7 +23,7 @@ local function fixture(types,kind)
   list[#list+1]=item;return item
  end
  for _,id in ipairs(types) do c:AddItem(id) end
- local part={setBandaged=function() end,setSplint=function() end,setSplintItem=function() end,getFractureTime=function() return 0 end}
+ local part={setBandaged=function() end,setSplint=function() end,setSplintItem=function() end,getSplintItem=function() return nil end,getFractureTime=function() return 0 end}
  local p={getDescriptor=function() return {getID=function() return identity end} end,getPlayerNum=function() return identity end,
   getModData=function() return data end,getInventory=function() return c end,getPerkLevel=function() return 4 end,
   getBodyDamage=function() return {getBodyParts=function() return {get=function() return part end} end} end}
@@ -188,6 +188,35 @@ test('each pressure-dressing piece rolls separately and repeated removal cannot 
   assert(#list==1 and calls==2)
  end)
  ZombRand=successfulRoll;assert(ok,err)
+end)
+test('stabilization scales with First Aid for non-limb fractures and casts remain limb-only',function()
+ local savedRead=M.Native.read
+ M.Native.read=function(part,name,...) if type(part)=='table' then return part[name](part,...) end return savedRead(part,name,...) end
+ local ok,err=pcall(function()
+ for _,index in ipairs({6,7,8,9,10}) do
+  for _,level in ipairs({0,1,2,5,10}) do
+   local p,s,w=fixture({},'fracture');w.part=index;w.nativeFracture=true
+   p.getPerkLevel=function() return level end
+   local part=p:getBodyDamage():getBodyParts():get(index)
+   function part:setSplint(active,factor) self.active=active;self.factor=factor end
+   T.apply(p,s,w,'stabilize',1,{materials={},clean=1})
+   assert(part.active and math.abs(part.factor-(.25+level/4))<.0001)
+   assert(not T.eligible(s,w,'support',true) and not T.eligible(s,w,'cast',true))
+   local advice=M.recoveryAdvice(s,w)
+   for _,text in ipairs(advice) do assert(text~=getText('UI_SM_162')) end
+  end
+ end
+ for _,index in ipairs({0,1,2,3,4,5,11,12,13,14,15,16}) do
+  local p,s,w=fixture({},'fracture');w.part=index;w.nativeFracture=true
+  local part=p:getBodyDamage():getBodyParts():get(index)
+  function part:setSplint(active,factor) self.factor=factor end
+  T.apply(p,s,w,'stabilize',1,{materials={},clean=1})
+  assert(part.factor==.1 and T.eligible(s,w,'support',true))
+  w.supportType='Base.Splint';w.alignmentQuality=.8
+  assert(T.eligible(s,w,'cast',true))
+ end
+ end)
+ M.Native.read=savedRead;assert(ok,err)
 end)
 SandboxVars=saved.vars;addXp=saved.xp;M.OnlyCure=saved.bridge;ZombRand=saved.random
 return results

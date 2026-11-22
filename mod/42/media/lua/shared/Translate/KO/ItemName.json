@@ -11,5 +11,6 @@
   "SurvivorMedicine.ClinicManual": "야전 의학 지침서",
   "SurvivorMedicine.Sample": "미확인 곰팡이 표본",
   "SurvivorMedicine.ProductionBatch": "항생제 배양 배치",
-  "SurvivorMedicine.AssayKit": "배양 검사 키트"
+  "SurvivorMedicine.AssayKit": "배양 검사 키트",
+  "SurvivorMedicine.MedicalPackBack": "야전 의료용 가방"
 }

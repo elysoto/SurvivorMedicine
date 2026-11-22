@@ -65,7 +65,7 @@ function C.alcoholEntry(item,dose,strict)
     local amount=f:getAmount()
     if amount<=0 then return nil end
     local strength=f.getProperties and f:getProperties():getAlcohol()/amount or nil
-    if f.contains and f:contains(Fluid.RubbingAlcohol) and amount>=.05 and (not strength or strength+.001>=.4) then
+    if f.contains and f:contains(Fluid.Alcohol) and amount>=.05 and (not strength or strength+.001>=.4) then
         return {item=item,consume=true,group="antiseptic",fluidAmount=.05,power=strength and M.clamp(strength,0,1) or 1}
     end
     if not strength then return nil end
@@ -83,8 +83,11 @@ function C.entryValid(entry)
         local live=C.alcoholEntry(item,entry.fluidAmount,entry.strictFluid)
         return live and live.fluidAmount==entry.fluidAmount and live.power+.001>=(entry.power or 0)
     end
-    if (entry.group=="antiseptic" or entry.group=="fluid") and item:getFullType()=="Base.Disinfectant" then
-        local f=item:getFluidContainer();return f and f:contains(Fluid.RubbingAlcohol) and f:getAmount()>=.05
+    if entry.group=="antiseptic" and item.getFluidContainer and item:getFluidContainer() then
+        return C.alcoholEntry(item,.15,true)~=nil
+    end
+    if entry.group=="fluid" and item:getFullType()=="Base.Disinfectant" then
+        local f=item:getFluidContainer();return f and f:contains(Fluid.Alcohol) and f:getAmount()>=.05
     end
     if entry.group=="washWater" then return C.water(item,entry.amount) end
     if entry.group=="soap" or entry.group=="iodine" or entry.group=="assay" then return item:getCurrentUses()>0 end
@@ -168,7 +171,7 @@ function M.recoveryAdvice(state,w)
     elseif w.infection>.05 then add(getText("UI_SM_200")) end
     if w.dressing.kind~="none" and w.dressing.clean<=.5 then add(getText("UI_SM_361")) end
     if M.catalog[w.kind].orthopedic then
-        if w.supported and w.kind=="fracture" and not M.supportProfile(w).rigid then add(getText("UI_SM_162")) end
+        if w.supported and w.kind=="fracture" and M.limb(w.part) and not M.supportProfile(w).rigid then add(getText("UI_SM_162")) end
         if w.kind=="dislocation" and not w.reduced then add(getText("UI_SM_341")) end
     end
     for _,key in ipairs({"repair","close"}) do

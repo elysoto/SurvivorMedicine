@@ -689,7 +689,9 @@ test('clearing visible irrigation debris commits the treatment and finishes the 
         end,function() end)
         SM_CHALLENGE.irrigate(game)
         assert(game.done and not game.blocked and commits==1 and #work.units==1)
-        assert(w.contamination<=.25 and container:getItems():size()==1)
+        assert(w.contamination<=.25 and container:getItems():size()==2 and w.dressing.kind=='none')
+        local plan=T.plan(player,'clean',work);assert(plan)
+        for _,entry in ipairs(plan) do assert(entry.group~='dressing') end
         if sample[1]=='burn' then assert(not M.burnNeedsWash(w)) end
     end
 end)

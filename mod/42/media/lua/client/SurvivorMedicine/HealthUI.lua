@@ -113,7 +113,7 @@ function H.compactSummary(panel,index,width)
             priority=8;text=getText("UI_SM_DirtyWound");color={1,.75,.4}
         elseif known and w.retained then
             priority=7;text=getText("UI_SM_SummaryForeign");color={.78,.65,1}
-        elseif w.kind=="fracture" and (not w.supported or not M.supportProfile(w).rigid) then
+        elseif w.kind=="fracture" and (not w.supported or (M.limb(w.part) and not M.supportProfile(w).rigid)) then
             priority=7;text=getText("UI_SM_CompactSupportNeeded");color={1,.75,.4}
         end
         local rank=rankByKind[w.kind] or 0
@@ -189,20 +189,18 @@ function H.content(panel,index,width,forTooltip)
     end
     local device=wounds[1] and M.tourniquet(state,wounds[1])
     if device then add(getText("UI_SM_474"),28,{1,.75,.4}) end
-    for woundIndex,w in ipairs(wounds) do
+    if strain then add(strain,42,strainColor,nil,nil,true) end
+    for _,w in ipairs(wounds) do
         local title=M.woundLabel(state,w)
         local status,color=M.WoundSummary.dressingStatus(w)
         local dressing=known(state,w) and status~=nil and M.catalog[w.kind].open
-        -- Hover summaries always show the dressing details; the caret only
-        -- controls the list row, so the tooltip never depends on it.
-        local expanded=dressing and (forTooltip or panel.smDressings[w.id])
-        add(title,42,nil,w.id,nil,true)
-        if woundIndex==1 and strain then add(strain,42,strainColor,nil,nil,true) end
+        -- Wound names are headings; all wound-specific findings sit below them.
+        add(title,28,nil,w.id)
         local function clinical(text)
-            for i,row in ipairs(M.WoundSummary.display(text,width-60)) do
+            for i,row in ipairs(M.WoundSummary.display(text,width-74)) do
                 -- Standalone summaries separate clinical blocks; this nested
                 -- list uses evenly spaced peer statuses within each injury.
-                row.indent=row.indent+42;row.id=w.id;row.bullet=i==1;row.gap=0;rows[#rows+1]=row
+                row.indent=row.indent+56;row.labelX=56;row.id=w.id;row.bullet=i==1;row.bulletX=42;row.nested=true;row.gap=0;rows[#rows+1]=row
             end
         end
         local summary,key=M.WoundSummary.consolidated(player,state,w)
@@ -211,13 +209,16 @@ function H.content(panel,index,width,forTooltip)
             -- summary independently of the dressing disclosure.
             if not key or i<#summary then clinical(text) end
         end
-        -- Clinical status belongs above the dressing. Only this separate row
-        -- toggles Bandaged; opening it never hides wound bleeding/protection.
         if dressing then
-            add(status..(forTooltip and "" or (expanded and " v" or " >")),28,color,w.id,w.id)
-            if expanded then
-                for _,detail in ipairs(M.WoundSummary.dressingDetails(w,state)) do add(detail.text,42,detail.color,w.id,nil,nil,true) end
-            end
+            local d=w.dressing
+            local conditions={getText(d.clean<=.5 and "UI_SM_108" or "UI_SM_076")}
+            if d.saturation>.8 then conditions[#conditions+1]=getText("UI_SM_Saturated") end
+            if d.security<.5 then conditions[#conditions+1]=getText("UI_SM_235") end
+            local label=d.kind=="tourniquet" and getText("UI_SM_474") or getText("UI_SM_Bandage")
+            local first=#rows+1
+            add(label..": "..table.concat(conditions," / "),56,color,w.id,nil,true,true)
+            if rows[first] then rows[first].dressingInfo=true;rows[first].bulletX=42 end
+            if forTooltip then add(M.dressingName(d.kind),66,M.WoundSummary.valueColor,w.id,nil,nil,true) end
         end
         local emergency=H.emergencyButtons(panel:getDoctor(),state,w,width,player)
         if emergency then rows[#rows+1]=emergency end
@@ -240,11 +241,18 @@ function H.content(panel,index,width,forTooltip)
         -- Emergency recommendations must not hide cleaning after a dressing
         -- is removed. Keep the menu accessible as a separate shortcut.
         if key~="wash" and key~="washSoap" and key~="clean" and state.examined[w.id]~=nil then
-            if M.menuAvailable(state,w,"wash") or M.menuAvailable(state,w,"clean")
-                or M.menuAvailable(state,w,"disinfect") or M.menuAvailable(state,w,"iodine") then
-                local label=getText("UI_SM_076");local buttonWidth=H.buttonWidth(width)
+            local needsCleaning=M.menuAvailable(state,w,"wash") or M.menuAvailable(state,w,"washSoap")
+                or M.menuAvailable(state,w,"clean")
+            local canDisinfect=M.menuAvailable(state,w,"disinfect") or M.menuAvailable(state,w,"iodine")
+            if needsCleaning or canDisinfect then
+                local label=getText(needsCleaning and "UI_SM_076" or "UI_SM_112")
+                local tooltip=getText(needsCleaning and "UI_SM_MenuClean" or "UI_SM_112")
+                -- A standalone shortcut can use extra space to keep its label
+                -- on one line without affecting paired emergency buttons.
+                local labelWidth=getTextManager():MeasureStringX(UIFont.Small,label)+38
+                local buttonWidth=math.min(width-46,math.max(H.buttonWidth(width),labelWidth))
                 rows[#rows+1]={text=label,buttonLines=M.wrapText(label,buttonWidth-34),width=buttonWidth,
-                    tooltip=getText("UI_SM_MenuClean"),indent=28,id=w.id,next="cleanMenu",gap=4}
+                    tooltip=tooltip,indent=28,id=w.id,next=needsCleaning and "cleanMenu" or "disinfectMenu",gap=4}
             end
         end
         if #rows>0 then rows[#rows].gap=6 end
@@ -358,9 +366,36 @@ local function activityWarning(player,state,blood,anemia)
     end
     return false
 end
+-- Leave a narrow rail on each side of the native body figure.
+function H.columnX(panel)
+    return math.max(panel.healthPanel:getRight()+10,panel.bodyPartPanel:getRight()+23)
+end
+function H.bars(panel)
+    local figure=panel.bodyPartPanel
+    local y=math.max(figure:getY()+8,panel.fitness:getBottom()+7)
+    local h=math.max(0,figure:getBottom()-y-8)
+    return {
+        {key="health",x=figure:getX()-9,y=y,w=5,h=h},
+        {key="blood",x=figure:getRight()+2,y=y,w=5,h=h},
+        {key="cells",x=figure:getRight()+11,y=y,w=5,h=h},
+    }
+end
+function H.drawBars(panel)
+    local patient=panel:getPatient();local state=M.state(patient)
+    local values={health=M.Native.health(patient:getBodyDamage()),blood=state.blood,cells=state.cells}
+    local colors={health={.55,.9,.62},blood={1,.18,.18},cells={.95,.56,.26}}
+    for _,bar in ipairs(H.bars(panel)) do
+        local value=M.clamp(values[bar.key] or 0,0,100)
+        local c=colors[bar.key]
+        if bar.key=="health" and value<30 then c=colors.blood end
+        panel:drawRect(bar.x,bar.y,bar.w,bar.h,.45,.1,.1,.1)
+        local fill=bar.h*value/100
+        panel:drawRect(bar.x,bar.y+bar.h-fill,bar.w,fill,1,c[1],c[2],c[3])
+    end
+end
 function H.header(panel,width)
     local player=panel:getPatient();local state=M.state(player);local f=font()
-    local x=panel.healthPanel:getRight()+10
+    local x=H.columnX(panel)
     local y=panel.healthPanel:getY()+10+f+6
     local rows={}
     local function add(text,color,help)
@@ -403,13 +438,25 @@ function H.statusHover(panel,rows)
                 and y>=row.y and y<row.y+font() then hovered=row;break end
         end
     end
+    if not hovered and panel:isMouseOver() then
+        local x,y=panel:getMouseX(),panel:getMouseY()
+        local labels={health="UI_SM_Health",blood="UI_SM_Blood",cells="UI_SM_337"}
+        for _,bar in ipairs(H.bars(panel)) do
+            if x>=bar.x-2 and x<=bar.x+bar.w+2 and y>=bar.y and y<bar.y+bar.h then
+                local patient=panel:getPatient();local state=M.state(patient)
+                local values={health=M.Native.health(patient:getBodyDamage()),blood=state.blood,cells=state.cells}
+                hovered={label=labels[bar.key],value=M.clamp(values[bar.key] or 0,0,100)};break
+            end
+        end
+    end
     if not hovered then H.hideStatusTooltip(panel);return end
     if not panel.smStatusTooltip then
         local tip=ISToolTip:new();tip:initialise();tip.owner=panel;tip.maxLineWidth=400
         tip:setVisible(true);tip:setAlwaysOnTop(true);tip:addToUIManager()
         panel.smStatusTooltip=tip
     end
-    panel.smStatusTooltip.description=getText("UI_SM_StatusHelp_"..hovered.help)
+    panel.smStatusTooltip.description=hovered.label and string.format("%s: %.0f%%",getText(hovered.label),hovered.value)
+        or getText("UI_SM_StatusHelp_"..hovered.help)
 end
 function H.layout(panel)
     local f=font();local b=panel.smBaseLayout
@@ -418,7 +465,7 @@ function H.layout(panel)
     -- Retain its native status API and geometry without drawing a second body.
     panel.healthPanel:setVisible(false)
     panel.bodyPartPanel.smScale=1
-    panel.bodyPartPanel:setX(b.x);panel.bodyPartPanel:setY(b.y)
+    panel.bodyPartPanel:setX(b.x+10);panel.bodyPartPanel:setY(b.y)
     panel.bodyPartPanel:setWidth(b.w);panel.bodyPartPanel:setHeight(b.h)
     panel.fitness:setY(panel.healthPanel:getY())
     panel.fitness:setHeight(f+6)
@@ -431,7 +478,7 @@ function H.layout(panel)
         if button:getIsVisible() then right=button:getRight() end
     end
     panel.smMedicines:setX(right+10);panel.smMedicines:setY(panel.fitness:getY())
-    local left=panel.healthPanel:getRight()+10
+    local left=H.columnX(panel)
     local state=M.state(panel:getPatient())
     local needed=math.max(panel.smBaseWidth,panel.tabtotalwidth,panel.smMedicines:getRight()+11,
         left+getTextManager():MeasureStringX(UIFont.Small,getText("IGUI_health_Overall_Body_Status"))+12,
@@ -457,7 +504,7 @@ function H.layout(panel)
     local width=math.min(needed,getCore():getScreenWidth()-50)
     panel:setWidthAndParentWidth(width)
     local _,top=H.header(panel,width)
-    panel.listbox:setX(panel.healthPanel:getRight()+10);panel.listbox:setY(top)
+    panel.listbox:setX(H.columnX(panel));panel.listbox:setY(top)
     panel.listbox:setWidth(width-panel.listbox.x-12)
     H.measure(panel)
     -- Reserve the optional one-line postoperative footer even while inactive,
@@ -481,12 +528,14 @@ function H.layout(panel)
     panel.smResize:setWidth(size);panel.smResize:setHeight(size)
     panel.smResetSize:setX(width-2*size-6);panel.smResetSize:setY(height-size-2)
     panel.smResetSize:setWidth(size);panel.smResetSize:setHeight(size)
+    panel.smMiniToggle:setX(width-3*size-10);panel.smMiniToggle:setY(height-size-2)
+    panel.smMiniToggle:setWidth(size);panel.smMiniToggle:setHeight(size)
 end
 function H.restore(panel)
     H.hideStatusTooltip(panel)
     if not panel.smActive then return end
     panel.smActive=false
-    for _,child in ipairs({panel.smMedicines,panel.smResize,panel.smResetSize}) do child:setVisible(false) end
+    for _,child in ipairs({panel.smMedicines,panel.smResize,panel.smResetSize,panel.smMiniToggle}) do child:setVisible(false) end
     local b=panel.smBaseLayout
     panel.bodyPartPanel:setX(b.x);panel.bodyPartPanel:setY(b.y)
     panel.bodyPartPanel:setWidth(b.w);panel.bodyPartPanel:setHeight(b.h);panel.bodyPartPanel.smScale=1
@@ -495,14 +544,11 @@ end
 function H.attach(panel)
     panel.smActive=true
     if panel.smSettings then
-        for _,child in ipairs({panel.smMedicines,panel.smResize,panel.smResetSize}) do child:setVisible(true) end
+        for _,child in ipairs({panel.smMedicines,panel.smResize,panel.smResetSize,panel.smMiniToggle}) do child:setVisible(true) end
         return
     end
     panel.smBaseWidth=panel:getWidth();panel.smBaseHeight=panel:getHeight()
     panel.smBaseLayout={x=panel.bodyPartPanel:getX(),y=panel.bodyPartPanel:getY(),w=panel.bodyPartPanel:getWidth(),h=panel.bodyPartPanel:getHeight()}
-    -- Dressing disclosures are per-window UI state, independent of injury
-    -- disclosure and treatment selection. Nothing is written to wound data.
-    panel.smDressings={}
     local data=panel:getPatient():getModData()
     data.SM_HealthUI=data.SM_HealthUI or {expanded={}}
     panel.smSettings=data.SM_HealthUI
@@ -557,6 +603,12 @@ function H.attach(panel)
         self:drawRectBorder(x-5,y-5,8,7,1,.85,.9,.88)
         self:drawRectBorder(x-3,y-3,8,7,1,.85,.9,.88)
     end
+    panel.smMiniToggle=ISButton:new(0,0,16,16,"M",panel,function(target)
+        local doctor=target:getDoctor()
+        if doctor and M.MiniHealth then M.MiniHealth.toggle(doctor) end
+    end)
+    panel.smMiniToggle:initialise();panel.smMiniToggle.tooltip=getText("UI_SM_ToggleMiniHealth")
+    panel:addChild(panel.smMiniToggle)
     -- Shared medicine menu uses the native patient, with no duplicate controls.
     panel.character=panel:getDoctor()
     panel.native=panel
@@ -615,9 +667,9 @@ function H.drawRow(list,y,item,alt)
                 button(choice.x,choice.width,h,choice.lines,choice.icon,hover,choice.disabled)
             end
         elseif row.next then
-            button(row.indent,row.width,h,row.buttonLines,row.next=="cleanMenu" and "clean" or row.next,hoveredEntry and hoveredEntry.id==row.id and hoveredEntry.next==row.next)
+            button(row.indent,row.width,h,row.buttonLines,row.next=="cleanMenu" and "clean" or (row.next=="disinfectMenu" and "disinfect" or row.next),hoveredEntry and hoveredEntry.id==row.id and hoveredEntry.next==row.next)
         else
-            if row.bullet then list:drawText("-",28,ly,row.color[1],row.color[2],row.color[3],1,UIFont.Small) end
+            if row.bullet then list:drawText("-",row.bulletX or 28,ly,row.color[1],row.color[2],row.color[3],1,UIFont.Small) end
             if row.label then list:drawText(row.label,row.labelX or 42,ly,row.labelColor[1],row.labelColor[2],row.labelColor[3],1,UIFont.Small) end
             list:drawText(row.text,row.indent,ly,row.color[1],row.color[2],row.color[3],1,UIFont.Small)
         end
@@ -639,6 +691,11 @@ function H.emergencyClick(panel,id,key,x,y)
 end
 function H.quickTreatment(panel,id,key)
     local player=panel:getPatient();local state=M.state(player);local w=M.find(state,id)
+    if w and key=="disinfectMenu" and (M.menuAvailable(state,w,"disinfect") or M.menuAvailable(state,w,"iodine")) then
+        local context=ISContextMenu.get(panel.playerNum,getMouseX(),getMouseY())
+        M.addTreatmentMenus(context,panel:getDoctor(),w,player,"disinfect")
+        return context
+    end
     if w and ((key=="cleanMenu" and (M.menuAvailable(state,w,"wash") or M.menuAvailable(state,w,"clean")
         or M.menuAvailable(state,w,"disinfect") or M.menuAvailable(state,w,"iodine")))
         or ((key=="wash" or key=="washSoap" or key=="clean") and M.menuAvailable(state,w,key))) then
@@ -711,6 +768,7 @@ function H.install()
     local render=ISHealthPanel.render
     function ISHealthPanel:render()
         if not owned(self) then return render(self) end
+        H.drawBars(self)
         local rows=H.header(self,self.width)
         H.statusHover(self,rows)
         for _,row in ipairs(rows) do
@@ -760,9 +818,7 @@ function H.install()
         local _,entry=H.hit(self,x,y)
         local settings=self.parent.smSettings;local index=item.item.bodyPart:getIndex()
         local top=0;for i=1,row-1 do top=top+(self.items[i].height or self.itemheight) end
-        if entry and entry.dressing then
-            self.parent.smDressings[entry.dressing]=not self.parent.smDressings[entry.dressing]
-        elseif entry and entry.button then
+        if entry and entry.button then
             if entry.button.disabled then return end
             if entry.button.next then return H.quickTreatment(self.parent,entry.id,entry.button.next) end
             return H.emergencyClick(self.parent,entry.id,entry.button.key,self.x+x,self.y+y)

@@ -11,5 +11,6 @@
   "SurvivorMedicine.ClinicManual": "Field Medicine Manual",
   "SurvivorMedicine.Sample": "Unidentified Mold Sample",
   "SurvivorMedicine.ProductionBatch": "Antibiotic Culture Batch",
-  "SurvivorMedicine.AssayKit": "Culture Testing Kit"
+  "SurvivorMedicine.AssayKit": "Culture Testing Kit",
+  "SurvivorMedicine.MedicalPackBack": "Field Medical Pack"
 }

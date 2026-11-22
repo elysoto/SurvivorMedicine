@@ -670,7 +670,7 @@ function M.addTreatmentMenus(context,player,w,patient,onlyGroup)
     -- Dressing type/condition lives in the Health list and its hover. A
     -- notAvailable info row here renders red like an error, so it is not added.
     for _,key in ipairs(M.T.order) do
-        if key~="adhesive" and (not onlyGroup or (GROUPED[key] and GROUPED[key][1]==onlyGroup))
+        if key~="adhesive" and (not onlyGroup or (GROUPED[key] and (GROUPED[key][1]==onlyGroup or (onlyGroup=="disinfect" and GROUPED[key][4]=="disinfect"))))
             and (M.menuAvailable(state,w,key) or (key=="direct" and M.pressureState(player,w.id,patient))) then
             local grouped=GROUPED[key]
             if grouped and grouped[3] and not M.P.kind(w,key) then grouped=nil end
@@ -678,7 +678,7 @@ function M.addTreatmentMenus(context,player,w,patient,onlyGroup)
             if grouped then
                 local name=grouped[1]
                 if not groups[name] then
-                    if onlyGroup==name then groups[name]=context
+                    if onlyGroup==name or onlyGroup=="disinfect" then groups[name]=context
                     else
                         local option=context:addOption(getText(GROUP_TITLES[name]))
                         option.iconTexture=getTexture(M.P.actionIcons[GROUP_ICONS[name]])
@@ -686,7 +686,7 @@ function M.addTreatmentMenus(context,player,w,patient,onlyGroup)
                     end
                 end
                 target=groups[name]
-                if grouped[4] then
+                if grouped[4] and onlyGroup~=grouped[4] then
                     local child=grouped[4];local groupKey=name..":"..child
                     if not groups[groupKey] then
                         local option=target:addOption(getText(GROUP_TITLES[child]))

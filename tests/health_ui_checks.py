@@ -266,6 +266,24 @@ def verify(J,Manager,run,root,mod):
         M.enabled=true;M.HealthUI.attach(panel);M.HealthUI.layout(panel)
         assert(panel.smMedicines.visible and not panel.healthPanel.visible)
     """)
+    check('health, blood and red cell bars sit beside the body without overlapping the injury list',"""
+        local M=SurvivorMedicine;local panel,p=SM_HEALTH_PANEL();local H=M.HealthUI
+        H.layout(panel);local bars=H.bars(panel);local figure=panel.bodyPartPanel
+        assert(#bars==3 and bars[1].key=='health' and bars[2].key=='blood' and bars[3].key=='cells')
+        assert(bars[1].x+bars[1].w<figure:getX())
+        assert(bars[2].x>figure:getRight() and bars[3].x>bars[2].x+bars[2].w)
+        assert(bars[3].x+bars[3].w<panel.listbox:getX())
+        local state=M.state(p);state.blood=50;state.cells=25
+        SM_UI_COMMANDS={};H.drawBars(panel)
+        assert(#SM_UI_COMMANDS==6 and bars[1].h>0)
+        panel.isMouseOver=function() return true end
+        local labels={getText('UI_SM_Health')..': 100%',getText('UI_SM_Blood')..': 50%',getText('UI_SM_337')..': 25%'}
+        for i,bar in ipairs(bars) do
+            panel.mx=bar.x+1;panel.my=bar.y+1;H.statusHover(panel,{})
+            assert(panel.smStatusTooltip and panel.smStatusTooltip.description==labels[i])
+        end
+        H.hideStatusTooltip(panel)
+    """)
     check('two-column Health uses a single nested list and opens focused anatomy regions',"""
         local M=SurvivorMedicine;local panel,p,w=SM_HEALTH_PANEL()
         assert(panel.smCare==nil and M.Panel==nil and panel.smDetails==nil)
@@ -278,7 +296,7 @@ def verify(J,Manager,run,root,mod):
         assert(#panel.listbox.items==0 and panel.smSize==nil)
         M.HealthUI.layout(panel)
         local native=panel.smBaseLayout
-        assert(panel.bodyPartPanel.x==native.x and panel.bodyPartPanel.y==native.y)
+        assert(panel.bodyPartPanel.x==native.x+10 and panel.bodyPartPanel.y==native.y)
         assert(panel.bodyPartPanel.width==native.w and panel.bodyPartPanel.height==native.h)
         assert(panel.bodyPartPanel.smScale==1 and panel.smSound==nil)
         assert(panel.fitness.y==panel.healthPanel.y and panel.smMedicines.x>panel.fitness:getRight())
@@ -315,6 +333,12 @@ def verify(J,Manager,run,root,mod):
         assert(not string.find(text,getText('UI_SM_176'),1,true))
         w.progress=.4
         assert(string.find(table.concat(H.lines(panel,w.part),' '),getText('UI_SM_176')..getText('UI_SM_Improving'),1,true))
+        assert(getText('UI_SM_Improving')=='In progress' and getText('UI_SM_SummaryHealingWell')=='Healing: Advanced')
+        w.progress=.8
+        assert(string.find(table.concat(H.lines(panel,w.part),' '),getText('UI_SM_SummaryHealingWell'),1,true))
+        local advanced=M.WoundSummary.display(getText('UI_SM_SummaryHealingWell'),300)[1]
+        assert(advanced.label==getText('UI_SM_176') and advanced.text=='Advanced')
+        w.progress=.4
         w.progress=0
         assert(not string.find(text,getText('UI_SM_SummaryMore'),1,true))
         local second=M.add(s,'cut',w.part,1,0);s.examined[second.id]=0;second.bleed=0;second.contamination=0
@@ -522,59 +546,23 @@ def verify(J,Manager,run,root,mod):
             assert((key=='direct')==(name=='SMPress'),'only direct may choose its animation by body part: '..key)
         end
     """)
-    check('Bandaged disclosure shows wound dressing details only when expanded',"""
+    check('each wound shows dressing condition directly below its clinical status',"""
         local M=SurvivorMedicine;local H=M.HealthUI;local panel,p,w=SM_HEALTH_PANEL();local s=M.state(p)
         w.dressing.kind='pressure';w.dressing.clean=.2;w.dressing.saturation=.95;w.dressing.security=.3;w.sterileUntil=M.now()+360
         s.examined[w.id]=0;panel:focusRegion(w.part)
         local second=M.add(s,'scratch',w.part,1,0);s.examined[second.id]=0
-        panel:updateBodyPartList();H.layout(panel)
-        local function text() return table.concat(H.lines(panel,w.part),' ') end
-        assert(not string.find(text(),getText('UI_SM_Saturated'),1,true))
-        assert(string.find(text(),getText('UI_SM_037'),1,true))
-        local bleeding,protection,bandage
-        for i,row in ipairs(H.content(panel,w.part,panel.listbox.width)) do
-            if row.id==w.id then
-                if row.text==M.bleedingText(p,w) then bleeding=i end
-                if row.text==getText('UI_SM_037') then protection=i end
-                if row.dressing==w.id then bandage=i;assert(row.text==getText('UI_SM_Bandaged')..' >') end
-            end
+        local lines=table.concat(H.lines(panel,w.part),' ')
+        assert(string.find(lines,getText('UI_SM_108'),1,true) and string.find(lines,getText('UI_SM_Saturated'),1,true))
+        assert(string.find(lines,getText('UI_SM_235'),1,true) and string.find(lines,getText('UI_SM_037'),1,true))
+        local title,protection,dressing,nextTitle
+        for i,row in ipairs(H.content(panel,w.part,400)) do
+            if row.id==w.id and row.text==M.woundLabel(s,w) then title=i;assert(not row.bullet and row.indent==28) end
+            if row.id==w.id and row.text==getText('UI_SM_037') then protection=i;assert(row.bullet and row.indent==56) end
+            if row.id==w.id and row.dressingInfo then dressing=i;assert(row.bullet and row.indent==56) end
+            if row.id==second.id and row.text==M.woundLabel(s,second) then nextTitle=i end
         end
-        assert(bleeding and protection and bandage and bleeding<protection and protection<bandage,
-            'clinical status must precede the Bandaged disclosure')
-        local cursor=getTextManager():getFontHeight(UIFont.Small)+6;local clickY
-        for _,row in ipairs(H.content(panel,w.part,panel.listbox.width)) do
-            if row.dressing==w.id and not clickY then clickY=cursor+2 end
-            cursor=cursor+H.rowHeight(row)
-        end
-        assert(clickY)
-        local queue=M.queue;M.queue=function() error('disclosure must never queue treatment') end
-        panel.listbox:onMouseUp(45,clickY)
-        assert(panel.smDressings[w.id] and not panel.smDressings[second.id])
-        assert(string.find(text(),getText('UI_SM_Saturated'),1,true))
-        assert(string.find(text(),M.dressingName('pressure'),1,true))
-        assert(string.find(text(),getText('UI_SM_037'),1,true))
-        local antisepticCount=0
-        for _,row in ipairs(H.content(panel,w.part,panel.listbox.width)) do
-            if row.text==getText('UI_SM_037') then
-                antisepticCount=antisepticCount+1
-                assert(row.indent==42,'wound protection was nested under the dressing')
-            end
-        end
-        assert(antisepticCount==1,'Antiseptic was duplicated when Bandaged expanded')
-        panel.listbox:onMouseUp(45,clickY);M.queue=queue
-        assert(not panel.smDressings[w.id] and not string.find(text(),getText('UI_SM_Saturated'),1,true))
-        local mini=M.MiniHealth:new(p);mini.hoverPart=w.part
-        local lines,styles=mini:infoLines();local colors={}
-        for index,line in ipairs(lines) do
-            assert(not string.find(line,getText('UI_SM_Saturated'),1,true))
-            if styles[index] then colors[#colors+1]=styles[index][1] end
-        end
-        assert(colors[1]==1 and colors[2]~=1,'only the covered wound has the compromised dressing')
-        assert(string.find(table.concat(lines,' '),getText('UI_SM_037'),1,true))
-        local antiseptic=M.WoundSummary.display(getText('UI_SM_037'),300)[1]
-        assert(antiseptic.color[1]==.65 and antiseptic.color[2]==.85)
-        w.dressing.kind='none'
-        assert(string.find(text(),getText('UI_SM_037'),1,true))
+        assert(title and protection and dressing and nextTitle and title<protection and protection<dressing and dressing<nextTitle)
+        local tip=H.tooltip(panel,w.part);assert(string.find(tip,M.dressingName('pressure'),1,true))
     """)
     check('inflammation and infection stay with the clinical statuses, never under the dressing',"""
         local M=SurvivorMedicine;local panel,p,w=SM_HEALTH_PANEL();local s=M.state(p)
@@ -704,32 +692,18 @@ def verify(J,Manager,run,root,mod):
             end
         end
     """)
-    check('wound, native muscle strain and bleeding are peers above the independent Bandaged disclosure',"""
+    check('region strain stays separate from wound headings and nested status',"""
         local M=SurvivorMedicine;local H=M.HealthUI;local panel,p,w=SM_HEALTH_PANEL();local state=M.state(p)
-        local part=p:getBodyDamage():getBodyParts():get(w.part)
-        part.getStiffness=function() return 25 end
-        w.bleed=.06;w.clot=0;w.dressing.kind='ordinary';state.examined[w.id]=0
-        panel:focusRegion(w.part)
+        local part=p:getBodyDamage():getBodyParts():get(w.part);part.getStiffness=function() return 25 end
+        w.bleed=.06;w.clot=0;w.dressing.kind='ordinary';state.examined[w.id]=0;panel:focusRegion(w.part)
         local title,strain,bleed,dressing
-        for i,row in ipairs(H.content(panel,w.part,H.listWidth(panel.listbox))) do
-            if row.text==M.catalog[w.kind].label then title=i;assert(row.bullet and row.indent==42) end
+        for i,row in ipairs(H.content(panel,w.part,400)) do
+            if row.text==M.catalog[w.kind].label then title=i;assert(not row.bullet and row.indent==28) end
             if row.text==getText('IGUI_health_Stiffness') then strain=i;assert(row.bullet and row.indent==42) end
-            if row.text==M.bleedingText(p,w) then bleed=i;assert(row.bullet and row.indent==42) end
-            if row.dressing==w.id then dressing=i;assert(not row.bullet and row.indent==28) end
+            if row.text==M.bleedingText(p,w) then bleed=i;assert(row.bullet and row.indent==56) end
+            if row.dressingInfo then dressing=i;assert(row.bullet and row.indent==56) end
         end
-        assert(title and strain and bleed and dressing and title<strain and strain<bleed and bleed<dressing)
-        panel.smDressings[w.id]=true
-        local details=false
-        for _,row in ipairs(H.content(panel,w.part,H.listWidth(panel.listbox))) do
-            if row.text==M.dressingName('ordinary') then details=true;assert(not row.bullet and row.indent==42) end
-        end
-        assert(details)
-        M.add(state,'scratch',w.part,1,0)
-        local count=0
-        for _,row in ipairs(H.content(panel,w.part,H.listWidth(panel.listbox))) do
-            if row.text==getText('IGUI_health_Stiffness') then count=count+1 end
-        end
-        assert(count==1)
+        assert(strain and title and bleed and dressing and strain<title and title<bleed and bleed<dressing)
     """)
     check('muscle strain retains native thresholds and appears only with body-part details open',"""
         local M=SurvivorMedicine;local H=M.HealthUI;local panel,p,w=SM_HEALTH_PANEL()
@@ -787,6 +761,18 @@ def verify(J,Manager,run,root,mod):
         state.injuries={w};local narrow=H.compactSummary(panel,w.part,45)
         local width=0;for _,segment in ipairs(narrow) do width=width+getTextManager():MeasureStringX(UIFont.Small,segment.text) end
         assert(width<=45)
+    """)
+    check('stabilized non-limb fracture shows stabilization without rigid support warning',"""
+        local M=SurvivorMedicine;local H=M.HealthUI;local panel,p=SM_HEALTH_PANEL();local state=M.state(p)
+        for _,index in ipairs({6,7,8,9,10}) do
+            state.injuries={};local w=M.add(state,'fracture',index,1,0)
+            w.supported=true;w.supportType='SurvivorMedicine.StabilizationWrap';state.examined[w.id]=M.now()
+            local summary=H.compactSummary(panel,index,500);local text=''
+            for _,segment in ipairs(summary) do text=text..segment.text end
+            assert(not string.find(text,getText('UI_SM_CompactSupportNeeded'),1,true))
+            assert(string.find(text,getText('UI_SM_CompactStable'),1,true))
+            for _,row in ipairs(M.WoundSummary.compact(p,state,w)) do assert(not string.find(type(row)=='table' and row.text or row,getText('UI_SM_162'),1,true)) end
+        end
     """)
     check('heading tint follows effective bleeding severity without exposing unknown internal injury locations',"""
         local M=SurvivorMedicine;local H=M.HealthUI;local panel,p,w=SM_HEALTH_PANEL();local state=M.state(p)
@@ -851,7 +837,7 @@ def verify(J,Manager,run,root,mod):
         panel.smSettings.expanded[0]=true;panel:updateBodyPartList()
         local titles={};local actions={}
         for _,row in ipairs(H.content(panel,0,H.listWidth(panel.listbox))) do
-            if row.bullet and (row.text==M.woundLabel(s,a) or row.text==M.woundLabel(s,b)) then titles[row.id]=row.text end
+            if not row.bullet and (row.text==M.woundLabel(s,a) or row.text==M.woundLabel(s,b)) then titles[row.id]=row.text end
             if row.buttons then actions[row.id]=row end
         end
         assert(titles[a.id]~=titles[b.id] and actions[a.id] and actions[b.id])
@@ -1287,7 +1273,7 @@ def verify(J,Manager,run,root,mod):
         s.examined[deep.id]=0;s.examined[burn.id]=0;panel.smSettings.expanded[2]=true
         deep.dressing={kind='ordinary',clean=1,saturation=0,security=1}
         local visible={}
-        for _,row in ipairs(H.content(panel,2,400)) do if row.dressing then visible[row.id]=true end end
+        for _,row in ipairs(H.content(panel,2,400)) do if row.dressingInfo then visible[row.id]=true end end
         assert(visible[deep.id] and not visible[burn.id] and deep.dressing~=burn.dressing)
     """)
     check('Careful choices are last in the matching treatment group and cleaning requires exposed access',"""
@@ -1327,8 +1313,11 @@ def verify(J,Manager,run,root,mod):
         assert(bandage, 'bandage shortcut must remain visible')
         w.bleed=0;w.contamination=0;w.sterileUntil=0
         local shortcut=false
-        for _,row in ipairs(H.content(panel,w.part,300)) do if row.next=='cleanMenu' then shortcut=true end end
+        for _,row in ipairs(H.content(panel,w.part,300)) do if row.next=='disinfectMenu' and row.text==getText('UI_SM_112') then shortcut=true end end
         assert(shortcut and M.menuAvailable(s,w,'disinfect'))
+        local menu=H.quickTreatment(panel,w.id,'disinfectMenu');assert(menu)
+        local found={};for _,option in ipairs(SM_MENU_LEAVES(menu)) do found[option.args[2]]=true end
+        assert(found.disinfect and found.iodine and not found.wash and not found.clean)
     """)
     check('clean button opens applicable disinfection and irrigation or washing choices',"""
         local M=SurvivorMedicine;local H=M.HealthUI;local panel,p,w=SM_HEALTH_PANEL();local s=M.state(p)

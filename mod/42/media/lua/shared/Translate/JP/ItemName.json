@@ -11,5 +11,6 @@
   "SurvivorMedicine.ClinicManual": "野外医療マニュアル",
   "SurvivorMedicine.Sample": "未同定のカビ試料",
   "SurvivorMedicine.ProductionBatch": "抗生物質の培養バッチ",
-  "SurvivorMedicine.AssayKit": "培養検査キット"
+  "SurvivorMedicine.AssayKit": "培養検査キット",
+  "SurvivorMedicine.MedicalPackBack": "野外医療ポーチ"
 }

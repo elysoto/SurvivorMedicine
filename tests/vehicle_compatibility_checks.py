@@ -99,9 +99,11 @@ def verify(J,Manager,run,root,mod):
             assert(w and w.nativeFracture and M.T.eligible(state,w,'stabilize'))
             assert(M.T.stabilizationCount(w)==((index==8 or index==9) and 1 or 2))
             local priorXP=addXp;addXp=function() end
-            assert(M.T.apply(SM_N_PLAYER,state,w,'stabilize',1,{clean=1,dressingType='Base.RippedSheets'}))
+            M.patientByState[state]=SM_N_PLAYER
+            local medic={getPerkLevel=function() return 2 end}
+            assert(M.T.apply(medic,state,w,'stabilize',1,{clean=1,dressingType='Base.RippedSheets'}))
             addXp=priorXP
-            assert(M.Native.read(part,'isSplint') and math.abs(M.Native.read(part,'getSplintFactor')-.1)<.0001)
+            assert(M.Native.read(part,'isSplint') and math.abs(M.Native.read(part,'getSplintFactor')-.75)<.0001)
             M.syncNativeFractures(SM_N_PLAYER,state,M.now())
             assert(w.supported and w.supportType=='SurvivorMedicine.StabilizationWrap')
         end

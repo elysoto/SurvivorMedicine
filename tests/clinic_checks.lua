@@ -23,7 +23,7 @@ local function fixture()
             setName=function(self,n) self.name=n end,setCustomName=function() end,setTexture=function(self,t) self.texture=t end}
         function item:getFluidContainer()
             if self.id~='Base.Disinfectant' then return nil end
-            self.fluid=self.fluid or {amount=.5,contains=function(self,fluid) return fluid==Fluid.RubbingAlcohol end,
+            self.fluid=self.fluid or {amount=.5,contains=function(self,fluid) return fluid==Fluid.Alcohol end,
                 getAmount=function(self) return self.amount end,adjustAmount=function(self,a) self.amount=a end}
             return self.fluid
         end

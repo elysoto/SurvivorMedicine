@@ -171,6 +171,13 @@ function Mini:overSettings(x,y)
     local gx,gy,w,h=self:settingsRect()
     return self.hovering and not self.dragging and x>=gx and x<gx+w and y>=gy and y<gy+h
 end
+function Mini:closeRect()
+    return self.width-self.header+2,2,self.header-4,self.header-4
+end
+function Mini:overClose(x,y)
+    local gx,gy,w,h=self:closeRect()
+    return self.hovering and not self.dragging and x>=gx and x<gx+w and y>=gy and y<gy+h
+end
 function Mini:openSettings()
     self:hideInfo()
     local context=ISContextMenu.get(self.playerNum,self:getAbsoluteX()+2,self:getAbsoluteY()+self.header)
@@ -206,6 +213,9 @@ function Mini:onRightMouseDown(x,y) return true end
 
 function Mini:onMouseDown(x,y)
     self.treatmentPressed=nil
+    if self:overClose(x,y) then
+        self.closePressed=true;self:hideInfo();return true
+    end
     -- Handle the gear before header dragging, including when position-locked.
     if self:overSettings(x,y) then
         self.settingsPressed=true;self:hideInfo();return true
@@ -232,6 +242,11 @@ function Mini:onMouseMoveOutside(dx,dy)
     return false
 end
 function Mini:onMouseUp(x,y)
+    if self.closePressed then
+        self.closePressed=nil
+        if self:overClose(x,y) then self.settings.hidden=true;Mini.sync(self.character) end
+        return true
+    end
     if self.settingsPressed then
         self.settingsPressed=nil
         if self:overSettings(x,y) then self:openSettings() end
@@ -245,6 +260,7 @@ function Mini:onMouseUp(x,y)
     return true
 end
 function Mini:onMouseUpOutside(x,y)
+    if self.closePressed then self.closePressed=nil;return true end
     if self.settingsPressed then self.settingsPressed=nil;return true end
     if self.treatmentPressed~=nil then self.treatmentPressed=nil;return true end
     if not self.dragging then return false end
@@ -350,11 +366,15 @@ function Mini:prerender()
     -- 0% preserves a clear background without making injuries invisible.
     self.drawAlpha=1
     local a=self.drawAlpha
-    if backgroundAlpha>0 then self:drawRect(0,0,self.width,self.height,backgroundAlpha,.04,.05,.05) end
+    if backgroundAlpha>0 then self:drawRect(0,self.header,self.width,self.height-self.header,backgroundAlpha,.04,.05,.05) end
     if self.hovering or self.dragging then
         self:drawRect(0,0,self.width,self.header,.16*a,.04,.05,.05)
     end
     if self.hovering and not self.dragging then
+        local cx,cy,cw,ch=self:closeRect()
+        if self:overClose(self:getMouseX(),self:getMouseY()) then self:drawRect(cx,cy,cw,ch,.35*a,.22,.30,.29) end
+        self:drawTextureScaled(getTexture("media/ui/inventoryPanes/Button_Close.png"),cx+2,cy+2,cw-4,ch-4,
+            a,.9,.94,.92)
         local gx,gy,w,h=self:settingsRect()
         if self:overSettings(self:getMouseX(),self:getMouseY()) then
             self:drawRect(gx,gy,w,h,.35*a,.22,.30,.29)
@@ -390,10 +410,20 @@ function Mini:prerender()
     end
 end
 
+function Mini.toggle(player)
+    if not player or not player:isLocalPlayer() or not M.option("MiniHealth") then return end
+    local data=player:getModData()
+    data.SM_MiniHealthPreferences=data.SM_MiniHealthPreferences or {size="large",opacity=.6,locked=false}
+    local settings=data.SM_MiniHealthPreferences
+    settings.hidden=not settings.hidden
+    Mini.sync(player)
+end
+
 function Mini.sync(player)
     if not player:isLocalPlayer() then return end
     local index=player:getPlayerNum(); local panel=Mini.instances[index]
-    local wanted=M.enabled and M.option("MiniHealth") and not player:isDead()
+    local preferences=player:getModData().SM_MiniHealthPreferences
+    local wanted=M.enabled and M.option("MiniHealth") and not player:isDead() and not (preferences and preferences.hidden)
     if panel and (not wanted or panel.character~=player) then
         panel:hideInfo();panel:removeFromUIManager(); Mini.instances[index]=nil; panel=nil
     end

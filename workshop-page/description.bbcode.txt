@@ -25,10 +25,10 @@ Clean/disinfect wounds, remove fragments, drain abscesses, remove dead tissue an
 
 [h2]Field Medical Pack[/h2]
 [list]
-[*]Capacity 8, weight 0.1, 60% weight reduction.
+[*]Capacity 4, weight 0.1, 90% weight reduction.
 [*][b]25% faster Quick care[/b] after skill bonuses when all supplies and tools are in one carried pack. Bonuses do not stack.
 [*]A nested pack is taken out and returned after treatment. Tools and partially used supplies remain inside; if it cannot be returned, it stays in your inventory.
-[*]Craft at a surface with two clean ripped sheets, one thread use and a reusable needle.
+[*]Find with First Aid Kits or craft with a clean ripped sheet, four leather strips, three thread uses, a needle and scissors. Requires Tailoring 1.
 [*]No speed bonus for Careful care, examination, direct pressure or removal.
 [/list]
 

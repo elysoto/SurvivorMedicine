@@ -29,7 +29,7 @@ function C.plan(player,target,key,snapshot)
         for n=1,count do
             local found
             for _,item in ipairs(items) do
-                if item~=target and not used[item] and item:getFullType()==id and (id~="SurvivorMedicine.AssayKit" or item:getCurrentUses()>0) and (id~="Base.EmptyJar" or not item:getFluidContainer() or item:getFluidContainer():getAmount()<.0001) and (id~="Base.Disinfectant" or (item:getFluidContainer() and item:getFluidContainer():contains(Fluid.RubbingAlcohol) and item:getFluidContainer():getAmount()>=.05)) then found=item; break end
+                if item~=target and not used[item] and item:getFullType()==id and (id~="SurvivorMedicine.AssayKit" or item:getCurrentUses()>0) and (id~="Base.EmptyJar" or not item:getFluidContainer() or item:getFluidContainer():getAmount()<.0001) and (id~="Base.Disinfectant" or (item:getFluidContainer() and item:getFluidContainer():contains(Fluid.Alcohol) and item:getFluidContainer():getAmount()>=.05)) then found=item; break end
             end
             if not found then return false end
             used[found]=true; plan[#plan+1]={item=found,consume=consume,group=id=="SurvivorMedicine.AssayKit" and "assay" or ((id=="Base.Disinfectant" or id=="Base.Soap2") and "fluid" or "supply")}

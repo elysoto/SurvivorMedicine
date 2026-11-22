@@ -32,6 +32,17 @@ def verify(J,Manager,run,root,mod):
     run(text,'shipping mini health panel')
     run((root/'tests/mini_health_fixture.lua').read_text(encoding='utf-8'),'mini health UI boundaries')
     run('SM_MINI_OLD_XP=addXp; addXp=function() end','detach mini XP')
+    run("""
+        local M=SurvivorMedicine;local Mini=M.MiniHealth
+        local p=SM_UI_PLAYER('cut');p.isLocalPlayer=function() return true end
+        local option,sync=M.option,Mini.sync;M.option=function(key) return true end
+        local calls=0;Mini.sync=function(player) assert(player==p);calls=calls+1 end
+        local panel=Mini:new(p);panel.hovering=true
+        local x,y,w,h=panel:closeRect();panel:onMouseDown(x+w/2,y+h/2);panel:onMouseUp(x+w/2,y+h/2)
+        assert(p:getModData().SM_MiniHealthPreferences.hidden==true and calls==1)
+        Mini.toggle(p);assert(p:getModData().SM_MiniHealthPreferences.hidden==false and calls==2)
+        M.option=option;Mini.sync=sync
+    """,'mini close and reopen controls preserve character preference')
     rows=run('return SM_MINI_CHECKS()','mini health checks')[1]
     checks=[]
     for i in range(1,rows.len()+1):

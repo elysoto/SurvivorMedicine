@@ -198,7 +198,11 @@ function M.step(state,minutes,env)
     end
     -- Each wound's dressing soils, absorbs blood and loosens independently.
     for dressing,entry in pairs(dressings) do
-        dressing.clean=M.clamp(dressing.clean-minutes/1440,0,1)
+        -- A fresh dressing reaches the dirty threshold (.5) after three days
+        -- at rest, or one day of sustained strenuous activity. Saturation is
+        -- tracked separately and never adds dirt merely because of bleeding.
+        local soilRate=env.strain and 3 or 1
+        dressing.clean=M.clamp(dressing.clean-minutes*soilRate/8640,0,1)
         dressing.saturation=M.clamp(dressing.saturation+entry.rate*minutes/(12*M.dressingCapacity(dressing)),0,1)
         if entry.active then dressing.security=M.clamp(dressing.security-minutes/1800,0,1) end
     end

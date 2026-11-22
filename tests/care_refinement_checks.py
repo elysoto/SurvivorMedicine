@@ -60,7 +60,7 @@ def verify(J,Manager,run,root,mod):
     """)
     check('irrigation rejects disinfectant whose contents change after planning without spending supplies',"""
         local M=SurvivorMedicine;local p,c,list,s=SM_CARE_fixture();local w=M.add(s,'deep',0,1,0)
-        w.contamination=.6;local item,f=SM_CARE_fluid(c,Fluid.RubbingAlcohol,1);item.id='Base.Disinfectant'
+        w.contamination=.6;local item,f=SM_CARE_fluid(c,Fluid.Alcohol,1);item.id='Base.Disinfectant'
         c:AddItem('Base.Bandage')
         local ok,_,plan=M.T.check(p,s,w,'clean',false);assert(ok)
         function f:contains(kind) return kind==Fluid.Water end
@@ -71,11 +71,11 @@ def verify(J,Manager,run,root,mod):
         local M=SurvivorMedicine;local p,c,list,s=SM_CARE_fixture();local w=M.add(s,'deep',0,1,0)
         w.contamination=.8;w.irrigationNeeded=true
         local bottle,f=SM_CARE_fluid(c,Fluid.Water,1);local soap=SM_CARE_drainable(c,'Base.Soap2',3)
-        c:AddItem('Base.Bandage')
-        local ok,_,plan=M.T.check(p,s,w,'clean',false);assert(ok and #plan==3)
+        local bandage=c:AddItem('Base.Bandage')
+        local ok,_,plan=M.T.check(p,s,w,'clean',false);assert(ok and #plan==2)
         f.purity=.5;assert(not M.T.finish(p,s,w,'clean',.8,plan) and f.amount==1 and soap.left==3)
         f.purity=1;assert(M.T.finish(p,s,w,'clean',.8,plan))
-        assert(math.abs(f.amount-.75)<.001 and soap.left==2 and c:contains(bottle))
+        assert(math.abs(f.amount-.75)<.001 and soap.left==2 and c:contains(bottle) and c:contains(bandage))
         assert(not M.Care.needsCleaning(w) and (w.sterileUntil or 0)<=M.now())
         w.contamination=.8;w.irrigationNeeded=true;c:AddItem('Base.Bandage');soap.left=0
         assert(not M.T.check(p,s,w,'clean',false))

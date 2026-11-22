@@ -433,6 +433,28 @@ function SM_UI_CHECKS()
         assert(burn>ordinary*2.2 and burn<ordinary*2.8,'burn scalpel should be about 2.5 times larger')
         a:forceStop()
     end)
+    test('moving timing bar is centered at three quarters of its former width',function()
+        local p,w=SM_UI_PLAYER('cut');local a=SM_UI_ACTION(p,w,'close',true)
+        local field=a.game.field;local logic=a.game.logic
+        logic.phase='tension';logic.tension=.5;SM_UI_COMMANDS={};field:tension(logic)
+        local bar=SM_UI_COMMANDS[1]
+        assert(bar.kind=='rect' and math.abs(bar.w-field.width*.48)<.001)
+        assert(math.abs((bar.x-field:getAbsoluteX())-field.width*.26)<.001)
+        a:forceStop()
+    end)
+    test('stitch zoom keeps the wound registered to the body artwork',function()
+        local p,w=SM_UI_PLAYER('cut');local a=SM_UI_ACTION(p,w,'close',true)
+        local f=a.game.field;local wound=f:controlView();local body=f.sutureBodyCamera
+        assert(body and wound and body.scale>1)
+        for _,q in ipairs(a.game.logic.points) do
+            local bodyX=(.5+(q.x-.5)*.5-body.x)*body.scale+.5
+            local bodyY=(.5+(q.y-.5)*.5-body.y)*body.scale+.43
+            local woundX=(q.x-wound.x)*wound.scale+.5
+            local woundY=(q.y-wound.y)*wound.scale+.43
+            assert(math.abs(bodyX-woundX)<.00001 and math.abs(bodyY-woundY)<.00001)
+        end
+        a:forceStop()
+    end)
     test('pausing releases the held tool without scoring or discarding saved work',function()
         local p,w=SM_UI_PLAYER('cut')
         local a=SM_UI_ACTION(p,w,'close',true)

@@ -1,5 +1,10 @@
 SurvivorMedicine = SurvivorMedicine or {}
 local M = SurvivorMedicine
+function M.isMedicalPack(item)
+    if not item then return false end
+    local id=item:getFullType()
+    return id=="SurvivorMedicine.MedicalPack" or id=="SurvivorMedicine.MedicalPackBack"
+end
 M.version = 2
 M.runtime = M.runtime or {}
 M.patientByState=setmetatable({},{__mode="k"})

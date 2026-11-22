@@ -59,7 +59,7 @@ T.defs={
     tourniquet={label=getText("UI_SM_043"),seconds=10,materials={{"dressing",2}}},
     remove={label=getText("UI_SM_349"),seconds=5},
     release={label=getText("UI_SM_345"),seconds=5},
-    clean={label=getText("UI_SM_213"),seconds=25,materials={{"fluid",1},{"dressing",1}}},
+    clean={label=getText("UI_SM_213"),seconds=25,materials={{"fluid",1}}},
     support={label=getText("UI_SM_441"),seconds=65,materials={{"dressing",2},{"support",1}}},
     stabilize={label=getText("UI_SM_Stabilize"),seconds=15,materials={{"dressing",1}}},
     unsupport={label=getText("UI_SM_355"),seconds=8},
@@ -112,7 +112,7 @@ end
 function T.packForPlan(player,plan)
     if not plan or #plan==0 then return nil end
     for _,pack in ipairs(T.inventory(player:getInventory())) do
-        if pack:getFullType()=="SurvivorMedicine.MedicalPack" then
+        if M.isMedicalPack(pack) then
             local _,present=packContents(pack);local complete=true
             for _,entry in ipairs(plan) do
                 if not present[entry.item] then complete=false;break end
@@ -145,7 +145,7 @@ function T.plan(player,key,work,preferred,items,material,wound)
         -- Use the same supplies that earn the timing bonus. An explicit native
         -- selection must stay in this pack; separate packs never pool a bonus.
         for _,pack in ipairs(T.inventory(player:getInventory())) do
-            if pack:getFullType()=="SurvivorMedicine.MedicalPack" then
+            if M.isMedicalPack(pack) then
                 local contents,present=packContents(pack)
                 if not preferred or present[preferred] then
                     -- Explicit items prevent recursively searching for packs.
@@ -372,7 +372,7 @@ local function indicated(state,w,key)
     end
     if key=="uncast" then return w.supported and w.supportType=="SurvivorMedicine.CastKit",getText("UI_SM_266") end
     if key=="stabilize" then return w.kind=="fracture" and not w.supported,getText("UI_SM_371") end
-    if key=="support" then return def.orthopedic and (not w.supported or w.supportType=="SurvivorMedicine.StabilizationWrap"),getText("UI_SM_371") end
+    if key=="support" then return def.orthopedic and (w.kind~="fracture" or M.limb(w.part)) and (not w.supported or w.supportType=="SurvivorMedicine.StabilizationWrap"),getText("UI_SM_371") end
     if key=="unsupport" then return w.supported==true and w.supportType~="SurvivorMedicine.CastKit",getText("UI_SM_280") end
     if key=="warm" then return w.kind=="frostbite" and not w.protected,getText("UI_SM_283") end
     if key=="reduce" then return w.kind=="dislocation" and M.P.jointForPart[w.part]~=nil and not w.reduced,getText("UI_SM_284") end
@@ -707,7 +707,7 @@ function T.apply(player,state,w,key,quality,meta)
         local part=patient:getBodyDamage():getBodyParts():get(w.part)
         -- At .1 vanilla heals at its untreated rate: lower positive factors
         -- perversely make a supported fracture heal more slowly than untreated.
-        local factor=key=="stabilize" and .1 or (key=="sling" and .1 or (.25+player:getPerkLevel(Perks.Doctor)/4))
+        local factor=(key=="sling" or (key=="stabilize" and M.limb(w.part))) and .1 or (.25+player:getPerkLevel(Perks.Doctor)/4)
         if key=="cast" and priorSplintFactor then factor=priorSplintFactor*2 end
         part:setSplint(true,factor)
         -- Vanilla and other mods inspect the native item identity. The

@@ -62,7 +62,7 @@
   "UI_SM_075": "석고 고정 키트",
   "UI_SM_076": "깨끗함",
   "UI_SM_080": "먼저 상처를 봉합하세요",
-  "UI_SM_081": "상처 봉합",
+  "UI_SM_081": "봉합",
   "UI_SM_082": "미니 건강창 접기",
   "UI_SM_083": "곰팡이 표본 채집",
   "UI_SM_084": "집락 분리",
@@ -434,7 +434,7 @@
   "UI_SM_524": "있음(제거를 미룰 수 있음)",
   "UI_SM_Blood": "혈액",
   "UI_SM_Health": "건강",
-  "UI_SM_Improving": "호전 중",
+  "UI_SM_Improving": "진행 중",
   "UI_SM_Early": "초기",
   "UI_SM_Worsening": "악화 중",
   "UI_SM_Inflamed": "염증 있음",
@@ -491,7 +491,7 @@
   "UI_SM_SummaryLess": "간략히 보기",
   "UI_SM_SummarySoaked": "흠뻑 젖음",
   "UI_SM_SummaryForeign": "이물질",
-  "UI_SM_SummaryHealingWell": "잘 아물고 있음",
+  "UI_SM_SummaryHealingWell": "회복: 후기",
   "UI_SM_SummaryReopened": "상처가 다시 벌어짐",
   "UI_SM_SummaryStitches": "봉합 확인 필요",
   "UI_SM_SummaryNumb": "감각 저하",
@@ -512,7 +512,7 @@
   "UI_SM_MenuIrrigate": "상처 관류",
   "UI_SM_Carefully_clean": "신중하게 상처 관류",
   "UI_SM_Carefully_dress": "신중하게 최종 드레싱",
-  "UI_SM_Carefully_close": "신중하게 상처 봉합",
+  "UI_SM_Carefully_close": "신중하게 봉합",
   "UI_SM_Carefully_extract": "신중하게 이물질 제거",
   "UI_SM_Carefully_control": "신중하게 지혈",
   "UI_SM_Carefully_explore": "신중하게 상처 탐색",
@@ -740,5 +740,6 @@
   "UI_SM_Stabilize": "고정",
   "UI_SM_Stabilized": "고정됨",
   "UI_SM_Action_stabilize": "천으로 골절 부위를 고정합니다. 기본 고정은 골절 피해를 막지만 회복과 움직임에는 거의 도움이 되지 않습니다.",
-  "UI_SM_Help_stabilize": "천으로 골절 부위를 고정합니다. 기본 고정은 골절 피해를 막지만 회복과 움직임에는 거의 도움이 되지 않습니다."
+  "UI_SM_Help_stabilize": "천으로 골절 부위를 고정합니다. 기본 고정은 골절 피해를 막지만 회복과 움직임에는 거의 도움이 되지 않습니다.",
+  "UI_SM_ToggleMiniHealth": "Mini Health 표시 / 숨기기"
 }

@@ -131,21 +131,19 @@ opens carried medicines; it is not a second health or surgery window.
 
 Injured regions expand into wound details. Typical order:
 
-- Wound name.
-- Bleeding: Light, Moderate, Heavy or Extreme, when present.
-- Known wound findings and active Antiseptic protection.
-- Bandaged >, when a dressing is present.
+- Wound name as a heading.
+- Indented wound findings, bleeding, healing and active Antiseptic protection.
+- Bandage condition (Clean or Dirty, plus Saturated or Loose when applicable).
 - Available treatment buttons.
 
-Bandaged expands its type and condition. Dirty, Saturated and Loose stay inside
-that disclosure. A serviceable dressing and active Antiseptic are light green;
-compromised dressings and infection warnings are amber; bleeding uses shades of
-red; foreign material is lavender. Green means treatment/protection is present,
-not that the injury is healed. Mild Inflamed status is nested under a dressing;
-Infection, Spreading infection and Abscess remain visible when diagnosed.
+A serviceable dressing and active Antiseptic are light green; compromised
+dressings and infection warnings are amber; bleeding uses shades of red; foreign
+material is lavender. Green means treatment/protection is present, not that the
+injury is healed. Inflammation and infection findings stay with their wound; the
+body-part tooltip also identifies the dressing type.
 
-Antiseptic belongs to the wound and remains above Bandaged when that disclosure
-is closed. Its remaining duration is not printed in the status list. Foreign
+Antiseptic belongs to the wound. Its remaining duration is not printed in the
+status list. Foreign
 material and Unknown are short labels. New wounds do not display a default
 Healing phase; recovery text appears after meaningful healing. There are no
 Treatment Needed, completed-stage or interrupted-stage summary lines.
@@ -301,8 +299,10 @@ removal steps and their tools. Vessel-control dressings and abscess packing
 are removed automatically before a selected subsequent invasive/irrigation step.
 
 
-Dirty dressings increase contamination risk. Saturation above 80% and looseness
-reduce available bleeding-control capacity; neither can make bleeding worse than
+Dirty dressings increase contamination risk. A fully clean dressing reaches the dirty
+threshold after about three days at rest, or one day of sustained strenuous activity.
+Saturation tracks blood separately and does not itself make the dressing dirty.
+Saturation above 80% and looseness reduce available bleeding-control capacity; neither can make bleeding worse than
 leaving the wound uncovered or erase an established clot. Saturation follows
 actual blood flow, and exertion loosens dressings during early recovery.
 
@@ -319,7 +319,8 @@ IDs and regional devices through the existing snapshot/save protocol.
 Clean wound groups Wash, Irrigate and Disinfect. Washing with water or soap is
 for scratches, abrasions and lacerations. Deep punctures, bites, gunshots,
 avulsions and opened cavities use irrigation, with automatic and Careful choices.
-Burns have a Clean burn action. Surface washing spends 0.25 L clean carried
+Burns have a Clean burn action. Irrigation and burn cleaning use fluid but do
+not consume or apply a dressing. Surface washing spends 0.25 L clean carried
 water and, when selected, one soap use. Herbal applications have their own
 Apply poultice menu.
 
@@ -514,10 +515,13 @@ Removing stitches/preparing for rework requires a retained scalpel, scissors
 or small knife (Small Knife, Paring Knife or Pocket Knife), without consuming
 dressings. These tools use the usual washing/disinfection and contact rules.
 
-The reusable Field Medical Pack has capacity 8, weight 0.1 and 60% weight reduction.
-Craft it at a suitable surface with two clean ripped sheets, one thread use
-and a reusable standard needle. No skill or manual is required. The pack is
-craft-only and works as a normal container; there is no sealing mechanic.
+The reusable Field Medical Pack has capacity 4, weight 0.1 and 90% weight reduction.
+Wear it at the front or back waist using the standard fanny-pack slots.
+Find it in locations that can contain First Aid Kits, sometimes with a few supplies.
+Craft it at a suitable surface with one clean ripped sheet, four leather strips,
+three thread uses, a reusable needle and reusable scissors. Tailoring 1 is required; no manual is needed.
+It accepts medical items and usable treatment supplies, and has no sealing mechanic.
+Items already inside remain there even if they would not pass the filter.
 Quick wound treatments take 25% less time when all currently required supplies
 and tools are together in one Field Medical Pack carried by the treating character.
 Complete packs are preferred when selecting supplies; an explicitly selected

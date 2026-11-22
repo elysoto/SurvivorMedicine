@@ -63,6 +63,8 @@ def verify(J,jpype,Manager,run,root,mod):
     assert loaded_needle_inputs.keys()==needle_inputs
     sm.ParseScript(J('zombie.scripting.ScriptLoadMode').Init,(mod/'42/media/scripts/SurvivorMedicine_Supplies.txt').read_text(encoding='utf-8'))
     module=sm.getModule('SurvivorMedicine')
+    filter_source=(mod/'42/media/lua/shared/SurvivorMedicine/PackFilter.lua').read_text(encoding='utf-8')
+    run(filter_source.replace('local M=require "SurvivorMedicine/Treatments"','local M=SurvivorMedicine'), 'medical pack filter')
     rootblock=J('zombie.scripting.ScriptParser').parse((mod/'42/media/scripts/SurvivorMedicine_Supplies.txt').read_text(encoding='utf-8'))
     for block in rootblock.children.get(0).children:
         kind=str(block.type)
@@ -104,10 +106,13 @@ def verify(J,jpype,Manager,run,root,mod):
                     'forged tweezers excluded from native sterilization'
                 checks.append({'name':'native sterilization recipe accepts and retains forged tweezers','passed':True})
             if name=='SM_MakeMedicalPack':
-                assert script.getInputs().get(0).getIntAmount()==2
-                assert script.getInputs().get(1).getIntAmount()==1
-                assert not script.getInputs().get(1).isItemCount()
-                checks.append({'name':'native medical pack recipe requires two sheets and one thread use','passed':True})
+                assert script.getInputs().get(0).getIntAmount()==1
+                assert script.getInputs().get(1).getIntAmount()==4
+                assert script.getInputs().get(2).getIntAmount()==3 and not script.getInputs().get(2).isItemCount()
+                assert script.getInputs().get(3).isKeep() and script.getInputs().get(4).isKeep()
+                assert script.getRequiredSkillCount()==1 and script.getRequiredSkill(0).getLevel()==1
+                assert str(script.getRequiredSkill(0).getPerk().getId()).lower()=='tailoring'
+                checks.append({'name':'medical pack recipe requires fabric, leather and thread and retains needle and scissors','passed':True})
             if name=='SM_TestCulture':
                 assay=script.getInputs().get(1)
                 assert not assay.isItemCount() and assay.getIntAmount()==1
@@ -121,10 +126,26 @@ def verify(J,jpype,Manager,run,root,mod):
             script.setRegistry_id(jpype.JShort(80+len(checks)))
             instance=J("zombie.inventory.InventoryItemFactory").CreateItem("SurvivorMedicine."+name)
             assert instance is not None,name
-            if name=='MedicalPack':
+            if name in ('MedicalPack','MedicalPackBack'):
                 assert instance.getClass().getSimpleName()=='InventoryContainer'
-                assert instance.getCapacity()==8 and instance.getWeightReduction()==60
+                assert str(script.primaryAnimMask)=='HoldingBagRight' and str(script.secondaryAnimMask)=='HoldingBagLeft'
+                assert instance.getCapacity()==4 and instance.getWeightReduction()==90
+                assert len(list(script.getClothingItemExtra()))==1
+                expected='SurvivorMedicine.MedicalPackBack' if name=='MedicalPack' else 'SurvivorMedicine.MedicalPack'
+                assert str(script.getClothingItemExtra().get(0))==expected
                 assert abs(instance.getActualWeight()-.1)<1e-6
+                inner=instance.getInventory()
+                assert str(inner.getAcceptItemFunction())=='SurvivorMedicine.PackFilter.accept'
+                needle=loaded_needle_inputs['Needle'].InstanceItem(None,True)
+                paperclip=loaded_needle_inputs['Paperclip'].InstanceItem(None,True)
+                assert inner.isItemAllowed(needle) and not inner.isItemAllowed(paperclip)
+                iodine=J('zombie.inventory.InventoryItemFactory').CreateItem('SurvivorMedicine.Iodine')
+                assert iodine is not None and inner.isItemAllowed(iodine)
+                modded=J('zombie.scripting.objects.Item')();modded.setModule(module)
+                modded.Load('ExternalMedicalProbe','item ExternalMedicalProbe { ItemType = base:normal, Medical = true, }')
+                assert inner.isItemAllowed(modded.InstanceItem(None,True))
+                assert not inner.isItemAllowed(instance)
+                checks.append({'name':'native pack accepts medical supplies and treatment tools but rejects unrelated items and nested packs','passed':True})
             if name=='Sample':
                 Manager.env.rawset('SM_NATIVE_SAMPLE',instance)
                 run("local items=ArrayList.new(); items:add(SM_NATIVE_SAMPLE); SurvivorMedicine.initForageSamples(nil,nil,nil,items)",'native foraging spawn initialization')

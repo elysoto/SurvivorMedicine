@@ -29,7 +29,7 @@ assert(not M.bandageView(s,0).bandaged)
 local cutRate=M.bleedRate(cut,false,s);local scratchRate=M.bleedRate(scratch,false,s)
 assert(close(scratchRate,math.max(0,M.unclottedBleed(scratch)-M.clotCapacity(scratch))))
 M.step(s,1,{now=6,strain=false,cold=false,thirst=0,random=function() return 1 end})
-assert(close(dressing.clean,.9-1/1440) and close(dressing.saturation,cutRate/12))
+assert(close(dressing.clean,.9-1/8640) and close(dressing.saturation,cutRate/12))
 local legacy={injuries={{kind='cut',part=0,bleed=.15,dressing=dressing},
  {kind='scratch',part=0,bleed=.025,dressing=dressing}},dressings={[0]=dressing}}
 M.bindDressings(legacy)

@@ -11,5 +11,6 @@
   "SurvivorMedicine.ClinicManual": "Manual de medicina de campo",
   "SurvivorMedicine.Sample": "Muestra de moho sin identificar",
   "SurvivorMedicine.ProductionBatch": "Lote de cultivo de antibiótico",
-  "SurvivorMedicine.AssayKit": "Kit de análisis de cultivos"
+  "SurvivorMedicine.AssayKit": "Kit de análisis de cultivos",
+  "SurvivorMedicine.MedicalPackBack": "Bolsa médica de campo"
 }

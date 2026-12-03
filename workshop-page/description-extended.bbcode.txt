@@ -56,7 +56,7 @@ Infection can progress to abscesses, dead tissue and sepsis. Antibiotics help, b
 
 [h2]Making antibiotics[/h2]
 At a crafting surface.
-[list][*]Study the Field Medicine Manual.
+[list][*]Read the Field Medicine Manual.
 [*]Collect spoiled-produce mold with an empty jar, forage a sample or find a rare starter. Whole spoiled oranges, lemons and watermelons improve the odds.
 [*]Prepare with yeast, two sugars, 0.05 L rubbing alcohol, a jar and clean sheet. Samples are consumed; starters reusable.
 [*]Grow 24 hours carried or in tracked, loaded storage; no unloaded catch-up.

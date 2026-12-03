@@ -54,6 +54,7 @@ test('production uses ordinary accessible crafting surfaces and learned knowledg
     local p,s,c,surface=fixture()
     surface(false); assert(not M.Clinic.check(p,s,'culture')); surface(true)
     M.state(p).clinicKnowledge=nil; assert(not M.Clinic.check(p,s,'culture'))
+    p:learnRecipe('SM_PrepareCulture'); assert(M.Clinic.check(p,s,'culture'))
     M.state(p).clinicKnowledge=true; assert(M.Clinic.check(p,s,'culture'))
 end)
 test('Quick production commits once after B42 perform-before-complete ordering',function()

@@ -55,7 +55,7 @@ T.defs={
     adhesive={label=getItemName("Base.Bandaid"),seconds=5,materials={{"adhesive",1}}},
     ordinary={label=getText("UI_SM_044"),seconds=5,materials={{"dressing",1}}},
     pressure={label=getText("UI_SM_046"),seconds=12,materials={{"dressing",2}}},
-    packing={label=getText("UI_SM_301"),seconds=25,materials={{"dressing",2}},tool="forceps"},
+    packing={label=getText("UI_SM_301"),seconds=25,materials={{"dressing",3}},tool="forceps"},
     tourniquet={label=getText("UI_SM_043"),seconds=10,materials={{"dressing",2}}},
     remove={label=getText("UI_SM_349"),seconds=5},
     release={label=getText("UI_SM_345"),seconds=5},

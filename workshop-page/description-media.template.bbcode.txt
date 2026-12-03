@@ -61,7 +61,7 @@ Infection can cause abscesses, dead tissue and sepsis. Antibiotics help but infe
 
 [h2]Making antibiotics[/h2]
 At a crafting surface.
-[list][*]Study the Field Medicine Manual.
+[list][*]Read the Field Medicine Manual.
 [*]Collect mold from spoiled fruit, forage a sample or find a rare starter. Oranges, lemons and watermelons improve the odds.
 [*]Prepare with yeast, sugar, rubbing alcohol, a jar and clean sheet. Starters are reusable.
 [*]Grow for 24 hours while carried or in loaded storage.

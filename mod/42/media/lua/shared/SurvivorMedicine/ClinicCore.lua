@@ -81,7 +81,12 @@ function C.check(player,target,key,snapshot)
         if not surface then return false,getText("UI_SM_366") end
     end
     local batch=target:getModData().SM_Batch
-    if C.surfaceKeys[key] and key~="sterilize" and not M.state(player).clinicKnowledge then return false,getText("UI_SM_438") end
+    if C.surfaceKeys[key] and key~="sterilize" and not M.state(player).clinicKnowledge then
+        local known=player:getKnownRecipes()
+        if not known or not known:contains("SM_PrepareCulture") then
+            return false,getText("UI_SM_438")
+        end
+    end
     if key=="collect" and not M.Lab.produce(target) then return false,getText("UI_SM_373") end
     if key=="culture" then
         local id=target:getFullType()

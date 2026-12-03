@@ -124,7 +124,6 @@ function C.menu(context,player,item)
         keys={"wash","disinfect","sterilize"}
         context:addOption(getText("UI_SM_316")..M.preparationName(M.S.condition(item).state)).notAvailable=true
     elseif M.Lab.produce(item) then keys={"collect"}
-    elseif id=="SurvivorMedicine.ClinicManual" then keys={"study"}
     elseif id=="SurvivorMedicine.Sample" then keys={"culture","discard"}
     elseif id=="SurvivorMedicine.Culture" then keys={"culture"}
     elseif batch then

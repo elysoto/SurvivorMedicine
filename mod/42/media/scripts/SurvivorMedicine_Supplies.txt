@@ -12,7 +12,7 @@ module SurvivorMedicine
     item MedicalPackBack { DisplayName = Field Medical Pack, ItemType = base:container, Weight = 0.1, Icon = SM_MedicalPack, Capacity = 4, WeightReduction = 90, AcceptItemFunction = SurvivorMedicine.PackFilter.accept, BodyLocation = base:fannypackback, CanBeEquipped = base:fannypackback, ClothingItem = SM_FieldPackBack, ClothingItemExtra = SurvivorMedicine.MedicalPack, ClothingItemExtraOption = FannyPack_WearFront, ClothingExtraSubmenu = FannyPack_WearBack, EquipSound = EquipFannyPack, primaryAnimMask = HoldingBagRight, secondaryAnimMask = HoldingBagLeft, WorldStaticModel = SM_MedicalPack, StaticModel = SM_MedicalPack, }
 
     item Culture { DisplayName = Antibiotic Starter Culture, ItemType = base:normal, Weight = 0.1, Icon = SM_Culture, Medical = true, WorldStaticModel = SM_Culture, StaticModel = SM_Culture, }
-    item ClinicManual { DisplayName = Field Medicine Manual, ItemType = base:normal, Weight = 0.2, Icon = SM_ClinicManual, WorldStaticModel = SM_ClinicManual, StaticModel = SM_ClinicManual, }
+    item ClinicManual { DisplayName = Field Medicine Manual, DisplayCategory = RecipeResource, ItemType = base:literature, Weight = 0.2, Icon = SM_ClinicManual, WorldStaticModel = SM_ClinicManual, StaticModel = SM_ClinicManual, LearnedRecipes = SM_PrepareCulture;SM_ProcessCulture;SM_TestCulture;SM_BackupStarter;SM_PackageAntibiotics, }
 
     craftRecipe SM_MakePaperclipNeedle
     {

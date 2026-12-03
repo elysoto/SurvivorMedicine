@@ -37,6 +37,14 @@ end
 local function counts(list)
  local out={};for _,item in ipairs(list) do local id=item:getFullType();out[id]=(out[id] or 0)+1 end;return out
 end
+test('packing requires three dressings and retains the forceps',function()
+ local p,s,w,c,list=fixture({'Base.Bandage','Base.RippedSheets','Base.Tweezers'})
+ assert(not T.plan(p,'packing'))
+ c:AddItem('Base.RippedSheets')
+ local d=apply(p,s,w,'packing')
+ assert(d.materials['Base.Bandage']==1 and d.materials['Base.RippedSheets']==2)
+ assert(#list==1 and list[1]:getFullType()=='Base.Tweezers')
+end)
 test('fracture stabilization requires one small-part cloth or two large-part cloths',function()
  local p,s,w,c,list=fixture({'Base.RippedSheets'},'fracture')
  w.part=0
@@ -119,7 +127,7 @@ test('prepared pads add absorbency but disposable dressings, adhesives and packi
  local p,s,w,c,list=fixture({'SurvivorMedicine.PressurePad','Base.RippedSheets'});local d=apply(p,s,w,'pressure')
  assert(d.capacity==3 and d.security==1)
  assert(T.finish(p,s,w,'remove',1,{}));assert(#list==1 and list[1]:getFullType()=='Base.RippedSheetsDirty')
- for _,case in ipairs({{'adhesive',{'Base.Bandaid'}},{'ordinary',{'SurvivorMedicine.BurnDressing'}},{'packing',{'Base.Bandage','Base.RippedSheets','Base.Tweezers'}}}) do
+ for _,case in ipairs({{'adhesive',{'Base.Bandaid'}},{'ordinary',{'SurvivorMedicine.BurnDressing'}},{'packing',{'Base.Bandage','Base.RippedSheets','Base.RippedSheets','Base.Tweezers'}}}) do
   p,s,w,c,list=fixture(case[2]);apply(p,s,w,case[1]);assert(T.finish(p,s,w,'remove',1,{}))
   if case[1]=='packing' then assert(#list==1 and list[1]:getFullType()=='Base.Tweezers') else assert(#list==0) end
  end

@@ -415,7 +415,6 @@ can be configured from 0 to 10; 0 disables that individual requirement.
 | Suturing | 2 |
 | Abscess drainage | 3 |
 | Debridement | 3 |
-| Surgical bleeding control | 3 |
 | Tissue repair | 4 |
 
 Examination, bandages, pressure bandages, direct pressure, tourniquets,
@@ -464,7 +463,7 @@ checkpoints. Switching unfinished work to
 Quick completes only the remaining portion. Native completion callbacks cannot
 double-apply treatment or spend another set of supplies.
 
-Careful games cover bleeding control, extraction,
+Careful games cover extraction,
 debridement, tissue repair, closure, irrigation, abscess drainage, reduction,
 fracture alignment, colony isolation and batch assay. Careful debridement
 uses region-specific illustrations: trace tissue edges in any order, and shared
@@ -473,8 +472,8 @@ causes pain and light bleeding. Instruments,
 wound profiles, stitch locations and orthopedic scenes match the procedure.
 Joint reduction has shoulder, elbow, wrist, hip, knee and ankle variants.
 Extraction uses a layered cutaway and a dashed channel for controlled insertion
-and withdrawal. Bleeding control reuses one regular or forged
-forceps and secures each vessel with a stitch. Suturing draws thread and the
+and withdrawal. Tissue repair first secures a bleeding vessel when needed,
+using regular or forged forceps, then repairs the deeper tissue. Suturing draws thread and the
 actual needle type. Completed physical work accumulates visibly.
 
 ## Medicines and supply preparation
@@ -629,10 +628,11 @@ With TheOnlyCurePlus active, use its wearable tourniquets: Survivor Medicine's
 Apply Tourniquet options are hidden and custom applications are blocked by the
 shared treatment checks. Existing custom tourniquets remain removable. TOC's
 devices count for its surgery safety checks and our bleeding model.
-Without TheOnlyCurePlus, our tourniquets accept two dressing pieces, one loose
-belt (including a rope belt), leash or rope, or five uses of twine. Twine uses
-can come from multiple bundles; unused twine stays in its container. Equipped
-belts must be removed first. These alternatives do not alter TOC's recipes.
+Without TheOnlyCurePlus, an improvised tourniquet uses one rag, bandage or loose
+belt and a suitable windlass. The windlass is committed while the tourniquet is
+applied and returned on release, preserving its condition, custom name, favorite
+flag and mod data. Equipped items must be removed first. This does not alter
+TOC's recipes.
 
 - The Only Cure+ retains surgery outcomes, Knox cure windows, anatomical limb
   loss, cicatrization/prosthesis eligibility, prostheses, adaptation, shock,
@@ -791,10 +791,9 @@ All Careful procedures use the visible instrument position for scoring. Continuo
 | Procedure | Controls and quality |
 |---|---|
 | Suturing | Place the needle accurately, follow its curved pass, then click or press Space when the moving knot marker reaches green. Wound geometry sets the entry and exit tolerances. |
-| Bleeding control | In a magnified view, move the pointer around the vessel at half rotation sensitivity and click the green X. Start the needle pass at its green X, guide the smaller needle tip along the arrow into the outlined finish square, then click or press Space when the moving tension marker reaches green. First Aid slows the sweep from 1.8 bar widths per second at level 0 to 1.0 at level 10. The slightly wider camera fits each vessel’s targets. Only the current step’s instructions and targets are shown; cursor feedback is green, yellow or red. Releasing early or leaving the needle path resets that pass to its original X; completed vessels and quality penalties remain saved. One reusable forceps is used for each source in turn. |
 | Wound opening | During careful extraction and deep tissue repair, drag the retractor toward the arrow and release. Retraction is temporary and must be repeated if the procedure is interrupted. |
 | Debridement | Trace around damaged tissue in any order; each freed piece lifts away. Avoid healthy tissue. Cuts are not saved if the procedure is interrupted. |
-| Tissue repair | Actually translate the tissue into alignment, then pass the needle and stop the moving knot bar with click or Space. Successful timing animates the tissue closing and the thread settling. A click at the original position cannot complete alignment. Alignment, needle entry, needle path and knot timing are graded evenly rather than multiplied. Failed attempts reset their trace deviation at the visible grab marker; saved work and recorded mistake penalties remain. |
+| Tissue repair | When bleeding control is needed, position forceps at the vessel, pass the needle and time the knot. Then align and stitch the deeper tissue, timing each knot with click or Space. Completed control and stitches remain saved if interrupted; the same suture supplies carry through both stages. |
 | Joint reduction | Hold and release to balance traction, right-drag around the bone for rotation, and advance gently through the three joint-specific motions. Position is preserved when easing off. |
 | Fracture support | Align each fragment and the support; right-drag around the tool for rotation, then click or press Space in the moving tension bar's green range. The rendered fragments and support rotate with the controls. |
 | Irrigation | Sweep freely over one set of dirt. Hold left mouse or Space to push debris left, matching the nozzle; it clears after crossing the wound edge. Keep pressure green by holding and releasing. Pressure rises at 1.8 per second at First Aid 0 and 0.9 at 10; it falls at 2.1 per second on release. Both rise and fall are three times faster than before. Releasing all held rinse controls stops washing immediately. |

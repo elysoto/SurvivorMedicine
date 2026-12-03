@@ -257,7 +257,7 @@ end)
 
 
 
-test('mixed dressing sterility survives checkpoint order and Quick continuation',function()
+test('legacy control checkpoints do not apply a dressing',function()
     for _,pair in ipairs({{'Base.AlcoholBandage','Base.Bandage'},
         {'Base.Bandage','Base.AlcoholBandage'},{'Base.AlcoholBandage','Base.AlcoholBandage'}}) do
         for _,quick in ipairs({false,true}) do
@@ -270,7 +270,7 @@ test('mixed dressing sterility survives checkpoint order and Quick continuation'
                 while #work.units<work.total do assert(T.commitWork(player,s,w,'control',work,1,.8)) end
             end
             assert(w.stages.control and work.paid.dressing==2)
-            assert(w.dressing.sterile==(pair[1]=='Base.AlcoholBandage' and pair[2]=='Base.AlcoholBandage'))
+            assert(w.dressing.kind=='none')
         end
     end
 end)
@@ -725,7 +725,41 @@ test('surgical control responds to clotting rather than temporary dressings',fun
     w.clot=1
     assert(not T.required(w,'control') and not T.eligible(s,w,'control'))
     assert(T.eligible(s,w,'repair',true))
-    w.clot=0;assert(T.required(w,'control') and not T.eligible(s,w,'repair',true))
+    w.clot=0;assert(T.required(w,'control') and T.eligible(s,w,'repair',true))
+end)
+test('careful repair saves vessel control and reuses suture supplies',function()
+    local player,container=fixture({'Base.Scalpel','Base.SutureNeedleHolder','Base.SutureNeedle'})
+    local s=state();local w=M.add(s,'deep',0,1,0);s.examined[w.id]=0
+    local vessel=T.beginCareful(w,'repair');assert(vessel.kind=='control' and vessel.total==2)
+    assert(T.commitWork(player,s,w,'repair',vessel,1,.8),'first vessel checkpoint')
+    assert(w.controlProgress>0 and not w.stages.control and not w.stages.repair)
+    assert(T.beginCareful(w,'repair')==vessel)
+    assert(T.commitWork(player,s,w,'repair',vessel,1,.8),'second vessel checkpoint')
+    assert(w.stages.control and not w.stages.repair and w.dressing.kind=='none')
+    local repair=T.beginCareful(w,'repair');assert(repair.kind=='repair' and repair.paid.suture==1)
+    assert(container:getItems():size()==2)
+    for i=1,repair.total do assert(T.commitWork(player,s,w,'repair',repair,1,.8),'repair checkpoint '..i) end
+    assert(w.stages.repair and w.repaired and container:getItems():size()==2)
+end)
+test('careful repair skips vessel stage when bleeding has clotted',function()
+    local s=state();local w=M.add(s,'deep',0,1,0);w.clot=1
+    assert(T.beginCareful(w,'repair').kind=='repair')
+end)
+test('quick repair includes vessel control without applying a dressing',function()
+    local player,c=fixture({'Base.Scalpel','Base.SutureNeedleHolder','Base.SutureNeedle'})
+    local s=state();local w=M.add(s,'deep',0,1,0);s.examined[w.id]=0
+    local plan=T.plan(player,'repair');assert(plan and T.finish(player,s,w,'repair',.8,plan))
+    assert(w.stages.control and w.stages.repair and w.controlProgress==.8)
+    assert(w.dressing.kind=='none' and c:getItems():size()==2)
+end)
+test('quick repair continues a partially completed vessel without another suture',function()
+    local player,c=fixture({'Base.Scalpel','Base.SutureNeedleHolder','Base.SutureNeedle'})
+    local s=state();local w=M.add(s,'deep',0,1,0);s.examined[w.id]=0
+    local vessel=T.beginCareful(w,'repair')
+    assert(T.commitWork(player,s,w,'repair',vessel,1,.8) and c:getItems():size()==2)
+    local plan=T.plan(player,'repair',T.activeWork(w,'repair'))
+    assert(plan and T.finish(player,s,w,'repair',.8,plan))
+    assert(w.stages.control and w.stages.repair and c:getItems():size()==2)
 end)
 test('stronger character preparation improves guidance and visible tool steadiness',function()
     local player=fixture({})

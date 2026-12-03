@@ -20,7 +20,6 @@
   "Sandbox_SurvivorMedicine_SuturingFirstAid": "缝合：最低急救等级",
   "Sandbox_SurvivorMedicine_DrainageFirstAid": "脓肿引流：最低急救等级",
   "Sandbox_SurvivorMedicine_DebridementFirstAid": "清创：最低急救等级",
-  "Sandbox_SurvivorMedicine_BleedingControlFirstAid": "手术止血：最低急救等级",
   "Sandbox_SurvivorMedicine_TissueRepairFirstAid": "组织修复：最低急救等级",
   "Sandbox_SurvivorMedicine_ReportBloodAsHealth": "报告健康值时计入失血",
   "Sandbox_SurvivorMedicine_ReportBloodAsHealth_tooltip": "Lua 读取健康值时，返回原生健康值与血量百分比中的较低值。实际健康值和血量不变。Java 读取仍可能显示原生健康值。"

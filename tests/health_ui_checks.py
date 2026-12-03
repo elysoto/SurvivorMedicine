@@ -1232,7 +1232,7 @@ def verify(J,Manager,run,root,mod):
             end
             return keys
         end
-        local keys=available();assert(keys.control and not keys.explore and not keys.repair and not keys.close and not keys.dress)
+        local keys=available();assert(not keys.control and not keys.explore and keys.repair and not keys.close and not keys.dress)
         w.stages.control={};keys=available();assert(not keys.explore and keys.repair and not keys.close)
         w.stages.repair={};keys=available();assert(keys.close and not keys.dress)
         w.stages.close={};keys=available();assert(not keys.dress and not keys.close)

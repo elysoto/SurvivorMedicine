@@ -623,7 +623,7 @@
   "UI_SM_Help_rework": "Reabre un cierre o reparación deficientes para corregirlos. Puede reiniciar el sangrado.",
   "UI_SM_Help_control": "Liga los vasos con ayuda de pinzas y aplica un vendaje compresivo. No repara todo el daño profundo.",
   "UI_SM_Help_explore": "Abre e inspecciona la herida para revelar daño profundo. No completa la reparación.",
-  "UI_SM_Help_repair": "Repara tejidos profundos. El cierre y el vendaje final son pasos separados.",
+  "UI_SM_Help_repair": "Detén la hemorragia de los vasos cuando sea necesario y repara el tejido profundo. Sutura la piel por separado.",
   "UI_SM_Help_close": "Sutura los bordes. No elimina contaminación, fragmentos ni tejido muerto.",
   "UI_SM_Help_dress": "Aplica el vendaje compresivo final. No sustituye pasos quirúrgicos pendientes.",
   "UI_SM_TipCareful": "Minijuego: tu desempeño afecta la calidad. Los suministros se gastan al completar pasos.",
@@ -741,5 +741,8 @@
   "UI_SM_Stabilized": "Estabilizado",
   "UI_SM_Action_stabilize": "Sujeta la fractura con tela. El soporte básico detiene el daño de la fractura, pero apenas mejora la curación o el movimiento.",
   "UI_SM_Help_stabilize": "Sujeta la fractura con tela. El soporte básico detiene el daño de la fractura, pero apenas mejora la curación o el movimiento.",
-  "UI_SM_ToggleMiniHealth": "Mostrar u ocultar salud reducida"
+  "UI_SM_ToggleMiniHealth": "Mostrar u ocultar salud reducida",
+  "UI_SM_TourniquetNeedStrap": "Necesitas un trapo, venda o cinturón",
+  "UI_SM_TourniquetNeedWindlass": "Necesitas una varilla de torsión adecuada",
+  "UI_SM_TipWindlass": "%1 objeto(s), se devuelve al retirar"
 }

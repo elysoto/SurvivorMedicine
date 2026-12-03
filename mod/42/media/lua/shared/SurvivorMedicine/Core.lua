@@ -29,7 +29,7 @@ function M.option(key)
     return M.defaults[key]
 end
 M.defaults = { ReportBloodAsHealth=false, RequireFirstAid=false, PackingFirstAid=2, ExtractionFirstAid=2, JointReductionFirstAid=2,
-    SuturingFirstAid=2, DrainageFirstAid=3, DebridementFirstAid=3, BleedingControlFirstAid=3, TissueRepairFirstAid=4,
+    SuturingFirstAid=2, DrainageFirstAid=3, DebridementFirstAid=3, TissueRepairFirstAid=4,
     Bleeding=1, BloodRecovery=1, TissueRecovery=1, Infection=1,
     Duration=1, Complications=1, ExtendedInjuries=true, Minigames=true, RequireMinigames=false, MiniHealth=true, MinimumRemedyStrength=.10, RichInfections=true, MedicineOverrides="" }
 

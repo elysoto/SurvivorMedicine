@@ -15,9 +15,18 @@ local function fixture(types,kind)
   function item:getFullType() return id end
   function item:getType() return string.sub(id,6) end
   function item:getModData() return self.data end
+  function item:hasModData() return self.data.example~=nil end
+  function item:isCustomName() return self.custom==true end
+  function item:getName() return self.name or id end
+  function item:setName(value) self.name=value end
+  function item:setCustomName(value) self.custom=value end
+  function item:isFavorite() return self.favorite==true end
+  function item:setFavorite(value) self.favorite=value end
   function item:getContainer() return c end
   function item:getFluidContainer() return nil end
   function item:isEquipped() return self.equipped==true end
+  function item:getCondition() return self.condition or 10 end
+  function item:setCondition(value) self.condition=value end
   function item:getCurrentUses() return self.uses or 0 end
   function item:UseAndSync() self.uses=self.uses-1;if self.uses==0 then c:Remove(self) end end
   list[#list+1]=item;return item
@@ -139,30 +148,49 @@ test('replacement returns the old cloth and records only the newly consumed dres
  assert(w.dressing.capacity==1.5 and w.dressing.materials['Base.Bandage']==1 and not w.dressing.materials['Base.RippedSheets'])
  assert(T.finish(p,s,w,'remove',1,{}));assert(#list==3 and counts(list)['Base.BandageDirty']==1)
 end)
-test('improvised tourniquets accept loose straps, reject worn belts, and keep cloth fallback',function()
- for _,id in ipairs({'Base.Belt2','Base.RopeBelt','Base.Leash','Base.Rope'}) do
-  local p,s,w,c,list=fixture({id});local item=list[1]
-  item.equipped=true;assert(not T.plan(p,'tourniquet',nil,nil,nil,id))
-  item.equipped=false;local plan=T.plan(p,'tourniquet',nil,nil,nil,id);assert(plan and #plan==1)
-  item.equipped=true;assert(not T.consume(plan));assert(#list==1)
-  item.equipped=false;assert(T.finish(p,s,w,'tourniquet',1,plan));assert(#list==0 and s.tourniquets[w.part])
+test('tourniquets require one cloth or belt and a retained windlass',function()
+ for _,id in ipairs({'Base.Belt2','Base.Bandage','Base.RippedSheets','Base.RippedSheetsDirty'}) do
+  local p,s,w,c,list=fixture({id,'Base.Screwdriver'});local strap,tool=list[1],list[2];tool.condition=3
+  tool.custom=true;tool.name='Favorite screwdriver';tool.favorite=true;tool.data.example='preserved'
+  strap.equipped=true;assert(not T.plan(p,'tourniquet',nil,nil,nil,id));strap.equipped=false
+  tool.equipped=true;assert(not T.plan(p,'tourniquet',nil,nil,nil,id));tool.equipped=false
+  tool.condition=0;assert(not T.plan(p,'tourniquet',nil,nil,nil,id));tool.condition=3
+  local plan=T.plan(p,'tourniquet',nil,nil,nil,id);assert(plan and #plan==2)
+  tool.equipped=true;assert(not T.consume(plan) and #list==2);tool.equipped=false
+  assert(T.finish(p,s,w,'tourniquet',1,plan));assert(#list==0 and s.tourniquets[w.part])
+  SM_WINDLASS_SAVE={windlass=s.tourniquets[w.part].windlass}
+  assert(T.finish(p,s,w,'release',1,{}));assert(#list==1 and list[1]:getFullType()=='Base.Screwdriver' and list[1]:getCondition()==3)
+  assert(list[1].custom and list[1].name=='Favorite screwdriver' and list[1].favorite and list[1].data.example=='preserved')
+  assert(not T.finish(p,s,w,'release',1,{}) and #list==1)
  end
- local p,s,w,c,list=fixture({'Base.RippedSheets','Base.RippedSheets','Base.Rope'})
- local plan=T.plan(p,'tourniquet');assert(#plan==2 and plan[1].group=='dressing')
- assert(not T.validDressingMaterial('ordinary','Base.Rope'))
+ for _,tool in ipairs(T.items.windlass) do
+  local p=fixture({'Base.RippedSheets',tool});assert(T.plan(p,'tourniquet'))
+ end
+ for _,id in ipairs({'Base.Rope','Base.Twine','Base.WoodenStick2','Base.WoodenStick_Broken'}) do
+  local p=fixture({'Base.RippedSheets',id});assert(not T.plan(p,'tourniquet'))
+ end
 end)
-test('twine tourniquets reserve five uses across bundles and revalidate before spending',function()
- local p,s,w,c,list=fixture({'Base.Twine','Base.Twine'});local a,b=list[1],list[2];a.uses=2;b.uses=4
- local plan=T.plan(p,'tourniquet',nil,nil,nil,'Base.Twine');assert(#plan==2 and plan[1].uses==2 and plan[2].uses==3)
- b.uses=2;assert(not T.consume(plan));assert(a.uses==2 and b.uses==2 and #list==2)
- assert(not T.plan(p,'tourniquet',nil,nil,nil,'Base.Twine'))
- b.uses=4;assert(T.finish(p,s,w,'tourniquet',1,plan));assert(#list==1 and list[1]==b and b.uses==1)
+test('failed windlass return retains the tourniquet for a retry',function()
+ local p,s,w,c,list=fixture({'Base.RippedSheets','Base.SmallHandle'})
+ local plan=T.plan(p,'tourniquet');assert(T.finish(p,s,w,'tourniquet',1,plan))
+ local add=c.AddItem;c.AddItem=function() return nil end
+ assert(not T.finish(p,s,w,'release',1,{}) and s.tourniquets[w.part])
+ c.AddItem=add;assert(T.finish(p,s,w,'release',1,{}) and #list==1)
+end)
+test('a failed windlass restoration cannot duplicate it on retry',function()
+ local p,s,w,c,list=fixture({'Base.RippedSheets','Base.SmallHandle'})
+ assert(T.finish(p,s,w,'tourniquet',1,T.plan(p,'tourniquet')))
+ local add=c.AddItem
+ c.AddItem=function(self,id) local item=add(self,id);item.setCondition=function() error('restore failed') end;return item end
+ assert(not pcall(function() T.finish(p,s,w,'release',1,{}) end))
+ assert(#list==1 and s.tourniquets[w.part] and not s.tourniquets[w.part].windlass)
+ c.AddItem=add;assert(T.finish(p,s,w,'release',1,{}) and #list==1)
 end)
 test('active TOC disables custom application but preserves release and inactive TOC preserves standalone care',function()
  local original=getActivatedMods
  local ok,err=pcall(function()
   local active=true;getActivatedMods=function() return {contains=function(_,id) return active and id=='TheOnlyCurePlus' end} end
-  local p,s,w=fixture({'Base.RippedSheets','Base.RippedSheets','Base.Rope'})
+  local p,s,w=fixture({'Base.RippedSheets','Base.Screwdriver'})
   assert(not T.eligible(s,w,'tourniquet',true));assert(not T.check(p,s,w,'tourniquet',false))
   assert(not T.plan(p,'tourniquet'));assert(not T.plan(p,'tourniquet',nil,nil,nil,'Base.Rope'))
   s.tourniquets[w.part]={applied=M.now(),security=1}

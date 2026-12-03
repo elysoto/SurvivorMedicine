@@ -366,7 +366,12 @@ function handlers.checkpoint(player,a)
     if s.job then N.markInventoryItem(s.job.target);ok=s.job:checkpoint(a.score);N.markInventoryItem(s.job.target);s.committed=s.job.committed
     else
         ok=M.T.commitWork(player,M.state(s.patient),M.find(M.state(s.patient),s.injury),s.key,s.work,a.score,s.traits.preparation,s.material)
-        s.committed=ok and #s.work.units==s.work.total
+        if ok and #s.work.units==s.work.total and s.key=="repair" and s.work.kind=="control" then
+            s.work=M.T.beginCareful(M.find(M.state(s.patient),s.injury),"repair")
+            s.nextStep=#s.work.units
+        else
+            s.committed=ok and #s.work.units==s.work.total
+        end
     end
         return ok
     end)

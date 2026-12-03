@@ -213,11 +213,11 @@ test('automatic major surgery baseline uses the configured stage timings',functi
         quick=quick+M.T.duration(p,k,false,w,{})
         assert(M.T.duration(p,k,true,w)==nil)
     end
-    assert(math.abs(quick-44.5)<.0001)
+    assert(math.abs(quick-32.5)<.0001)
 end)
 test('staged surgery enforces prerequisites and preserves completed stages',function()
     local s=state(); local w=M.add(s,'gunshot',0,1,0)
-    assert(not M.T.eligible(s,w,'repair'))
+    assert(M.T.eligible(s,w,'repair'))
     w.stages.control={quality=.7}; w.stages.explore={quality=.6}
     assert(M.T.eligible(s,w,'repair'))
     assert(not M.T.eligible(s,w,'control'))
@@ -264,7 +264,7 @@ local function clinicalFixture(types)
     for _,id in ipairs(types) do
         local item={id=id,getModData=function(self) self.data=self.data or {}; return self.data end,getFullType=function(self) return self.id end,
             getType=function(self) return string.sub(self.id,6) end,
-            getContainer=function() return container end,
+            getContainer=function() return container end,isEquipped=function() return false end,
             UseAndSync=function(self) container:Remove(self) end}
         table.insert(list,item)
     end
@@ -305,14 +305,14 @@ end)
 test('optional skill levels use the treating actor and apply to Quick and Careful work',function()
     local old=SandboxVars
     SandboxVars={SurvivorMedicine={RequireFirstAid=true}}
-    local p,c=clinicalFixture({'Base.Bandage','Base.RippedSheets','Base.Tweezers'})
+    local p,c=clinicalFixture({'Base.Bandage','Base.RippedSheets','Base.Bandage','Base.Tweezers'})
     local s=state();local w=M.add(s,'gunshot',0,1,0)
     for _,key in ipairs({'adhesive','ordinary','pressure','direct','tourniquet','remove','release'}) do assert(M.T.skillAllowed(p,key)) end
     for key in pairs(M.T.skillOptions) do assert(not M.T.skillAllowed(p,key)) end
     local ok,reason=M.T.check(p,s,w,'packing',false);assert(not ok and reason==getText('UI_SM_RequiresFirstAid',2))
     assert(not M.T.check(p,s,w,'packing',true))
     local plan=M.T.plan(p,'packing');assert(plan and not M.T.finish(p,s,w,'packing',1,plan))
-    assert(c:getItems():size()==3)
+    assert(c:getItems():size()==4)
     p.getPerkLevel=function() return 2 end
     assert(M.T.check(p,s,w,'packing',false) and M.T.check(p,s,w,'packing',true))
     assert(not M.T.skillAllowed(p,'debride'))

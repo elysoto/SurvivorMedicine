@@ -246,15 +246,17 @@ function N.checkpoint(action,score)
         if action.finished then return end
         if not data.ok then return fail(action,data.reason or "unavailable") end
         action.netPending=nil
+        local previousKind=action.work.kind
         N.replace(action.work,data.work);action.committed=data.committed
         M.Audio.play(action.character,"checkpoint")
         if data.target then action.target=N.findItem(action.character,data.target) or action.target end
         if action.id then action.plan=M.T.plan(action.character,action.key,action.work,nil,nil,action.material,M.find(M.state(action.patient or action.character),action.id)) end
         local game=action.game
         if game then
-            game:recordQuality(unit)
+            local transitioned=previousKind~=action.work.kind
+            if transitioned then game:switchWork(action.work) else game:recordQuality(unit) end
             game.logic.blocked=false;game.logic.pending=nil;game.logic.feedback=nil;game.logic:reset()
-            if action.work.kind=="suture" or action.work.kind=="control" or action.work.kind=="repair" then game:startSutureFinish(unit) end
+            if not transitioned and (action.work.kind=="suture" or action.work.kind=="control" or action.work.kind=="repair") then game:startSutureFinish(unit) end
             if action.work.kind=="reduce" and action.committed then game.reductionFinish={elapsed=0} end
         end
     end)

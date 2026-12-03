@@ -597,7 +597,7 @@
   "UI_SM_Help_ordinary": "Cover the wound and absorb blood. Basic bleeding control; less compression than a pressure bandage. Absorbency depends on the materials. Reusable cloth returns dirty when removed.",
   "UI_SM_Help_pressure": "Apply compression for stronger bleeding control than an bandage. Remains in place after treatment. Absorbency depends on the materials. Reusable cloth returns dirty when removed.",
   "UI_SM_Help_packing": "Fill a deep wound with dressing material to control cavity bleeding. Does not remove fragments or repair internal damage.",
-  "UI_SM_Help_tourniquet": "Reduce bleeding throughout this limb by restricting circulation. Prevents further clot formation while applied. Prolonged use can damage nerves. Control the wounds before releasing it. Muscle strain builds while worn and recovers gradually after removal.",
+  "UI_SM_Help_tourniquet": "Use a rag, bandage, or belt and a windlass to restrict circulation and reduce limb bleeding. The windlass is returned when released. Prevents further clot formation; prolonged use can damage nerves. Control the wounds before release.",
   "UI_SM_Help_release": "Remove the tourniquet to restore circulation. Bleeding can resume if the wound is not controlled. Existing muscle strain recovers gradually afterward.",
   "UI_SM_Help_remove": "Remove the current dressing. Its bleeding protection is lost until a new dressing is applied.",
   "UI_SM_Help_wash": "Wash dirt from a scratch, abrasion or laceration with clean water. Does not provide Antiseptic protection.",
@@ -623,7 +623,7 @@
   "UI_SM_Help_rework": "Reopen poor-quality closure or repair so it can be corrected. May restart bleeding.",
   "UI_SM_Help_control": "Use forceps and a ligature to secure bleeding sources, then apply a pressure bandage. Does not repair all deep damage.",
   "UI_SM_Help_explore": "Open and inspect the wound to reveal deep damage and plan surgery. Does not complete tissue repair.",
-  "UI_SM_Help_repair": "Repair damaged deep tissue. Surface closure and the final dressing remain separate steps.",
+  "UI_SM_Help_repair": "Secure bleeding vessels when needed and repair damaged deep tissue. Stitch the skin separately.",
   "UI_SM_Help_close": "Suture the wound edges. Does not remove contamination, fragments or dead tissue.",
   "UI_SM_Help_dress": "Apply the final protective pressure bandage after repair. Does not replace missing surgical steps.",
   "UI_SM_TipCareful": "Minigame: performance affects treatment quality. Supplies are spent as steps are completed.",
@@ -741,5 +741,8 @@
   "UI_SM_Stabilized": "Stabilized",
   "UI_SM_Action_stabilize": "Secure the fracture with cloth. Basic support stops fracture damage but offers minimal improvement to healing or movement.",
   "UI_SM_Help_stabilize": "Secure the fracture with cloth. Basic support stops fracture damage but offers minimal improvement to healing or movement.",
-  "UI_SM_ToggleMiniHealth": "Toggle Mini Health"
+  "UI_SM_ToggleMiniHealth": "Toggle Mini Health",
+  "UI_SM_TourniquetNeedStrap": "Need a rag, bandage, or belt",
+  "UI_SM_TourniquetNeedWindlass": "Need a suitable windlass",
+  "UI_SM_TipWindlass": "%1 item(s), returned when released"
 }

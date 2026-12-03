@@ -76,8 +76,9 @@ end
 function C.entryValid(entry)
     local item=entry.item
     if entry.waterAmount then return C.water(item,entry.waterAmount) end
-    if entry.group=="tourniquetStrap" or entry.group=="tourniquetTwine" then
-        return not item:isEquipped() and (entry.group~="tourniquetTwine" or item:getCurrentUses()>=(entry.uses or 5))
+    if entry.group=="tourniquetStrap" or entry.group=="tourniquetWindlass" then
+        return not item:isEquipped()
+            and (entry.group~="tourniquetWindlass" or not item.getCondition or item:getCondition()>0)
     end
     if entry.group=="antiseptic" and entry.fluidAmount then
         local live=C.alcoholEntry(item,entry.fluidAmount,entry.strictFluid)

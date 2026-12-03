@@ -76,6 +76,7 @@ function SM_MP_item(p,id)
  function item:getID() return self.id end;function item:getFullType() return 'Base.Bandage' end
  function item:getModData() return self.data end;function item:getContainer() return self.container end
  function item:getFluidContainer() return nil end;function item:getCurrentUses() return self.uses end
+ function item:isEquipped() return false end
  function item:syncItemFields() end
  function item:getWorldItem() return nil end
  p.list[#p.list+1]=item;return item

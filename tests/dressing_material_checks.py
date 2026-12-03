@@ -17,4 +17,13 @@ def verify(J,Manager,run,root,mod):
     restored.load(buffer,J('zombie.iso.IsoWorld').getWorldVersion())
     assert restored.rawget('Base.Bandage')==1 and restored.rawget('Base.RippedSheets')==1
     checks.append({'name':'native save serialization preserves stabilization cloth receipt','passed':True})
+    saved=Manager.env.rawget('SM_WINDLASS_SAVE')
+    buffer=J('java.nio.ByteBuffer').allocate(8192);saved.save(buffer);buffer.flip()
+    restored=J('se.krka.kahlua.j2se.KahluaTableImpl')(J('java.util.HashMap')())
+    restored.load(buffer,J('zombie.iso.IsoWorld').getWorldVersion())
+    windlass=restored.rawget('windlass')
+    assert windlass.rawget('type')=='Base.Screwdriver' and windlass.rawget('condition')==3
+    assert windlass.rawget('customName')=='Favorite screwdriver' and windlass.rawget('favorite')==True
+    assert windlass.rawget('modData').rawget('example')=='preserved'
+    checks.append({'name':'native save serialization preserves the tourniquet windlass','passed':True})
     return checks

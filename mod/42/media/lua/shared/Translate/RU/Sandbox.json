@@ -20,7 +20,6 @@
   "Sandbox_SurvivorMedicine_SuturingFirstAid": "Наложение швов: минимум первой помощи",
   "Sandbox_SurvivorMedicine_DrainageFirstAid": "Дренирование абсцесса: минимум первой помощи",
   "Sandbox_SurvivorMedicine_DebridementFirstAid": "Удаление мёртвых тканей: минимум первой помощи",
-  "Sandbox_SurvivorMedicine_BleedingControlFirstAid": "Хирургическая остановка кровотечения: минимум первой помощи",
   "Sandbox_SurvivorMedicine_TissueRepairFirstAid": "Восстановление тканей: минимум первой помощи",
   "Sandbox_SurvivorMedicine_ReportBloodAsHealth": "Учитывать кровопотерю в отображаемом здоровье",
   "Sandbox_SurvivorMedicine_ReportBloodAsHealth_tooltip": "Чтение здоровья через Lua возвращает меньшее из обычного здоровья и процента крови. Сохранённые здоровье и кровь не меняются. Чтение через Java может по-прежнему показывать обычное здоровье."

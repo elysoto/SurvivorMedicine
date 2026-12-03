@@ -623,7 +623,7 @@
   "UI_SM_Help_rework": "重新打开质量不佳的闭合或修复以便重做。可能再次出血。",
   "UI_SM_Help_control": "使用钳子和结扎线控制出血来源，再加压包扎。不修复全部深部损伤。",
   "UI_SM_Help_explore": "打开并检查伤口以发现深部损伤。不完成组织修复。",
-  "UI_SM_Help_repair": "修复深部组织。表面闭合与最终包扎是独立步骤。",
+  "UI_SM_Help_repair": "必要时止住血管出血并修复深层组织。皮肤需另行缝合。",
   "UI_SM_Help_close": "缝合伤口边缘。不清除污染、碎片或坏死组织。",
   "UI_SM_Help_dress": "修复后进行最终加压包扎。不代替尚未完成的手术步骤。",
   "UI_SM_TipCareful": "小游戏：操作表现影响治疗质量。完成各步骤时消耗用品。",
@@ -741,5 +741,8 @@
   "UI_SM_Stabilized": "已固定",
   "UI_SM_Action_stabilize": "用布固定骨折。基础固定可阻止骨折造成的伤害，但对愈合和行动的改善很小。",
   "UI_SM_Help_stabilize": "用布固定骨折。基础固定可阻止骨折造成的伤害，但对愈合和行动的改善很小。",
-  "UI_SM_ToggleMiniHealth": "显示 / 隐藏 Mini Health"
+  "UI_SM_ToggleMiniHealth": "显示 / 隐藏 Mini Health",
+  "UI_SM_TourniquetNeedStrap": "需要布条、绷带或腰带",
+  "UI_SM_TourniquetNeedWindlass": "需要合适的绞棒",
+  "UI_SM_TipWindlass": "%1 件，解除时返还"
 }

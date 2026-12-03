@@ -623,7 +623,7 @@
   "UI_SM_Help_rework": "低品質な閉鎖や修復を開き直してやり直します。再出血する場合があります。",
   "UI_SM_Help_control": "鉗子と結紮糸で出血源を抑え、圧迫包帯を巻きます。深部損傷の全ては修復しません。",
   "UI_SM_Help_explore": "傷を開いて調べ、深部損傷を確認します。組織修復は完了しません。",
-  "UI_SM_Help_repair": "深部組織を修復します。表面の閉鎖と最終包帯は別工程です。",
+  "UI_SM_Help_repair": "必要に応じて血管の出血を止め、深部組織を修復します。皮膚の縫合は別に行います。",
   "UI_SM_Help_close": "傷の縁を縫い合わせます。汚染・破片・壊死組織は除去しません。",
   "UI_SM_Help_dress": "最終的な圧迫包帯を巻きます。未完了の手術工程を代替しません。",
   "UI_SM_TipCareful": "ミニゲーム：操作の出来が品質に影響します。各工程の完了時に物資を消費します。",
@@ -741,5 +741,8 @@
   "UI_SM_Stabilized": "固定済み",
   "UI_SM_Action_stabilize": "布で骨折部位を固定します。簡易固定は骨折によるダメージを防ぎますが、治癒や移動の改善はわずかです。",
   "UI_SM_Help_stabilize": "布で骨折部位を固定します。簡易固定は骨折によるダメージを防ぎますが、治癒や移動の改善はわずかです。",
-  "UI_SM_ToggleMiniHealth": "Mini Health 表示 / 非表示"
+  "UI_SM_ToggleMiniHealth": "Mini Health 表示 / 非表示",
+  "UI_SM_TourniquetNeedStrap": "布切れ、包帯、またはベルトが必要",
+  "UI_SM_TourniquetNeedWindlass": "適切な止血用の棒が必要",
+  "UI_SM_TipWindlass": "%1個、解除時に返却"
 }

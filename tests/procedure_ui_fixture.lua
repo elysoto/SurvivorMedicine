@@ -118,13 +118,13 @@ ISLogSystem={logAction=function() end}
 function SM_UI_PLAYER(kind,supportId)
     local list={}; local container={}
     local ids={'Base.Scalpel','Base.Tweezers','Base.SutureNeedleHolder','Base.SutureNeedle','Base.SutureNeedle',
-        'Base.Disinfectant','Base.Bandage','Base.Bandage','Base.Bandage','Base.Bandage',supportId or 'Base.Splint','Base.Needle','Base.Thread'}
+        'Base.Disinfectant','Base.Bandage','Base.Bandage','Base.Bandage','Base.Bandage',supportId or 'Base.Splint','Base.Needle','Base.Thread','Base.Screwdriver'}
     function container:getContainingItem() return nil end
     function container:getItems() return {size=function() return #list end,get=function(self,i) return list[i+1] end} end
     function container:contains(item) for _,v in ipairs(list) do if v==item then return true end end return false end
     function container:Remove(item) for i,v in ipairs(list) do if v==item then table.remove(list,i); return end end end
     for _,id in ipairs(ids) do
-        list[#list+1]={getModData=function(self) self.data=self.data or {}; return self.data end,getFullType=function() return id end,getTex=function() return "texture:"..id end,getDisplayName=function() return id end,getType=function() return string.sub(id,6) end,
+        list[#list+1]={getModData=function(self) self.data=self.data or {}; return self.data end,getFullType=function() return id end,getTex=function() return "texture:"..id end,getDisplayName=function() return id end,getType=function() return string.sub(id,6) end,isEquipped=function() return false end,
             getFluidContainer=function(self)
                 if self:getFullType()~='Base.Disinfectant' then return nil end
                 self.fluid=self.fluid or {amount=.5,contains=function() return true end,getAmount=function(f) return f.amount end,adjustAmount=function(f,a) f.amount=a end}
@@ -293,6 +293,17 @@ function SM_UI_CHECKS()
     local function test(name,fn)
         local ok,err=pcall(fn); rows[#rows+1]={name=name,passed=ok,error=not ok and tostring(err) or nil}
     end
+    test('careful tissue repair changes window from vessel control to tissue repair',function()
+        local p,w=SM_UI_PLAYER('gunshot')
+        local a=SM_UI_ACTION(p,w,'repair',true);local g=a.game
+        assert(g and g.work.kind=='control' and g.logic.work==g.work)
+        g.logic:accept(1);assert(g.work.kind=='control' and #g.work.units==1)
+        g.logic:accept(1)
+        assert(g.work.kind=='repair' and g.logic.work==g.work and not g.logic.done)
+        assert(w.stages.control and not w.stages.repair and not a.committed)
+        g:prerender();g.field:prerender();g.info:prerender()
+        a:forceStop()
+    end)
     test('irrigation draws every dirt shape even in the scaled view',function()
         local p,w=SM_UI_PLAYER('deep');w.contamination=.8
         local a=SM_UI_ACTION(p,w,'clean',true);local l=a.game.logic;local f=a.game.field

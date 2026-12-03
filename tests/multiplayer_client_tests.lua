@@ -10,6 +10,19 @@ end
 local doctor=SM_MP_PLAYERS[101];local patient=SM_MP_PLAYERS[102]
 doctor.isLocalPlayer=function() return true end
 N.clients[0]={player=doctor,epoch='client-fixture'}
+test('client accepts vessel-to-repair stage handoff without finishing the action',function()
+ local switched,resets=0,0
+ local work={kind='control',total=2,units={{quality=.8}}}
+ local game={logic={reset=function() resets=resets+1 end},switchWork=function(self,nextWork)
+  switched=switched+1;assert(nextWork.kind=='repair')
+ end,recordQuality=function() error('stage transition is not a repair checkpoint') end}
+ local action={character=doctor,key='repair',work=work,netToken='stage-test',game=game}
+ N.checkpoint(action,.8)
+ local request=sent[#sent];assert(request.command=='checkpoint' and request.args.step==2)
+ N.onServer(N.module,'reply',{rid=request.args.rid,ok=true,committed=false,
+  work={kind='repair',total=3,units={},paid={suture=1}}})
+ assert(switched==1 and resets==1 and action.work==work and work.kind=='repair' and not action.committed)
+end)
 test('native bridge handshake routes injury observation without clearing clocks',function()
  local p=SM_MP_player(9800,'native-handshake');p.getPlayerNum=function() return 4 end
  p.isLocalPlayer=function() return true end

@@ -129,7 +129,12 @@ function A:checkpoint(score)
     -- illustrated instrument in sync if the available tool has changed.
     self.plan=M.T.plan(self.character,self.key,self.work,nil,nil,self.material,M.find(M.state(self.patient),self.id))
     M.Audio.play(self.character,"checkpoint")
-    if #self.work.units==self.work.total then self.committed=true end
+    if #self.work.units==self.work.total then
+        if self.key=="repair" and self.work.kind=="control" then
+            self.work=M.T.beginCareful(w,"repair")
+            self.plan=M.T.plan(self.character,self.key,self.work,nil,nil,self.material,w)
+        else self.committed=true end
+    end
     return true
 end
 function A:mistake(amount)
@@ -543,9 +548,9 @@ function M.treatmentTooltip(player,w,key,careful,ok,reason,patient,material)
         for _,v in ipairs(plan) do
             local item=v.item
             local unit="UI_SM_TipItems";local amount=1
-            if not v.consume then unit="UI_SM_TipKept"
+            if v.group=="tourniquetWindlass" then unit="UI_SM_TipWindlass"
+            elseif not v.consume then unit="UI_SM_TipKept"
             elseif v.group=="washWater" then unit="UI_SM_TipLitres";amount=v.amount
-            elseif v.group=="tourniquetTwine" then unit="UI_SM_TipUses";amount=v.uses
             elseif (v.group=="fluid" or v.group=="antiseptic") and item:getFluidContainer() then unit="UI_SM_TipLitres";amount=v.fluidAmount or .05
             elseif v.group=="thread" or v.group=="soap" or v.group=="iodine" or v.group=="assay" or v.group=="fluid" or v.group=="antiseptic" then unit="UI_SM_TipUses" end
             local name=item:getDisplayName();local id=name..":"..unit
@@ -571,6 +576,7 @@ function M.treatmentTooltip(player,w,key,careful,ok,reason,patient,material)
             if key=="tourniquet" and M.T.improvisedTourniquet(material) then count=M.T.tourniquetCount(material) end
             if count>0 then lines[#lines+1]=((need[1]=="dressing" and material) and getItemName(material) or M.materialName(need[1])).." x"..count end
         end
+        if key=="tourniquet" then lines[#lines+1]=getText("UI_SM_TourniquetNeedWindlass") end
         if key=="clean" then lines[#lines+1]=getText("UI_SM_TipIrrigationAlternative") end
         if key=="support" and not (work and work.supportType and work.supportType~="Base.Splint") then
             lines[#lines+1]=getText("UI_SM_SplintAlternative",getItemName("Base.Splint"))
@@ -624,7 +630,7 @@ local function materialMenu(context,player,w,key,patient,items)
     local choices={}
     for _,id in ipairs(M.T.items.dressing) do
         for _,item in ipairs(items) do
-            if item:getFullType()==id then choices[#choices+1]=id;break end
+            if item:getFullType()==id and (key~="tourniquet" or M.T.validDressingMaterial(key,id)) then choices[#choices+1]=id;break end
         end
     end
     if key=="tourniquet" then

@@ -20,7 +20,6 @@
   "Sandbox_SurvivorMedicine_SuturingFirstAid": "봉합: 최소 응급처치 레벨",
   "Sandbox_SurvivorMedicine_DrainageFirstAid": "농양 배농: 최소 응급처치 레벨",
   "Sandbox_SurvivorMedicine_DebridementFirstAid": "괴사 조직 제거: 최소 응급처치 레벨",
-  "Sandbox_SurvivorMedicine_BleedingControlFirstAid": "수술적 지혈: 최소 응급처치 레벨",
   "Sandbox_SurvivorMedicine_TissueRepairFirstAid": "조직 복구: 최소 응급처치 레벨",
   "Sandbox_SurvivorMedicine_ReportBloodAsHealth": "표시 건강에 혈액 손실 반영",
   "Sandbox_SurvivorMedicine_ReportBloodAsHealth_tooltip": "Lua에서 건강을 읽으면 기본 건강과 혈액 비율 중 낮은 값을 반환합니다. 실제 건강과 혈액은 변경되지 않습니다. Java에서는 기본 건강이 표시될 수 있습니다."

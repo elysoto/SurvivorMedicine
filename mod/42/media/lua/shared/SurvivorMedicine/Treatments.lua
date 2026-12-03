@@ -5,8 +5,8 @@ local T=M.T
 function T.usesTOCTourniquets()
     return getActivatedMods():contains("TheOnlyCurePlus")
 end
-T.tourniquetMaterials={"Base.Belt2","Base.RopeBelt","Base.Leash","Base.Rope","Base.Twine"}
-function T.tourniquetCount(material) return material=="Base.Twine" and 5 or 1 end
+T.tourniquetMaterials={"Base.Belt2"}
+function T.tourniquetCount(material) return 1 end
 function T.improvisedTourniquet(material)
     for _,id in ipairs(T.tourniquetMaterials) do if id==material then return true end end
     return false
@@ -15,6 +15,7 @@ T.items={
     plantain={"Base.PlantainCataplasm"},garlic={"Base.WildGarlicCataplasm"},comfrey={"Base.ComfreyCataplasm"},
     adhesive={"Base.Bandaid"},
     dressing={"Base.Bandage","Base.AlcoholBandage","Base.RippedSheets","Base.AlcoholRippedSheets","Base.BandageDirty","Base.RippedSheetsDirty","SurvivorMedicine.PressurePad","SurvivorMedicine.BurnDressing"},
+    windlass={"Base.SmallHandle","Base.SteelRodQuarter","Base.Screwdriver","Base.Screwdriver_Old","Base.Screwdriver_Improvised","Base.Wrench","Base.WoodenSpoon","Base.Pen","Base.BluePen","Base.GreenPen","Base.RedPen","Base.PenMultiColor","Base.PenSpiffo"},
     antiseptic={"Base.Disinfectant","Base.AlcoholWipes","Base.AlcoholRippedSheets"},
     fluid={"Base.Disinfectant","Base.AlcoholWipes","Base.AlcoholRippedSheets","SurvivorMedicine.Irrigation"},
     blade={"Base.Scalpel"},
@@ -56,7 +57,7 @@ T.defs={
     ordinary={label=getText("UI_SM_044"),seconds=5,materials={{"dressing",1}}},
     pressure={label=getText("UI_SM_046"),seconds=12,materials={{"dressing",2}}},
     packing={label=getText("UI_SM_301"),seconds=25,materials={{"dressing",3}},tool="forceps"},
-    tourniquet={label=getText("UI_SM_043"),seconds=10,materials={{"dressing",2}}},
+    tourniquet={label=getText("UI_SM_043"),seconds=10,materials={{"dressing",1}}},
     remove={label=getText("UI_SM_349"),seconds=5},
     release={label=getText("UI_SM_345"),seconds=5},
     clean={label=getText("UI_SM_213"),seconds=25,materials={{"fluid",1}}},
@@ -78,8 +79,8 @@ T.defs={
     close={label=getText("UI_SM_445"),fraction=65/600,suture=true},
 }
 T.order={"examine","direct","adhesive","ordinary","pressure","packing","tourniquet","release","remove",
-    "disinfect","iodine","wash","washSoap","clean","plantain","garlic","comfrey","stabilize","support","elastic","sling","cast","uncast","unsupport","warm","reduce","extract","drain","debride","rework","control","explore","repair","close"}
-T.stages={"control","repair","close"}
+    "disinfect","iodine","wash","washSoap","clean","plantain","garlic","comfrey","stabilize","support","elastic","sling","cast","uncast","unsupport","warm","reduce","extract","drain","debride","rework","explore","repair","close"}
+T.stages={"repair","close"}
 
 function T.inventory(container,result)
     result=result or {}
@@ -101,6 +102,9 @@ local function inGroup(item,group)
 end
 function T.activeWork(w,key)
     local work=w and w.procedures and w.procedures[key]
+    if key=="repair" and w and not w.stages.control and w.procedures and w.procedures.control then
+        work=w.procedures.control
+    end
     return work and #work.units<work.total and work or nil
 end
 local packExcluded={examine=true,direct=true,remove=true,release=true,unsupport=true,uncast=true,rework=true}
@@ -130,6 +134,7 @@ end
 function T.validDressingMaterial(key,material)
     if material==nil then return true end
     if type(material)~="string" then return false end
+    if key=="tourniquet" then return T.improvisedTourniquet(material) or stabilizationCloth[material]==true end
     if key=="tourniquet" and T.improvisedTourniquet(material) then return true end
     local def=T.defs[key];local accepts=false
     for _,need in ipairs(def and def.materials or {}) do if need[1]=="dressing" then accepts=true end end
@@ -162,19 +167,16 @@ function T.plan(player,key,work,preferred,items,material,wound)
             if item==preferred then table.remove(items,i); table.insert(items,1,item); break end
         end
     end
-    if key=="tourniquet" and T.improvisedTourniquet(material) then
-        local plan={};local remaining=T.tourniquetCount(material)
+    if key=="tourniquet" then
+        local strap,windlass
         for _,item in ipairs(items) do
-            if item:getFullType()==material and not item:isEquipped() then
-                local count=material=="Base.Twine" and math.min(remaining,item:getCurrentUses()) or 1
-                if count>0 then
-                    plan[#plan+1]={item=item,consume=true,group=material=="Base.Twine" and "tourniquetTwine" or "tourniquetStrap",uses=count}
-                    remaining=remaining-count
-                end
-                if remaining==0 then return plan end
-            end
+            local id=item:getFullType()
+            if not strap and (not material or material==id) and (stabilizationCloth[id] or T.improvisedTourniquet(id)) and not item:isEquipped() then strap=item end
+            if not windlass and inGroup(item,"windlass") and M.Care.entryValid({item=item,group="tourniquetWindlass"}) then windlass=item end
         end
-        return nil,getText("UI_SM_251",T.tourniquetCount(material),getItemName(material))
+        if not strap then return nil,getText("UI_SM_TourniquetNeedStrap") end
+        if not windlass then return nil,getText("UI_SM_TourniquetNeedWindlass") end
+        return {{item=strap,consume=true,group="tourniquetStrap"},{item=windlass,consume=true,group="tourniquetWindlass"}}
     end
     local extra,reason=M.Care.extraPlan(player,key,items)
     if not extra then return nil,reason end
@@ -235,12 +237,6 @@ function T.plan(player,key,work,preferred,items,material,wound)
                     used[water]=true;used[soap]=true;ok=true
                 end
             end
-            if key=="tourniquet" and not material then
-                for _,id in ipairs(T.tourniquetMaterials) do
-                    local alternative=T.plan(player,key,work,preferred,items,id)
-                    if alternative then return alternative end
-                end
-            end
             if not ok then return nil,reason end
         end
     end
@@ -290,8 +286,6 @@ function T.consume(plan,source)
             local item=entry.item
             if entry.group=="washWater" then
                 local f=item:getFluidContainer();f:adjustAmount(math.max(0,f:getAmount()-entry.amount))
-            elseif entry.group=="tourniquetTwine" then
-                for _=1,entry.uses do item:UseAndSync() end
             elseif entry.group=="soap" or entry.group=="iodine" or entry.group=="assay" then item:UseAndSync()
             elseif (entry.group=="fluid" or entry.group=="antiseptic") and item:getFluidContainer() then
                 local f=item:getFluidContainer(); f:adjustAmount(math.max(0,f:getAmount()-(entry.fluidAmount or .05)))
@@ -398,7 +392,6 @@ local function indicated(state,w,key)
         if w.stages[key] then return false,getText("UI_SM_428") end
         if key=="explore" and T.required(w,"control") and not w.stages.control then return false,getText("UI_SM_094") end
         if key=="repair" and w.stages.close then return false,getText("UI_SM_145") end
-        if key=="repair" and T.required(w,"control") and not w.stages.control then return false,getText("UI_SM_094") end
         if key=="close" and state.examined[w.id]~=nil
             and ((w.abscess or 0)>.1 or (w.deadTissue or 0)>.1 or w.infection>.25) then return false,getText("UI_SM_357") end
         if key=="close" and def.major and not w.stages.repair then return false,getText("UI_SM_358") end
@@ -432,7 +425,7 @@ function T.eligible(state,w,key,planning)
 end
 T.skillOptions={packing="PackingFirstAid",extract="ExtractionFirstAid",reduce="JointReductionFirstAid",
     close="SuturingFirstAid",drain="DrainageFirstAid",debride="DebridementFirstAid",
-    control="BleedingControlFirstAid",repair="TissueRepairFirstAid"}
+    repair="TissueRepairFirstAid"}
 function T.skillAllowed(player,key)
     local option=T.skillOptions[key]
     local needed=(M.option("RequireFirstAid") and option) and M.option(option) or 0
@@ -549,6 +542,13 @@ function T.materials(plan,source)
             meta.clean=math.min(meta.clean,clean)
         end
         if entry.group=="support" then meta.supportType=id end
+        if entry.group=="tourniquetWindlass" then
+            local item=entry.item
+            meta.windlass={type=id,condition=item.getCondition and item:getCondition() or nil,
+                customName=item.isCustomName and item:isCustomName() and item:getName() or nil,
+                favorite=item.isFavorite and item:isFavorite() or nil,
+                modData=item.hasModData and item:hasModData() and item:getModData() or nil}
+        end
         -- Preserve the actual consumed dressing ID for native readers. A
         -- multi-material dressing reports the first dressing in its plan.
         if entry.group=="dressing" or entry.group=="adhesive" then
@@ -629,21 +629,37 @@ function T.apply(player,state,w,key,quality,meta)
     elseif key=="examine" then state.examined[w.id]=now
     elseif key=="direct" then return true
     elseif key=="release" then
+        local device=state.tourniquets and state.tourniquets[w.part]
+        if device and device.windlass and device.windlass.type then
+            local windlass=device.windlass
+            local item=player:getInventory():AddItem(windlass.type)
+            if not item then return false end
+            -- Retire the receipt immediately after adding, so a later error
+            -- cannot duplicate the returned item when release is retried.
+            device.windlass=nil
+            if windlass.condition and item.setCondition then item:setCondition(windlass.condition) end
+            if windlass.customName and item.setName then item:setName(windlass.customName);item:setCustomName(true) end
+            if windlass.favorite and item.setFavorite then item:setFavorite(true) end
+            if windlass.modData and item.getModData then
+                local data=item:getModData()
+                for k,v in pairs(windlass.modData) do data[k]=v end
+            end
+            if isServer() and not (M.Net and M.Net.operator) then sendAddItemToContainer(item:getContainer(),item) end
+        end
         state.tourniquets[w.part]=nil
     elseif key=="tourniquet" then
         state.tourniquets=state.tourniquets or {}
-        state.tourniquets[w.part]={applied=now,security=math.min(1,.55+.45*quality)}
+        state.tourniquets[w.part]={applied=now,security=math.min(1,.55+.45*quality),windlass=meta.windlass}
     elseif key=="remove" then
         returnDressingCloth(player,w)
         w.dressing={kind="none",clean=1,saturation=0,security=1}
         w.stages.dress=nil;M.P.invalidate(w,"dress")
         T.syncBandage(patient,state,w.part)
-    elseif key=="adhesive" or key=="ordinary" or key=="pressure" or key=="packing" or key=="control" then
+    elseif key=="adhesive" or key=="ordinary" or key=="pressure" or key=="packing" then
         if w.stages.dress then
             w.stages.dress=nil;M.P.invalidate(w,"dress")
         end
-        local kind=key=="control" and "pressure" or key
-        applyDressing(player,state,w,kind,quality,meta)
+        applyDressing(player,state,w,key,quality,meta)
         w.doctorSkill=player:getPerkLevel(Perks.Doctor)
         T.syncBandage(patient,state,w.part)
     elseif key=="disinfect" or key=="iodine" then
@@ -756,6 +772,12 @@ function T.finish(player,state,w,key,quality,plan)
         while #work.units<work.total do work.units[#work.units+1]={quality=quality,mode="quick"} end
         quality=M.P.mean(work)
     end
+    -- Quick deep repair includes securing any active surgical bleeding source.
+    -- Both effects are committed together, after all supplies are validated.
+    if key=="repair" and T.required(w,"control") and not w.stages.control then
+        w.stages.control={time=M.now(),quality=quality}
+        w.controlProgress=quality
+    end
     return T.apply(player,state,w,key,quality,meta)
 end
 function T.traits(player,w,key,plan)
@@ -791,6 +813,10 @@ function T.traits(player,w,key,plan)
         wobble=math.max(.001,.012-skill*.0008+fatigue*.004+stress*.003+pain*.003-precision)}
 end
 function T.beginCareful(w,key)
+    if key=="repair" and not w.stages.control and (T.required(w,"control")
+        or w.procedures and w.procedures.control and #w.procedures.control.units>0) then
+        return M.P.work(w,"control")
+    end
     local previous=w.procedures and w.procedures[key]
     if previous and #previous.units>=previous.total then M.P.invalidate(w,key) end
     return M.P.work(w,key)
@@ -808,7 +834,9 @@ function T.fault(w,work,amount)
     end
 end
 function T.commitWork(player,state,w,key,work,score,preparation,material)
-    if not T.skillAllowed(player,key) or not T.eligible(state,w,key) or w.procedures[key]~=work or #work.units>=work.total then return false end
+    local controlStage=key=="repair" and work.kind=="control"
+    local workKey=controlStage and "control" or key
+    if not T.skillAllowed(player,key) or not T.eligible(state,w,key) or w.procedures[workKey]~=work or #work.units>=work.total then return false end
     local plan=T.plan(player,key,work,nil,nil,material)
     if not plan then return false end
     local n=#work.units+1
@@ -843,7 +871,7 @@ function T.commitWork(player,state,w,key,work,score,preparation,material)
         w.treatmentPain=math.min(25,(w.treatmentPain or 0)+2)
         w.trauma=math.min(.35,(w.trauma or 0)+.01)
     end
-    if key=="control" then w.controlProgress=M.P.progress(work)*M.P.mean(work)
+    if key=="control" or controlStage then w.controlProgress=M.P.progress(work)*M.P.mean(work)
     elseif key=="clean" then
         M.Care.noteCleaningNeed(w)
         w.contamination=math.max(0,w.contamination-(.3+.5*quality)/work.total)
@@ -857,7 +885,14 @@ function T.commitWork(player,state,w,key,work,score,preparation,material)
     end
     if #work.units==work.total then
         local resultMeta={clean=work.clean,sterile=work.sterile,supportType=work.supportType,dressingType=work.dressingType,prepared=work.prepared,materials=work.materials,capacity=work.capacity,cleaningFraction=0}
-        return T.apply(player,state,w,key,M.P.mean(work),resultMeta)
+        local ok=T.apply(player,state,w,workKey,M.P.mean(work),resultMeta)
+        if ok and controlStage then
+            local repair=M.P.work(w,"repair")
+            repair.sutureMethod=work.sutureMethod
+            for group,count in pairs(work.paid) do repair.paid[group]=count end
+            mergeMaterials(repair,work)
+        end
+        return ok
     end
     return true
 end

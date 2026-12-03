@@ -97,7 +97,7 @@ function S.next(player,state,w)
         if not M.catalog[w.kind].internal then return "direct" end
         -- External pressure cannot treat an internal injury. Offer only the
         -- next eligible surgical stage after its diagnosis has been established.
-        for _,key in ipairs({"control","repair"}) do
+        for _,key in ipairs({"repair"}) do
             if M.T.required(w,key) then
                 local nextKey=recommend(key);if nextKey then return nextKey end
             end

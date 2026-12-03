@@ -144,6 +144,10 @@ function Game:new(action)
     o.logic=P.Logic.new(action.work,action.traits,function(score)
         local unit=o.logic.unit
         local ok=action:checkpoint(score)
+        if ok and o.work~=action.work then
+            o:switchWork(action.work)
+            return true
+        end
         if ok then o:recordQuality(unit) end
         if ok and (action.work.kind=="suture" or action.work.kind=="control" or action.work.kind=="repair") then o:startSutureFinish(unit) end
         if ok and action.work.kind=="reduce" and #action.work.units==action.work.total then
@@ -155,6 +159,15 @@ function Game:new(action)
     end,function(amount) action:mistake(amount) end)
     return o
 end
+function Game:switchWork(work)
+    self.work=work;self.logic.work=work
+    self.sutureClosure={}
+    for i=1,work.total do self.sutureClosure[i]=i<=#work.units and 1 or 0 end
+    self.sutureFinish=nil;self.controlCamera=nil
+    local a=self.actionOwner
+    local wound=a.subject or M.find(M.state(a.patient or a.character),a.id)
+    self.headingLines=M.wrapText(P.names[work.kind].." / "..(a.subjectLabel or M.partNames[wound.part+1]),self.width-86,UIFont.Medium)
+end
 function Game:createChildren()
     ISCollapsableWindow.createChildren(self)
     self:setWantKeyEvents(true); self.collapseButton:setVisible(false)
@@ -163,6 +176,10 @@ function Game:createChildren()
     if self.work.kind=="control" then
         rows=0
         for _,key in pairs(controlHelp) do rows=math.max(rows,#M.wrapText(getText(key),self.width-32)) end
+        if self.actionOwner.key=="repair" then
+            local repairInstructions=procedureInstructions({kind="repair"})
+            rows=math.max(rows,#M.wrapText(repairInstructions[1],self.width-32)+#M.wrapText(repairInstructions[2],self.width-32))
+        end
     end
     -- Share the header spacing with rendering so wrapped translations and
     -- larger fonts cannot collide with the field. Reclaim the retired footer.

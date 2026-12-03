@@ -22,6 +22,49 @@ local session
 local function begin(p,key,careful,id)
  return SM_MP_command(p,'begin',{patient=patient.id,injury=id or w.id,key=key,careful=careful or false})
 end
+test('combined repair keeps its server session across vessel and tissue stages',function()
+ local p=SM_MP_player(1803,'repair-doctor');SM_MP_command(p,'hello')
+ local s=M.state(p);local injury=M.add(s,'deep',2,1,M.now());s.examined[injury.id]=M.now()
+ local function item(id,kind)
+  local result=SM_MP_item(p,id);result.getFullType=function() return kind end;return result
+ end
+ item(83001,'Base.Scalpel');item(83002,'Base.SutureNeedleHolder');item(83003,'Base.SutureNeedle')
+ local started=SM_MP_command(p,'begin',{patient=p.id,injury=injury.id,key='repair',careful=true})
+ assert(started.ok and started.work.kind=='control' and started.work.total==2)
+ local function step(n)
+  SM_MP_CLOCK=SM_MP_CLOCK+1000
+  N.sessions[started.token].heartbeat=SM_MP_CLOCK/1000
+  return SM_MP_command(p,'checkpoint',{token=started.token,step=n,score=.8})
+ end
+ local first=step(1);assert(first.ok and not first.committed and injury.controlProgress>0)
+ local second=step(2);assert(second.ok and not second.committed and second.work.kind=='repair')
+ assert(injury.stages.control and not injury.stages.repair and #p.list==2)
+ for n=1,second.work.total do
+  local result=step(n);assert(result.ok and (n<second.work.total or result.committed))
+ end
+ assert(injury.stages.repair and #p.list==2 and not N.sessions[started.token])
+end)
+test('combined repair resumes correctly after interruptions on either side of the handoff',function()
+ local p=SM_MP_player(1804,'interrupted-repair');SM_MP_command(p,'hello')
+ local s=M.state(p);local injury=M.add(s,'deep',2,1,M.now());s.examined[injury.id]=M.now()
+ for i,kind in ipairs({'Base.Scalpel','Base.SutureNeedleHolder','Base.SutureNeedle'}) do
+  local itemType=kind;local it=SM_MP_item(p,84000+i);it.getFullType=function() return itemType end
+ end
+ local args={patient=p.id,injury=injury.id,key='repair',careful=true}
+ local first=SM_MP_command(p,'begin',args);assert(first.ok and first.work.kind=='control')
+ SM_MP_CLOCK=SM_MP_CLOCK+1000;N.sessions[first.token].heartbeat=SM_MP_CLOCK/1000
+ assert(SM_MP_command(p,'checkpoint',{token=first.token,step=1,score=.8}).ok)
+ assert(SM_MP_command(p,'cancel',{token=first.token}).ok and injury.controlProgress>0)
+ local resumed=SM_MP_command(p,'begin',args)
+ assert(resumed.ok and resumed.work.kind=='control' and #resumed.work.units==1 and #p.list==2)
+ SM_MP_CLOCK=SM_MP_CLOCK+1000;N.sessions[resumed.token].heartbeat=SM_MP_CLOCK/1000
+ local nextStage=SM_MP_command(p,'checkpoint',{token=resumed.token,step=2,score=.8})
+ assert(nextStage.ok and nextStage.work.kind=='repair' and injury.stages.control)
+ assert(SM_MP_command(p,'cancel',{token=resumed.token}).ok)
+ local again=SM_MP_command(p,'begin',args)
+ assert(again.ok and again.work.kind=='repair' and #again.work.units==0 and #p.list==2)
+ assert(SM_MP_command(p,'cancel',{token=again.token}).ok)
+end)
 test('burn debridement commits once on the server and cancellation saves no cut pieces',function()
  local p=SM_MP_player(1801,'burn-doctor');SM_MP_command(p,'hello')
  local s=M.state(p);local burn=M.add(s,'burn',2,1,M.now());burn.deadTissue=.5;s.examined[burn.id]=M.now()
@@ -133,6 +176,7 @@ test('quick self-bandaging can walk while lower-leg care and packing stay statio
   local p=SM_MP_player(1400+n,'walking-care-'..n);SM_MP_command(p,'hello')
   for i=1,4 do SM_MP_item(p,20000+n*10+i) end
   local tool=SM_MP_item(p,20000+n*10+5);tool.getFullType=function() return 'Base.Tweezers' end
+  if case[1]=='tourniquet' then local windlass=SM_MP_item(p,20000+n*10+6);windlass.getFullType=function() return 'Base.Screwdriver' end end
   local w=M.add(M.state(p),'gunshot',case[2],1,M.now())
   local started=SM_MP_command(p,'begin',{patient=p.id,injury=w.id,key=case[1]})
   assert(started.ok,case[1]);p.x=1

@@ -70,6 +70,9 @@ function C.plan(player,target,key,snapshot)
 end
 function C.check(player,target,key,snapshot)
     if not M.enabled or player:isDead() then return false,getText("UI_SM_485") end
+    if (key=="wash" or key=="disinfect" or key=="sterilize") and not M.S.preparable(target) then
+        return false,getText("UI_SM_485")
+    end
     local carried=snapshot and snapshot.carried[target] or (not snapshot and player:getInventory():contains(target,true))
     if not carried then return false,getText("UI_SM_073") end
     local coldPart=M.Cold.part(key)
@@ -101,16 +104,16 @@ function C.check(player,target,key,snapshot)
     if key=="discard" and not batch and not target:getModData().SM_Sample then return false,getText("UI_SM_268") end
     local plan,reason=C.plan(player,target,key,snapshot); return plan~=nil,reason,plan
 end
-function C.apply(player,target,key,quality,careful)
+function C.apply(player,target,key,quality)
     local index=M.Cold.part(key)
     if index then return M.Cold.apply(player,index) end
-    return M.Lab.apply(player,target,key,quality,careful)
+    return M.Lab.apply(player,target,key,quality)
 end
 function C.duration(player,key)
     return (M.Cold.part(key) and 12 or key=="sterilize" and 180 or key=="study" and 120 or 45)*12*M.option("Duration")/(1+.3*player:getPerkLevel(Perks.Doctor))
 end
 C.Job={}
-function C.Job:isValid() return (self.careful or not M.requiresClinicMinigame(self.key)) and C.check(self.character,self.target,self.key) end
+function C.Job:isValid() return C.check(self.character,self.target,self.key) end
 function C.Job:pay()
     local ok,reason,plan=C.check(self.character,self.target,self.key)
     if not ok then M.tell(self.character,reason); return false end
@@ -131,50 +134,44 @@ function C.Job:pay()
     if self.batch and (self.key=="culture" or self.key=="test") then self.batch.paid[self.key]=true end
     return true
 end
-function C.Job:checkpoint(score)
-    if self.finished or self.committed or not self:pay() then return false end
+-- Commit one milestone of culture/test work at the authority-rolled quality.
+function C.Job:checkpoint(quality)
+    if self.finished or self.committed or not self.work or #self.work.units>=self.work.total or not self:pay() then return false end
     local n=#self.work.units+1
-    self.work.units[n]={quality=M.P.quality(self.quality,score,self.work.faults[n]),mode="careful",time=M.now()}
-    if #self.work.units==self.work.total then self.committed=self:apply(M.P.mean(self.work)) end
+    self.work.units[n]={quality=quality,time=M.now()}
+    if #self.work.units==self.work.total then
+        self.committed=self:apply(M.P.mean(self.work))
+        if not self.committed then table.remove(self.work.units) end
+        return self.committed==true
+    end
     return true
 end
-function C.Job:mistake(amount)
-    if self.finished or self.committed or not self.work then return end
-    local n=#self.work.units+1
-    self.work.faults[n]=(self.work.faults[n] or 0)+amount
-end
 function C.Job:apply(quality)
-    return C.apply(self.character,self.target,self.key,quality,self.careful)
+    return C.apply(self.character,self.target,self.key,quality)
 end
-function C.begin(player,target,key,careful)
-    local job=setmetatable({character=player,target=target,key=key,careful=careful},{__index=C.Job})
+-- Culture and test are procedures: they play the automatic illustration and
+-- commit milestone by milestone into the batch's saved work record.
+C.procedures={culture=true,test=true}
+function C.begin(player,target,key)
+    local job=setmetatable({character=player,target=target,key=key},{__index=C.Job})
     job.subject={part=0,kind="cut",severity=1,contamination=0,progress=0,stages={},bleed=0,clot=1,dressing={kind="none",security=1,saturation=0}}
     job.quality=M.T.preparation(player,job.subject)
     local data=target:getModData();job.batch=data.SM_Batch
     if key=="culture" and not job.batch then
         job.batch=M.Lab.newBatch(M.now(),job.quality,data.SM_Sample,M.Lab.sourceLayout(target));job.batch.phase="preparing"
     end
-    if careful then
-        job.work=M.Lab.work(job.batch,key);job.traits=M.T.traits(player,job.subject,key)
-        job.traits.preparation=job.quality
-        if key=="culture" then
-            local stats=player:getStats();local pain=M.clamp(stats:get(CharacterStat.PAIN)/100,0,1)
-            job.traits.wobble=math.max(.001,.010-job.traits.skill*.0008+(1-job.quality)*.005
-                +stats:get(CharacterStat.FATIGUE)*.008+stats:get(CharacterStat.STRESS)*.006+pain*.010)
-        end
+    if C.procedures[key] then
+        job.work=M.Lab.work(job.batch,key)
+        job.traits={preparation=job.quality,skill=player:getPerkLevel(Perks.Doctor)}
     end
     return job
 end
+-- Single-step lab work (study, process, package, ...). Culture and test are
+-- procedures and commit through Job:checkpoint instead.
 function C.Job:finish()
-    if M.requiresClinicMinigame(self.key) then return self.committed==true end
     if self.finished or self.committed then return self.committed==true end
     if not self:pay() then return false end
-    local work=self.batch and self.batch.work[self.key];local quality=self.quality
-    if work then
-        while #work.units<work.total do work.units[#work.units+1]={quality=quality,mode="quick"} end
-        quality=M.P.mean(work)
-    end
-    self.committed=self:apply(quality);return self.committed
+    self.committed=self:apply(self.quality);return self.committed
 end
 -- Timers run once per game minute, never per frame. Only live item references
 -- seen during this session accrue time; a newly loaded item gets no catch-up.

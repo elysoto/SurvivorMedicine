@@ -1,15 +1,9 @@
--- Burn-debridement geometry and temporary, per-attempt cut tracking.
+-- Burn-debridement geometry: the removable pieces the illustration lifts.
 -- This module contains no patient state, inventory mutations or network calls.
 local M=require "SurvivorMedicine/Core"
 local B={}
 M.BurnCutting=B
 local function point(x,y) return {x=x,y=y} end
-local function distance(p,a,b)
-    local dx,dy=b.x-a.x,b.y-a.y
-    local den=dx*dx+dy*dy
-    local t=den>0 and math.max(0,math.min(1,((p.x-a.x)*dx+(p.y-a.y)*dy)/den)) or 0
-    return math.sqrt((p.x-a.x-t*dx)^2+(p.y-a.y-t*dy)^2)
-end
 local function samples(vertices,count)
     local lengths,total={},0
     for i=1,#vertices do
@@ -72,7 +66,7 @@ B.pieces={
         {.66,.73},{.68,.64},{.645,.57}},
 }
 function B.new(part)
-    local attempt={pieces={},cutCount=0,error=0,skinTravel=0}
+    local attempt={pieces={}}
     -- Facial and abdominal illustrations frame the damaged area more tightly
     -- than limbs. Transform the physical cut geometry with the artwork, not
     -- just the drawing, so the blade and visible edges continue to agree.
@@ -83,7 +77,7 @@ function B.new(part)
         local vertices={};for _,v in ipairs(shape) do
             vertices[#vertices+1]=point(.5+(v[1]-.5)*xscale,.5+(v[2]-.5)*yscale)
         end
-        attempt.pieces[i]={vertices=vertices,stations=samples(vertices,64),strips=makeStrips(vertices,128),cut={},count=0,removed=false}
+        attempt.pieces[i]={vertices=vertices,stations=samples(vertices,64),strips=makeStrips(vertices,128),removed=false}
     end
     return attempt
 end
@@ -97,9 +91,9 @@ end
 
 -- Regular wounds already supply an exterior cutting line for each of their
 -- six pieces. Build a narrow removable strip between that line and the wound
--- margin. The data is transient: aborting the action never saves partial cuts.
+-- margin. The data is transient and never saved.
 function B.newWound(work,P)
-    local attempt={pieces={},cutCount=0,error=0,skinTravel=0}
+    local attempt={pieces={}}
     local shape=P.shape(work)
     for i,piece in ipairs(shape.pieces) do
         local vertices={}
@@ -117,61 +111,8 @@ function B.newWound(work,P)
             if i<=3 then inner=math.max(inner,q[1]+.016) else inner=math.min(inner,q[1]-.016) end
             vertices[#vertices+1]=point(inner,q[2])
         end
-        attempt.pieces[i]={vertices=vertices,stations=samples(vertices,64),strips=makeStrips(vertices,128),cut={},count=0,removed=false}
+        attempt.pieces[i]={vertices=vertices,stations=samples(vertices,64),strips=makeStrips(vertices,128),removed=false}
     end
     return attempt
-end
-function B.cut(attempt,a,b)
-    if attempt.finished then return {},0 end
-    local length=math.sqrt((a.x-b.x)^2+(a.y-b.y)^2)
-    if length<.00001 then return {},0 end
-    local outside=0
-    for n=1,8 do
-        local t=(n-.5)/8;local q=point(a.x+(b.x-a.x)*t,a.y+(b.y-a.y)*t)
-        local safe=false
-        for index,piece in ipairs(attempt.pieces) do
-            -- A piece can lift at the 90% threshold while the player is
-            -- still finishing that same trace. Its boundary remains safe
-            -- until mouse-up; a later drag can damage the exposed skin.
-            if not piece.removed or (attempt.recent and attempt.recent[index]) then
-                if inside(q,piece.vertices) then safe=true;break end
-                -- A blade exactly on the outer boundary is not an injury to
-                -- healthy skin. Allow the same tolerance as the visible edge.
-                for i,v in ipairs(piece.vertices) do
-                    if distance(q,v,piece.vertices[i%#piece.vertices+1])<=.012 then safe=true;break end
-                end
-                if safe then break end
-            end
-        end
-        if not safe then outside=outside+1 end
-    end
-    local damage=length*outside/8
-    attempt.skinTravel=math.min(.45,attempt.skinTravel+damage*.5)
-    local newly={}
-    for i,piece in ipairs(attempt.pieces) do
-        if not piece.removed then
-            for j,station in ipairs(piece.stations) do
-                if not piece.cut[j] then
-                    local d=distance(station,a,b)
-                    if d<=.015 then
-                        piece.cut[j]=true;piece.count=piece.count+1
-                        attempt.cutCount=attempt.cutCount+1;attempt.error=attempt.error+d/.015
-                    end
-                end
-            end
-            if piece.count>=math.ceil(#piece.stations*.9) then
-                piece.removed=true;newly[#newly+1]=i
-                attempt.recent=attempt.recent or {};attempt.recent[i]=true
-            end
-        end
-    end
-    local all=true;for _,piece in ipairs(attempt.pieces) do if not piece.removed then all=false;break end end
-    attempt.finished=all
-    return newly,damage
-end
-function B.release(attempt) attempt.recent=nil end
-function B.quality(attempt)
-    if not attempt.finished or attempt.cutCount==0 then return nil end
-    return math.max(0,math.min(1,1-attempt.error/attempt.cutCount*.4-attempt.skinTravel))
 end
 return B

@@ -47,7 +47,10 @@ function M.unclottedBleed(w)
     if w.stages.repair and w.kind=="internal" then return 0 end
     local rate=w.bleed * M.location(w.part) * (1-w.progress)
     rate=rate*(1+(w.trauma or 0))*(1-.95*(w.controlProgress or 0))
-    if w.stages.close then rate=rate*.03 end
+    if w.stages.close then
+        if w.emergencyClosed then rate=math.min(rate*(0.14/0.75),w.emergencyCap or rate*(0.14/0.75))
+        else rate=rate*.03 end
+    end
     return rate
 end
 function M.clotCapacity(w)
@@ -56,9 +59,19 @@ function M.clotCapacity(w)
     -- than multiplying whatever flow remains. Existing wound data stays usable.
     return w.bleed*M.location(w.part)*w.clot
 end
+function M.emergencyClosureCap(w)
+    local flow=M.unclottedBleed(w)
+    return math.min(flow*(0.14/0.75),math.max(0,flow-M.clotCapacity(w)))
+end
 function M.bleedRate(w,pressure,state)
     local rate=M.unclottedBleed(w)
     if w.kind=="internal" then return rate*M.option("Bleeding") end
+    if w.emergencyClosed and w.stages.close then
+        rate=math.max(0,rate-(w.deepClot or 0))
+        local device=M.tourniquet(state,w)
+        if device then rate=rate*(1-.9*(1-(1-device.security)^2)) end
+        return rate*M.option("Bleeding")
+    end
     rate=math.max(0,rate-M.clotCapacity(w))
     local d=w.dressing
     -- Dirty affects infection only; loosening and saturation diminish this
@@ -125,7 +138,9 @@ function M.step(state,minutes,env)
         if d.kind~="none" then
             local entry=dressings[d]
             if not entry then entry={rate=0,active=false};dressings[d]=entry end
-            entry.rate=entry.rate+rate
+            -- Deep bleeding beneath emergency stitches still costs blood, but
+            -- it does not soak the external dressing.
+            if not (w.emergencyClosed and w.stages.close) then entry.rate=entry.rate+rate end
             entry.active=entry.active or dressingActive
         end
         local device=M.tourniquet(state,w)
@@ -145,7 +160,13 @@ function M.step(state,minutes,env)
             w.contamination=M.clamp(w.contamination+minutes*exposure/1440*((w.sterileUntil or 0)>now and .35 or 1),0,1)
         end
         M.infectionStep(w,minutes,coveredMinutes,now,infectionMultiplier)
-        if def.open and w.bleed>0 and not device and w.kind~="internal" then
+        if w.emergencyClosed and w.stages.close then
+            if not device then
+                local speed=M.clamp(state.blood/50,.25,1)*(env.strain and .5 or 1)
+                local needed=math.max(0,M.unclottedBleed(w)-(w.deepClot or 0))
+                w.deepClot=(w.deepClot or 0)+math.min(needed,minutes*.0005*speed)
+            end
+        elseif def.open and w.bleed>0 and not device and w.kind~="internal" then
             local speed=M.clamp(state.blood/50,.25,1)*(env.strain and not minor and .5 or 1)
             local needed=math.max(0,M.unclottedBleed(w)-M.clotCapacity(w))
             -- Every external wound gains the same absolute bleeding reduction.
@@ -160,7 +181,7 @@ function M.step(state,minutes,env)
                 w.clot=math.max(0,w.clot-.2)
                 w.progress=math.max(0,w.progress-.01)
                 d.security=math.max(0,d.security-.1)
-                if w.stages.close then w.stages.close=nil; w.reopened=true end
+                if w.stages.close then w.stages.close=nil; w.emergencyClosed=nil; w.emergencyCap=nil; w.deepClot=nil; w.reopened=true end
             end
         end
         -- Crash adapters may supply a nominal recovery duration. Do not clamp
@@ -180,7 +201,10 @@ function M.step(state,minutes,env)
         if w.kind=="frostbite" then
             if env.cold then care=0 elseif w.protected then care=care*1.25 end
         end
-        if def.major and w.kind=="internal" and not w.stages.repair then care=0 end
+        if def.major and (w.kind=="internal" or (w.emergencyClosed and w.stages.close)) and not w.stages.repair then care=0 end
+        -- Stitches that came apart (strain, rework, or Repair removing
+        -- emergency stitches) must be redone before the wound heals.
+        if w.reopened and not w.stages.close and M.T.required(w,"close") then care=0 end
         if w.kind=="dislocation" and not w.reduced then care=care*.1 end
         if w.kind=="necrosis" and not w.debrided then care=0 end
         if w.kind=="maggots" and not w.cleaned then care=0 end

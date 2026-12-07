@@ -1,6 +1,6 @@
 # Survivor Medicine
 
-Wounds, surgery and recovery for Project Zomboid. Ongoing wound damage is handled through blood loss, wound infection and treatment, with automatic Quick care and optional Careful minigames.
+Wounds, surgery and recovery for Project Zomboid. Ongoing wound damage is handled through blood loss, wound infection and treatment, with animated illustrations of treatments.
 
 [Features, mechanics and compatibility](mod/README.md) | [Workshop page preview](workshop-page/index.html)
 

@@ -6,17 +6,16 @@ require "SurvivorMedicine/ProcedureWindow"
 local C=M.Clinic
 local A=ISBaseTimedAction:derive("SMClinicAction")
 SMClinicAction=A; C.Action=A
-function A:new(player,target,key,careful)
+function A:new(player,target,key)
     local o=ISBaseTimedAction.new(self,player)
-    o.target=target; o.key=key; o.careful=careful and (key=="culture" or key=="test") and M.option("Minigames")
-    o.maxTime=(isClient() or o.careful) and -1 or C.duration(player,key)
+    o.target=target; o.key=key; o.automatic=C.procedures[key]==true
+    o.maxTime=(isClient() or o.automatic) and -1 or C.duration(player,key)
     o.stopOnWalk=true; o.stopOnRun=true; o.stopOnAim=true
     o.subject={part=0,kind="cut",severity=1,contamination=0,progress=0,stages={},bleed=0,clot=1,dressing={kind="none",security=1,saturation=0}}
     o.subjectLabel=C.labels[key]
     return o
 end
 function A:isValid()
-    if M.requiresClinicMinigame(self.key) and not self.careful then return false end
     if isClient() then return not self.netFailed and not self.character:isDead() end
     if self.job then return self.job.committed or self.job:isValid() end
     return C.check(self.character,self.target,self.key)
@@ -28,11 +27,16 @@ function A:start()
     if not self:isValid() then self:forceStop(); return end
     M.Audio.play(self.character,"handling")
     self:setActionAnim(CharacterActionAnims.Bandage); self:setOverrideHandModels(nil,nil)
-    self.job=C.begin(self.character,self.target,self.key,self.careful)
+    self.job=C.begin(self.character,self.target,self.key)
     M.bindTreatmentAction(self,true)
     self:syncJob()
-    if self.careful then
-        self.game=M.ProcedureGame:new(self); self.game:initialise(); self.game:addToUIManager()
+    if self.automatic then
+        self.autoPlan=M.P.playbackPlan({{kind=self.work.kind,total=self.work.total,completed=#self.work.units}})
+        self.autoDuration=C.duration(self.character,self.key)/48*M.P.playbackRemaining(self.autoPlan)
+        self.autoLast=getTimestampMs();self.autoElapsed=0;self.autoCompleted=0;self.autoProgress=0
+        if M.Audio.showProcedures() then
+            self.game=M.ProcedureGame:new(self);self.game:initialise();self.game:addToUIManager()
+        end
     end
 end
 -- The action owns animation/UI only. The shared job owns payments, work and
@@ -42,21 +46,26 @@ function A:syncJob()
     self.target=job.target;self.subject=job.subject;self.batch=job.batch
     self.work=job.work;self.traits=job.traits;self.committed=job.committed
 end
-function A:mistake(amount)
-    if isClient() then return M.Net.fault(self,amount) end
-    M.Audio.play(self.character,"mistake");self.job:mistake(amount)
-end
-function A:checkpoint(score)
-    if isClient() then return M.Net.checkpoint(self,score) end
-    local ok=self.job:checkpoint(score);self:syncJob();return ok
-end
 function A:update()
     if isClient() then return M.Net.actionTick(self) end
-    if self.careful then
-        if UIManager.getSpeedControls():getCurrentGameSpeed()>1 then setGameSpeed(1) end
+    if self.automatic then
+        local now=getTimestampMs();local delta=math.max(0,(now-self.autoLast)/1000);self.autoLast=now
+        local speed=UIManager.getSpeedControls():getCurrentGameSpeed()
+        if speed>1 then setGameSpeed(1) end
+        if speed>0 then self.autoElapsed=self.autoElapsed+delta end
+        self.autoProgress=M.clamp(self.autoElapsed/math.max(.001,self.autoDuration),0,1)
+        local due=M.P.playbackDue(self.autoPlan,self.autoProgress)
+        while self.autoCompleted<due and not self.committed do
+            local quality=M.P.automaticQuality(self.traits.preparation,ZombRand(1001)/1000)
+            if not self.job:checkpoint(quality) then self:forceStop();return end
+            self.autoCompleted=self.autoCompleted+1;self:syncJob()
+            if self.game then self.game.logic:reset() end
+        end
+        self.action:setJobDelta(self.autoProgress)
         if self.committed then
-            if not (self.game and self.game:hasFinishAnimation()) then self:forceComplete() end
-        else self.action:setJobDelta(M.P.progress(self.work)) end
+            M.tell(self.character,getText("UI_SM_WorkQualityResult",M.P.qualityLabel(M.P.mean(self.work))))
+            self:forceComplete()
+        end
     end
     self.character:setMetabolicTarget(Metabolics.LightDomestic)
 end
@@ -76,7 +85,7 @@ function A:complete()
     if self.cancelled then return self.committed==true end
     if self.completionAttempted then return self.committed==true end
     self.completionAttempted=true
-    if not self.careful then self.job:finish() end
+    if not self.automatic then self.job:finish() end
     -- B42 calls perform() before complete(). Presentation cleanup must not
     -- cancel this still-unpaid Quick job; only stop() is cancellation.
     self.job.finished=true
@@ -84,18 +93,17 @@ function A:complete()
     if self.committed then M.Audio.play(self.character,"checkpoint") end
     self:cleanup(); return self.committed==true
 end
-function C.queue(player,target,key,careful)
-    careful=careful or M.requiresClinicMinigame(key)
+function C.queue(player,target,key)
     local ok,reason=C.check(player,target,key)
     if not ok then M.tell(player,reason); return end
-    ISTimedActionQueue.add(A:new(player,target,key,careful))
+    ISTimedActionQueue.add(A:new(player,target,key))
 end
 function C.addColdPackOption(context,doctor,patient,index,pack)
     if doctor~=patient or not M.Cold.available(patient,index) then return end
     if not pack then
         for _,item in ipairs(C.items(doctor)) do if item:getFullType()=="Base.Coldpack" then pack=item;break end end
     end
-    local option=context:addOption(getText("UI_SM_ColdPack"),doctor,pack and C.queue or nil,pack,"coldpack"..index,false)
+    local option=context:addOption(getText("UI_SM_ColdPack"),doctor,pack and C.queue or nil,pack,"coldpack"..index)
     -- Vanilla hides an empty region menu before our extra action is appended.
     context:setVisible(true)
     option.notAvailable=not pack
@@ -146,7 +154,6 @@ function C.menu(context,player,item)
     for _,key in ipairs(keys) do
         do
             local ok,reason,plan=C.check(player,item,key,snapshot)
-            local required=M.requiresClinicMinigame(key)
             local target=context;local label=C.labels[key]
             if M.S.preparable(item) and (key=="disinfect" or key=="sterilize") then
                 if not disinfectMenu then
@@ -157,7 +164,7 @@ function C.menu(context,player,item)
                 target=disinfectMenu
                 label=getText(key=="disinfect" and "UI_SM_WithAlcohol" or "UI_SM_WithHotWater")
             end
-            local option=target:addOption(label..(required and getText("UI_SM_003") or "")..(ok and "" or " - "..reason),player,C.queue,item,key,required)
+            local option=target:addOption(label..(ok and "" or " - "..reason),player,C.queue,item,key)
             option.notAvailable=not ok
             if target==disinfectMenu then
                 local tip=ISToolTip:new();tip:initialise();tip.name=label;tip.maxLineWidth=360
@@ -172,9 +179,6 @@ function C.menu(context,player,item)
                 end
                 if not ok then tip.description=tip.description.." <LINE> "..reason end
                 option.toolTip=tip
-            end
-            if not required and ok and (key=="culture" or key=="test") and M.option("Minigames") then
-                context:addOption(C.labels[key]..getText("UI_SM_003"),player,C.queue,item,key,true)
             end
         end
     end

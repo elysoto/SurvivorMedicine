@@ -21,9 +21,6 @@ function M.resetGeneration(state,index)
 end
 function M.now() return getGameTime():getWorldAgeHours() * 60 end
 function M.option(key)
-    -- Required procedures keep the minigames enabled even if the optional
-    -- enable switch is off; the two checkboxes cannot create a bypass.
-    if key=="Minigames" and M.option("RequireMinigames") then return true end
     local options = SandboxVars and SandboxVars.SurvivorMedicine or {}
     if options[key] ~= nil then return options[key] end
     return M.defaults[key]
@@ -31,14 +28,7 @@ end
 M.defaults = { ReportBloodAsHealth=false, RequireFirstAid=false, PackingFirstAid=2, ExtractionFirstAid=2, JointReductionFirstAid=2,
     SuturingFirstAid=2, DrainageFirstAid=3, DebridementFirstAid=3, TissueRepairFirstAid=4,
     Bleeding=1, BloodRecovery=1, TissueRecovery=1, Infection=1,
-    Duration=1, Complications=1, ExtendedInjuries=true, Minigames=true, RequireMinigames=false, MiniHealth=true, MinimumRemedyStrength=.10, RichInfections=true, MedicineOverrides="" }
-
-function M.requiresMinigame(w,key)
-    return M.option("RequireMinigames") and w~=nil and M.P.kind(w,key)~=nil
-end
-function M.requiresClinicMinigame(key)
-    return M.option("RequireMinigames") and (key=="culture" or key=="test")
-end
+    Duration=1, Complications=1, ExtendedInjuries=true, MiniHealth=true, MinimumRemedyStrength=.10, RichInfections=true, MedicineOverrides="" }
 
 -- Values are game minutes; procedure seconds are NORMAL-SPEED real seconds.
 -- Keeping those clocks distinct prevents a short-day sandbox accelerating surgery.
@@ -80,6 +70,7 @@ M.partNames = {getText("UI_SM_225"), getText("UI_SM_384"), getText("UI_SM_224"),
     getText("UI_SM_169"), getText("UI_SM_227"), getText("UI_SM_386"), getText("UI_SM_226"), getText("UI_SM_385"), getText("UI_SM_223"), getText("UI_SM_382")}
 function M.limb(index) return index <= 5 or index >= 11 end
 function M.location(index)
+    if index == 0 or index == 1 or index == 15 or index == 16 then return .75 end
     if index == 9 then return 2.0 end
     if index == 8 then return 1.75 end
     if index == 6 or index == 7 then return 1.5 end
@@ -87,10 +78,10 @@ function M.location(index)
     return 1
 end
 -- One movement policy serves local actions, native treatment adapters and
--- server sessions. Lower-leg/foot work needs kneeling; Careful work stays still.
+-- server sessions. Lower-leg/foot work needs kneeling.
 local walkingCare={direct=true,adhesive=true,ordinary=true,pressure=true,tourniquet=true,remove=true,release=true}
-function M.canWalkTreatment(doctor,patient,w,key,careful)
-    return doctor==patient and w~=nil and not careful and walkingCare[key]==true and w.part<13
+function M.canWalkTreatment(doctor,patient,w,key)
+    return doctor==patient and w~=nil and walkingCare[key]==true and w.part<13
 end
 local function emptyDressing() return {kind="none",clean=1,saturation=0,security=1} end
 -- Earlier development builds saved one dressing per region. Preserve that
@@ -175,9 +166,10 @@ function M.add(state, kind, part, severity, now, extra)
                     old.progress=oldProgress*oldSeverity/old.severity
                 end
                 old.bleed=(old.bleed or 0)+def.bleed*strength
-                old.clot=0;old.created=now
+                old.clot=0;old.created=now;old.emergencyClosed=nil;old.emergencyCap=nil;old.deepClot=nil
                 old.contamination=math.max(old.contamination or 0,kind=="bite" and .65 or 0)
                 if state.examined then state.examined[old.id]=nil end
+                local wasClosed=old.stages~=nil and old.stages.close~=nil
                 if old.stages then
                     old.stages.close=nil;old.stages.dress=nil;old.stages.repair=nil;old.stages.control=nil
                 end
@@ -185,7 +177,10 @@ function M.add(state, kind, part, severity, now, extra)
                 if M.P and M.P.invalidate then
                     for _,key in ipairs({"close","dress","repair","control"}) do M.P.invalidate(old,key) end
                 end
-                old.reopened=true
+                -- "Reopened" means stitches came apart, and it pauses healing
+                -- until the wound is stitched again (Simulation). Re-injuring a
+                -- wound that was never stitched must not impose that.
+                if wasClosed then old.reopened=true end
                 if old.dressing and old.dressing.kind~="none" then old.dressing.security=math.min(old.dressing.security or 1,.5) end
                 if extra then
                     if extra.retained then old.retained=true end

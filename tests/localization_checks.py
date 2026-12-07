@@ -98,7 +98,7 @@ def verify(J,Manager,run,root,mod):
             output=run('return string.format(getText('+json.dumps(key)+'),'+params+')',lang+' native Unicode format '+key)[1]
             assert str(output)==value%tuple(inputs),(lang,key)
         # Rebuild tables whose display labels are intentionally resolved at load.
-        for area,name in [('shared','Core'),('shared','Infections'),('shared','WoundCare'),('shared','Procedures'),('shared','ProcedureLogic'),('shared','Treatments'),('client','ProcedureWindow'),('client','Action'),('client','WoundSummary'),('client','Panel'),('client','MiniHealth')]:
+        for area,name in [('shared','Core'),('shared','Infections'),('shared','WoundCare'),('shared','Procedures'),('shared','ProcedurePlayback'),('shared','ProcedureLogic'),('shared','Treatments'),('client','ProcedureWindow'),('client','Action'),('client','WoundSummary'),('client','Panel'),('client','MiniHealth')]:
             source=(mod/('42/media/lua/'+area+'/SurvivorMedicine/'+name+'.lua')).read_text(encoding='utf8')
             source=source.replace('local Art=require "SurvivorMedicine/MiniHealthArt"','local Art=SM_MINI_ART')
             source='\n'.join('local M=SurvivorMedicine' if line.startswith('local M=require ') else line for line in source.splitlines() if not line.startswith('require '))
@@ -121,15 +121,6 @@ def verify(J,Manager,run,root,mod):
             assert(string.gsub(table.concat(rows,''),'%s+','')==string.gsub(s,'%s+',''))
         """,lang+' wrap stays within region width')
         checks.append({'name':lang+' localized UI loads in Kahlua and wraps complete UTF-8 characters','passed':True})
-        run("""
-            local M=SurvivorMedicine;local p,w=SM_UI_PLAYER('gunshot')
-            local previous=SandboxVars
-            SandboxVars={SurvivorMedicine={Minigames=false,RequireMinigames=false}}
-            local ok,reason=M.T.check(p,M.state(p),w,'extract',true)
-            SandboxVars=previous
-            assert(not ok and reason==getText('UI_SM_069'))
-        """,lang+' disabled Careful action uses translated feedback')
-        checks.append({'name':lang+' disabled Careful action uses translated feedback','passed':True})
     (CACHE/'procedure-ui-drawcalls.json').write_text(json.dumps(snapshots,indent=2))
     run('getTextManager=SM_LOC_TEXTMANAGER','restore preview font boundary')
     return checks

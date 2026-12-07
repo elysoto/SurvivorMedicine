@@ -212,11 +212,12 @@ local function receiveAction(action,data)
     if not data.ok then return fail(action,data.reason or "unavailable") end
     action.netPending=nil;action.netToken=data.token;action.netStarted=getTimestampMs()
     action.netDuration=data.duration;action.traits=data.traits;action.baseQuality=data.traits and data.traits.preparation
-    action.subject=data.subject;action.work=data.work;action.careful=data.careful==true
+    action.subject=data.subject;action.work=data.work
+    action.automatic=data.automatic==true;action.autoPlan=data.autoPlan;action.autoCompleted=data.autoCompleted or 0
     if data.target then action.target=N.findItem(action.character,data.target) or action.target end
     if action.id then action.plan=M.T.plan(action.character,action.key,action.work,nil,nil,action.material,M.find(M.state(action.patient or action.character),action.id)) end
     M.bindTreatmentAction(action,true)
-    if action.careful then
+    if action.automatic and M.Audio.showProcedures() then
         action.game=M.ProcedureGame:new(action);action.game:initialise();action.game:addToUIManager()
     end
 end
@@ -234,39 +235,11 @@ function N.startAction(action,clinic)
         action:setActionAnim(CharacterActionAnims.Bandage);action.character:reportEvent("EventBandage")
         action:setOverrideHandModels(nil,nil)
     else M.startTreatmentAnim(action) end
-    local a={key=action.key,careful=action.careful==true,material=action.material}
+    -- The server decides whether this is an automatic procedure.
+    local a={key=action.key,material=action.material}
     if clinic then a.item=action.target:getID() end
     if not clinic or medicine then a.patient=patient:getOnlineID();a.injury=action.id end
     N.request(action.character,medicine and "medicine" or (clinic and "clinic" or "begin"),a,function(data) receiveAction(action,data) end)
-end
-function N.checkpoint(action,score)
-    if action.netPending or not action.netToken or action.committed then return nil end
-    action.netPending=true;local unit=#action.work.units+1
-    N.request(action.character,"checkpoint",{token=action.netToken,step=unit,score=score},function(data)
-        if action.finished then return end
-        if not data.ok then return fail(action,data.reason or "unavailable") end
-        action.netPending=nil
-        local previousKind=action.work.kind
-        N.replace(action.work,data.work);action.committed=data.committed
-        M.Audio.play(action.character,"checkpoint")
-        if data.target then action.target=N.findItem(action.character,data.target) or action.target end
-        if action.id then action.plan=M.T.plan(action.character,action.key,action.work,nil,nil,action.material,M.find(M.state(action.patient or action.character),action.id)) end
-        local game=action.game
-        if game then
-            local transitioned=previousKind~=action.work.kind
-            if transitioned then game:switchWork(action.work) else game:recordQuality(unit) end
-            game.logic.blocked=false;game.logic.pending=nil;game.logic.feedback=nil;game.logic:reset()
-            if not transitioned and (action.work.kind=="suture" or action.work.kind=="control" or action.work.kind=="repair") then game:startSutureFinish(unit) end
-            if action.work.kind=="reduce" and action.committed then game.reductionFinish={elapsed=0} end
-        end
-    end)
-    return nil
-end
-function N.fault(action,amount)
-    M.Audio.play(action.character,"mistake")
-    if action.netToken and not action.committed and not action.netPending then
-        N.request(action.character,"fault",{token=action.netToken,step=#action.work.units+1,amount=amount})
-    end
 end
 function N.stopAction(action)
     if action.netToken and not action.committed then N.request(action.character,"cancel",{token=action.netToken}) end
@@ -276,13 +249,45 @@ function N.actionTick(action)
     if action.netFailed or action.finished then return end
     local now=getTimestampMs()
     if action.patient and action.patient~=action.character then action.character:faceThisObject(action.patient) end
-    if action.netToken and (not action.netBeat or now-action.netBeat>500) then
-        action.netBeat=now;N.request(action.character,"heartbeat",{token=action.netToken})
+    if action.netToken and not action.committed and not action.netBeatPending and (not action.netBeat or now-action.netBeat>500) then
+        action.netBeat=now
+        if action.automatic then
+            action.netBeatPending=true
+            N.request(action.character,"heartbeat",{token=action.netToken},function(data)
+                action.netBeatPending=nil
+                if action.finished then return end
+                if not data.ok then return fail(action,data.reason or "unavailable") end
+                local previousKind=action.work and action.work.kind
+                local previousCount=action.work and #action.work.units or 0
+                if data.work then
+                    if action.work then N.replace(action.work,data.work) else action.work=data.work end
+                end
+                action.autoCompleted=data.autoCompleted or action.autoCompleted
+                action.committed=data.committed==true
+                if data.batch then action.batch=data.batch end
+                if data.target then action.target=N.findItem(action.character,data.target) or action.target end
+                if action.id then action.plan=M.T.plan(action.character,action.key,action.work,nil,nil,action.material,M.find(M.state(action.patient or action.character),action.id)) end
+                if action.game and action.work then
+                    if previousKind~=action.work.kind then action.game:switchWork(action.work) end
+                    if previousKind~=action.work.kind or previousCount~=#action.work.units then
+                        if action.game.sutureClosure then for i=1,#action.work.units do action.game.sutureClosure[i]=1 end end
+                        action.game.logic:reset()
+                    end
+                end
+            end)
+        else N.request(action.character,"heartbeat",{token=action.netToken}) end
     end
     if action.netPending or not action.netStarted then return end
     if action.committed then
-        if not (action.game and action.game:hasFinishAnimation()) then action:forceComplete() end
-    elseif action.careful then action.action:setJobDelta(M.P.progress(action.work))
+        if action.automatic and not action.autoReported and action.work then
+            action.autoReported=true
+            local key=action.subject and "UI_SM_WorkQualityResult" or "UI_SM_QualityResult"
+            M.tell(action.character,getText(key,M.P.qualityLabel(M.P.mean(action.work))))
+        end
+        action:forceComplete()
+    elseif action.automatic then
+        action.autoProgress=math.min(1,(now-action.netStarted)/1000/math.max(.001,action.netDuration))
+        action.action:setJobDelta(action.autoProgress)
     elseif action.key~="direct" then
         local elapsed=(now-action.netStarted)/1000
         action.action:setJobDelta(math.min(1,elapsed/action.netDuration))

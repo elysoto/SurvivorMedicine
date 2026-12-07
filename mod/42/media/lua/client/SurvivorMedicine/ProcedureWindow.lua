@@ -1,52 +1,28 @@
 require "ISUI/ISCollapsableWindow"
 require "ISUI/ISPanel"
 require "ISUI/ISToolTip"
+require "ISUI/ISButton"
 local M=require "SurvivorMedicine/ProcedureLogic"
+require "SurvivorMedicine/ProcedurePlayback"
 local P=M.P
+-- The procedure window only illustrates automatic treatment: the action (or
+-- the server) commits each milestone and this window poses the scene to match.
+-- It never takes input, scores anything or commits care.
 local Game=ISCollapsableWindow:derive("SMProcedureGame")
 local Field=ISPanel:derive("SMProcedureField")
-local Info=ISPanel:derive("SMProcedureInfo")
+local Stats=ISPanel:derive("SMProcedureStats")
 M.ProcedureGame=Game
--- UI key consumption suppresses Lua key events, but B42's character input
--- component independently polls Space for melee. Guard that native path while
--- a Space-based procedure owns input. Keep the guard until key-up on closing,
--- so the final timing press cannot turn into a shove after the window vanishes.
-local spaceGuards={}
-local function releaseSpaceGuards()
-    if isKeyDown and isKeyDown(Keyboard.KEY_SPACE) then return end
-    for player,guard in pairs(spaceGuards) do
-        if guard.windows==0 then
-            player:setAuthorizedHandToHandAction(guard.previous)
-            spaceGuards[player]=nil
-        end
-    end
-end
-Events.OnTick.Add(releaseSpaceGuards)
-Events.OnPlayerUpdate.Add(function(player)
-    if spaceGuards[player] then player:setAuthorizedHandToHandAction(false) end
-end)
-function Game:captureProcedureInput()
-    if self.inputGuardPlayer or (not P.timingKinds[self.work.kind] and self.work.kind~="clean" and self.work.kind~="explore") then return end
-    local player=self.actionOwner.character
-    local guard=spaceGuards[player]
-    if not guard then
-        guard={previous=player:isAuthorizedHandToHandAction(),windows=0}
-        spaceGuards[player]=guard
-    end
-    guard.windows=guard.windows+1
-    player:setAuthorizedHandToHandAction(false)
-    self.inputGuardPlayer=player
-end
-function Game:releaseProcedureInput()
-    local player=self.inputGuardPlayer
-    if not player then return end
-    self.inputGuardPlayer=nil
-    local guard=spaceGuards[player]
-    if guard then guard.windows=guard.windows-1 end
-    releaseSpaceGuards()
-end
-local C={skin={.51,.33,.25},dark={.16,.07,.065},blood={.72,.13,.14},guide={.4,.85,.75},
-    tool={.85,.9,.92},good={.4,.83,.55},target={.48,1,.63},gold={.94,.73,.34}}
+-- Procedure windows draw the field at 75% of the original layout's size.
+local FIELD_SCALE=.75
+-- The original layout's statistics column, which fixed the field's width. Its
+-- 240 px minimum keeps the field's size and aspect ratio (anatomy textures
+-- stretch to the field) now that the statistics sit under the title.
+local ORIGINAL_SIDEBAR=240
+-- Space between First Aid and Preparation on the header's stats line.
+local STATS_GAP=18
+-- Resting clamp jaw gap, drawn open at its natural spacing.
+local CLAMP_GAP=2.8
+local C={blood={.72,.13,.14},tool={.85,.9,.92},gold={.94,.73,.34}}
 local burnRegionForPart={[0]="hand",[1]="hand",[2]="arm",[3]="arm",[4]="upperarm",[5]="upperarm",
     [6]="torso",[7]="abdomen",[8]="head",[9]="neck",[10]="abdomen",
     [11]="thigh",[12]="thigh",[13]="leg",[14]="leg",[15]="foot",[16]="foot"}
@@ -94,40 +70,6 @@ local function selectedInstrument(action)
         if entry.group=="forceps" or entry.group=="clamp" then return entry.item:getFullType() end
     end
 end
-local reductionPhases={"traction","alignment","seating"}
-local phaseNames={traction=getText("UI_SM_ReduceTraction"),alignment=getText("UI_SM_ReduceAlign"),seating=getText("UI_SM_ReduceSeat"),place=getText("UI_SM_Place"),inspect=getText("UI_SM_135"),lift=getText("UI_SM_229"),
-    secure=getText("UI_SM_412"),ligate=getText("UI_SM_Ligate"),tension=getText("UI_SM_Tension"),descend=getText("UI_SM_Extract_Descend"),align=getText("UI_SM_Extract_align"),
-    rotate=getText("UI_SM_Extract_rotate"),withdraw=getText("UI_SM_Extract_withdraw"),drain=getText("UI_SM_ChallengeDrain")}
-local procedurePhases={suture={"place","tension"},extract={"descend","withdraw"},
-    control={"place","ligate","tension"},explore={"place","inspect"},debride={"place","lift"},
-    repair={"place","secure","tension"},reduce=reductionPhases,fracture={"place","tension"},
-    clean={"place"},drain={"place","drain"},isolate={"place"},
-    test={"place","tension"}}
-local function procedureInstructions(work)
-    if work.burnCut or work.tissueCut then return {getText("UI_SM_BurnCutHelp"),getText("UI_SM_BurnCutAfter")} end
-    return P.instructions[work.kind]
-end
-local controlHelp={place="UI_SM_ControlPlaceHelp",ligate="UI_SM_ControlPassHelp",tension="UI_SM_ControlKnotHelp"}
-local function stepText(work,unit,phase)
-    if phase=="retract" then return getText("UI_SM_RetractStep") end
-    if work.kind=="control" then
-        local step=phase=="place" and 1 or phase=="ligate" and 2 or 3
-        local key=({place="UI_SM_ClampVessel",ligate="UI_SM_PassThread",tension="UI_SM_TightenKnot"})[phase]
-        return getText("UI_SM_431")..step..getText("UI_SM_021").."3 - "..getText(key)
-    end
-    if work.kind=="isolate" or work.kind=="test" then
-        local key=work.kind=="test" and "UI_SM_LabCompare" or ({"UI_SM_ColonyCut","UI_SM_ColonyLift","UI_SM_LabTransfer"})[math.min(unit,3)]
-        return getText("UI_SM_431")..math.min(work.total,unit).."/"..work.total..": "..getText(key)
-    end
-    if work.kind=="drain" then
-        local label=({"UI_SM_291","UI_SM_119","UI_SM_304"})[math.min(unit,3)]
-        return getText("UI_SM_431")..math.min(work.total,unit)..getText("UI_SM_021")..work.total.." - "..getText(label)
-    end
-    if work.kind=="reduce" then phase=reductionPhases[math.min(unit,3)] end
-    local label=phaseNames[phase]
-    if work.kind=="clean" then label=getText("UI_SM_IrrigationStep") end
-    return getText("UI_SM_431")..math.min(work.total,unit)..getText("UI_SM_021")..work.total.." - "..label
-end
 function Game:new(action)
     local sw,sh=getCore():getScreenWidth(),getCore():getScreenHeight()
     local line=getTextManager():getFontHeight(UIFont.Small)+4
@@ -135,278 +77,98 @@ function Game:new(action)
     local height=math.min(sh-40,math.max(660,line*10+420))
     local o=ISCollapsableWindow.new(self,math.floor((sw-width)/2),math.floor((sh-height)/2),width,height)
     o.actionOwner=action; o.work=action.work; o.line=line
-    o.explorationOpening={0,0,0}
-    o.clampGap=2.8
     o.sutureClosure={}
     for i=1,action.work.total do o.sutureClosure[i]=i<=#action.work.units and 1 or 0 end
-    o.title=""; o.resizable=false; o.pin=true; o.last=getTimestampMs()
+    o.title=""; o.resizable=false; o.pin=true
     o.backgroundColor={r=.055,g=.075,b=.085,a=.98}
-    o.logic=P.Logic.new(action.work,action.traits,function(score)
-        local unit=o.logic.unit
-        local ok=action:checkpoint(score)
-        if ok and o.work~=action.work then
-            o:switchWork(action.work)
-            return true
-        end
-        if ok then o:recordQuality(unit) end
-        if ok and (action.work.kind=="suture" or action.work.kind=="control" or action.work.kind=="repair") then o:startSutureFinish(unit) end
-        if ok and action.work.kind=="reduce" and #action.work.units==action.work.total then
-            -- Briefly show the seated head. Work is already paid and must not
-            -- be recommitted if the player closes this final visual feedback.
-            o.reductionFinish={elapsed=0}
-        end
-        return ok
-    end,function(amount) action:mistake(amount) end)
+    o.logic=P.Logic.new(action.work,action.traits)
     return o
 end
 function Game:switchWork(work)
     self.work=work;self.logic.work=work
     self.sutureClosure={}
     for i=1,work.total do self.sutureClosure[i]=i<=#work.units and 1 or 0 end
-    self.sutureFinish=nil;self.controlCamera=nil
+    self.controlCamera=nil
     local a=self.actionOwner
     local wound=a.subject or M.find(M.state(a.patient or a.character),a.id)
     self.headingLines=M.wrapText(P.names[work.kind].." / "..(a.subjectLabel or M.partNames[wound.part+1]),self.width-86,UIFont.Medium)
 end
-function Game:createChildren()
-    ISCollapsableWindow.createChildren(self)
-    self:setWantKeyEvents(true); self.collapseButton:setVisible(false)
-    local instructions=procedureInstructions(self.work)
-    local rows=#M.wrapText(instructions[1],self.width-32)+#M.wrapText(instructions[2],self.width-32)
-    if self.work.kind=="control" then
-        rows=0
-        for _,key in pairs(controlHelp) do rows=math.max(rows,#M.wrapText(getText(key),self.width-32)) end
-        if self.actionOwner.key=="repair" then
-            local repairInstructions=procedureInstructions({kind="repair"})
-            rows=math.max(rows,#M.wrapText(repairInstructions[1],self.width-32)+#M.wrapText(repairInstructions[2],self.width-32))
-        end
-    end
-    -- Share the header spacing with rendering so wrapped translations and
-    -- larger fonts cannot collide with the field. Reclaim the retired footer.
+-- Lay out the heading for a window width and return where the playing field
+-- starts. Rendering reads the same positions, so wrapped translations and
+-- larger fonts cannot collide with the field.
+function Game:layoutHeader(width)
     local a=self.actionOwner
     local w=a.subject or M.find(M.state(a.patient or a.character),a.id)
     local title=self.work.kind=="reduce" and getText("UI_SM_Reduce_"..self.work.joint) or P.names[self.work.kind]
     if self.work.kind=="clean" and w.kind=="burn" then title=getText("UI_SM_CleanBurn") end
-    self.headingLines=M.wrapText(title.." / "..(a.subjectLabel or M.partNames[w.part+1]),self.width-86,UIFont.Medium)
-    self.headingY=36
+    self.headingLines=M.wrapText(title.." / "..(a.subjectLabel or M.partNames[w.part+1]),width-86,UIFont.Medium)
+    -- Clear the title-bar close and Cancel buttons (which end at y=26).
+    self.headingY=30
     self.headingLine=getTextManager():getFontHeight(UIFont.Medium)+6
-    self.statusY=self.headingY+math.max(30,#self.headingLines*self.headingLine)+12
-    self.instructionY=self.statusY+((a.subject or self.work.burnCut or self.work.tissueCut) and 0 or self.line+12)
-    self.instructionGap=math.max(8,math.floor(self.line*.4))
-    self.boardY=self.instructionY+self.line*rows+self.instructionGap+14
-    -- Compute the original working-area dimensions before trimming the window.
-    -- Trimming the footer must never rescale the anatomy or pointer space.
-    self.footerY=self.height-56-self.line
-    self.boardH=self.footerY-self.boardY-12
-    -- Size the sidebar from its actual translated statistics, not a fixed
-    -- narrow column that pushes the percentage onto a separate line.
+    -- First Aid and Preparation share one line under the title, or two when
+    -- a translation is too wide. Keep every gap small: the field is the point.
     local measure=getTextManager()
-    local stepWidth=0
-    for _,phase in ipairs(procedurePhases[self.work.kind]) do
-        local text=self.work.kind=="control" and stepText(self.work,self.work.total,phase)
-            or getText("UI_SM_431")..self.work.total..getText("UI_SM_021")..self.work.total.." - "..phaseNames[phase]
-        stepWidth=math.max(stepWidth,measure:MeasureStringX(UIFont.Small,text)+22)
-    end
-    local sidebar=math.min(math.floor(self.width*.4),math.max(240,stepWidth,
+    local skill=measure:MeasureStringX(UIFont.Small,getText("UI_SM_158",10))
+    local prep=measure:MeasureStringX(UIFont.Small,getText("UI_SM_317",100))
+    self.statsTwoRows=skill+STATS_GAP+prep>width-32
+    self.statsY=self.headingY+math.max(30,#self.headingLines*self.headingLine)+2
+    return self.statsY+self.line*(self.statsTwoRows and 2 or 1)+2+6
+end
+function Game:createChildren()
+    ISCollapsableWindow.createChildren(self)
+    self.collapseButton:setVisible(false)
+    -- Size the field as the original full-size layout did (980 wide with a
+    -- statistics column), then scale it by FIELD_SCALE in BOTH directions.
+    -- Anatomy textures stretch to the field, so its aspect ratio must not
+    -- change. Every scene coordinate is a fraction of the field, so the whole
+    -- picture shrinks with it; only instruments keep their pixel size.
+    local measure=getTextManager()
+    local sidebar=math.min(math.floor(self.width*.4),math.max(ORIGINAL_SIDEBAR,
         measure:MeasureStringX(UIFont.Small,getText("UI_SM_317",100))+22,
         measure:MeasureStringX(UIFont.Small,getText("UI_SM_158",10))+22))
-    local f=Field:new(16,self.boardY,self.width-sidebar-48,self.boardH)
+    local fullBoardY=self:layoutHeader(self.width)
+    local fullFooterY=self.height-56-self.line
+    local fieldW=math.floor((self.width-sidebar-48)*FIELD_SCALE)
+    local fieldH=math.floor((fullFooterY-fullBoardY-12)*FIELD_SCALE)
+    self:setWidth(fieldW+32)
+    self.boardY=self:layoutHeader(self.width)
+    self.boardH=fieldH
+    self.footerY=self.boardY+fieldH+12
+    local f=Field:new(16,self.boardY,fieldW,fieldH)
     f.owner=self; f.background=false; f.borderColor={r=0,g=0,b=0,a=0}
     f:initialise(); self:addChild(f); self.field=f
-    local info=Info:new(self.width-sidebar-16,self.boardY,sidebar,self.boardH)
-    info.owner=self; info.line=self.line; info:initialise(); info:addScrollBars(); self:addChild(info); self.info=info
+    local stats=Stats:new(16,self.statsY,self.width-32,self.line*(self.statsTwoRows and 2 or 1))
+    stats.owner=self; stats.line=self.line; stats.background=false; stats.borderColor={r=0,g=0,b=0,a=0}
+    stats:initialise(); self:addChild(stats); self.stats=stats
     -- The native title-bar close button and Escape already call Game.close.
     -- Keep only a small margin beneath the progress bar, not a second button row.
     self:setHeight(self.footerY+13)
+    self:setX(math.floor((getCore():getScreenWidth()-self.width)/2))
     self:setY(math.floor((getCore():getScreenHeight()-self.height)/2))
-    self:captureProcedureInput()
+    local label=getText("UI_SM_CancelTreatment")
+    local buttonWidth=math.min(self.width-80,math.max(126,getTextManager():MeasureStringX(UIFont.Small,label)+20))
+    local cancel=ISButton:new(self.width-buttonWidth-42,4,buttonWidth,22,label,self,function(window)
+        if window.actionOwner and not window.actionOwner.finished then window.actionOwner:forceStop() end
+    end)
+    cancel:initialise();self:addChild(cancel);self.cancelTreatment=cancel
 end
-function Game:paused() return not isClient() and UIManager.getSpeedControls():getCurrentGameSpeed()==0 end
+-- Closing only hides the illustration; the treatment continues. Cancel
+-- treatment is the explicit stop.
 function Game:close()
-    if self.work.kind=="clean" then self.logic.held=false;self.field:setCapture(false) end
-    local a=self.actionOwner
-    if a and not a.finished then
-        -- Closing the result frame cannot cancel a physically completed step.
-        if a.committed then a:forceComplete() else a:forceStop() end
-    end
+    if self.actionOwner then self.actionOwner.game=nil end
     self:removeFromUIManager()
 end
-function Game:onKeyPress(key)
-    if key==Keyboard.KEY_ESCAPE then self:close();return true end
-    if key==Keyboard.KEY_SPACE and self.inputGuardPlayer then
-        self.inputGuardPlayer:setAuthorizedHandToHandAction(false)
-    end
-    if key==Keyboard.KEY_SPACE and P.timingKinds[self.work.kind] then
-        if not self:paused() and not self.actionOwner.finished and not self:hasFinishAnimation() then self.logic:stopTension() end
-        return true
-    end
-    if key==Keyboard.KEY_SPACE and self.work.kind=="clean" then
-        self.irrigationSpaceDown=true
-        self:updateIrrigationInput()
-        return true
-    end
-    if key==Keyboard.KEY_SPACE and self.work.kind=="explore" then
-        if not self:paused() and not self.actionOwner.finished and not self:hasFinishAnimation() then self.logic:stopExploration() end
-        return true
-    end
-end
-function Game:onKeyRelease(key)
-    if key==Keyboard.KEY_SPACE and self.work.kind=="clean" then
-        self.irrigationSpaceDown=false
-        self:updateIrrigationInput();return true
-    end
-end
-function Game:isKeyConsumed(key)
-    return key==Keyboard.KEY_ESCAPE or (key==Keyboard.KEY_SPACE and (P.timingKinds[self.work.kind] or self.work.kind=="clean" or self.work.kind=="explore"))
-end
-function Game:updateIrrigationInput()
-    local l=self.logic
-    if self:paused() or self.actionOwner.finished or self:hasFinishAnimation() or l.done or l.blocked then
-        self.irrigationSpaceDown=false;self.irrigationMouseDown=false
-        l.held=false;self.field:setCapture(false);return
-    end
-    local held=self.irrigationSpaceDown or self.irrigationMouseDown
-    if held and not l.held then l:press(l.mouse.x,l.mouse.y)
-    elseif not held and l.held then l:release(l.mouse.x,l.mouse.y) end
-end
--- Visual retraction follows the existing drag/inspection state. It never writes
--- to the procedure checkpoint, supplies, pointer state or inspection findings.
-function Game:updateExploration(dt)
-    if self.logic.phase=="retract" then
-        local l=self.logic
-        local target=l.held and M.clamp(l.opening or 0,0,1.1) or 0
-        self.explorationOpening[2]=self.explorationOpening[2]+(target-self.explorationOpening[2])*(1-math.exp(-dt*9))
-        return
-    end
-    if self.work.kind~="explore" then return end
-    local l=self.logic
-    local target=0
-    if l.phase=="inspect" then target=M.clamp(l.opening or .65,0,1.1)
-    elseif l.held then
-        target=M.clamp((l.points[1].x-l.tip.x)/(l.points[1].x-l.points[2].x),0,1)
-    end
-    local blend=1-math.exp(-dt*9)
-    for i=1,3 do
-        local goal=i==l.unit and target or 0
-        self.explorationOpening[i]=self.explorationOpening[i]+(goal-self.explorationOpening[i])*blend
-    end
-end
-local function ease(value)
-    local t=M.clamp(value,0,1)
-    return t*t*(3-2*t)
-end
-function Game:hasFinishAnimation() return self.sutureFinish~=nil or self.reductionFinish~=nil or (self.qualityFinish or 0)>0 end
-local function qualityRating(value)
-    if value>=.85 then return getText("UI_SM_QualityExcellent"),{.4,.83,.55} end
-    if value>=.65 then return getText("UI_SM_QualityGood"),{.55,.8,.85} end
-    if value>=.4 then return getText("UI_SM_QualityFair"),{.94,.73,.34} end
-    return getText("UI_SM_QualityPoor"),{.95,.43,.38}
-end
-function Game:recordQuality(unit)
-    local saved=self.work.units[unit]
-    if not saved then return end
-    local final=#self.work.units==self.work.total
-    local label,color=qualityRating(final and P.mean(self.work) or saved.quality)
-    local key=final and (self.actionOwner.subject and "UI_SM_WorkQualityResult" or "UI_SM_QualityResult") or "UI_SM_StepQuality"
-    self.qualityFeedback={text=getText(key,label),color=color,remaining=final and 2.6 or 2}
-    if final then self.qualityFinish=2.6 end
-end
 function Game:removeFromUIManager()
-    self:releaseProcedureInput()
-    if (self.work.burnCut or self.work.tissueCut) and self.field then
-        self.logic.held=false;self.field:setCapture(false)
-    end
-    if self.work.kind=="clean" then
-        self.irrigationSpaceDown=false;self.irrigationMouseDown=false
-        self.logic.held=false;self.field:setCapture(false)
-    end
-    if self.info then self.info:hidePreparationTip() end
+    if self.stats then self.stats:hidePreparationTip() end
     ISCollapsableWindow.removeFromUIManager(self)
-end
-function Game:startSutureFinish(unit)
-    -- Pay/commit exactly once at release. The short finish is presentation only;
-    -- interruption keeps the stitch, while resumed work starts already settled.
-    local source=self.work.kind=="control" and self.logic.objects[unit]
-    self.sutureFinish={unit=unit,elapsed=0,from=self.sutureClosure[unit],
-        source=source and {x=source.x,y=source.y} or nil}
-end
-function Game:updateSuturing(dt)
-    if self.work.kind~="suture" and self.work.kind~="control" and self.work.kind~="repair" then return end
-    if self.work.kind=="control" or self.work.kind=="repair" then
-        local closed=self.work.kind=="control" and self.logic.phase~="place"
-            or self.work.kind=="repair" and self.logic.held
-        local target=closed and 1.2 or 2.8
-        self.clampGap=self.clampGap+(target-self.clampGap)*(1-math.exp(-dt*12))
-    end
-    local finish=self.sutureFinish
-    if finish then finish.elapsed=finish.elapsed+dt end
-    local blend=1-math.exp(-dt*10)
-    for i=1,self.work.total do
-        if finish and i==finish.unit then
-            self.sutureClosure[i]=finish.from+(1-finish.from)*ease(finish.elapsed/.36)
-        else
-            local target=i<=#self.work.units and 1 or 0
-            if self.work.kind=="control" and i==self.logic.unit and self.logic.phase=="tension" then target=M.clamp(self.logic.tension/.6,0,1) end
-            self.sutureClosure[i]=self.sutureClosure[i]+(target-self.sutureClosure[i])*blend
-        end
-    end
-    if finish and finish.elapsed>=.9 then
-        self.sutureClosure[finish.unit]=1
-        self.sutureFinish=nil
-    end
-end
-function Game:updateReduction(dt)
-    if self.reductionFinish then
-        self.reductionFinish.elapsed=self.reductionFinish.elapsed+dt
-        if self.reductionFinish.elapsed>=.75 then self.reductionFinish=nil end
-    end
-end
-function Game:updateQuality(dt)
-    self.qualityFinish=math.max(0,(self.qualityFinish or 0)-dt)
-    if self.qualityFeedback then
-        self.qualityFeedback.remaining=self.qualityFeedback.remaining-dt
-        if self.qualityFeedback.remaining<=0 then self.qualityFeedback=nil end
-    end
 end
 function Game:update()
     ISCollapsableWindow.update(self)
-    local now=getTimestampMs()
-    local elapsed=math.max(0,(now-self.last)/1000)
-    local dt=math.min(.05,elapsed); self.last=now
-    if self.work.kind=="clean" then
-        -- Recover missed releases after focus changes, without cancelling the
-        -- other input if the player is holding both mouse and Space.
-        if self.irrigationSpaceDown and isKeyDown and not isKeyDown(Keyboard.KEY_SPACE) then self.irrigationSpaceDown=false end
-        if self.irrigationMouseDown and isMouseButtonDown and not isMouseButtonDown(0) then self.irrigationMouseDown=false end
-        self:updateIrrigationInput()
+    local a=self.actionOwner
+    local position=P.playbackPosition(a.autoPlan,a.autoProgress or 0,a.autoCompleted or 0)
+    if position and P.playbackPose(self.logic,position) and self.sutureClosure[position.unit] then
+        self.sutureClosure[position.unit]=M.clamp((position.unitProgress-2/3)*3,0,1)
     end
-    -- A mouse-up can arrive while paused. Drop the grip without evaluating a
-    -- release/checkpoint, so resuming cannot move a tool the player let go of.
-    if self:paused() then
-        if self.work.kind=="extract" and self.logic.held and self.logic.phase~="retract" then self.logic:extractionResetAttempt("UI_SM_Extract_RetryHelp") end
-        self.logic.held=false;self.field:setCapture(false)
-        if self.work.kind=="control" and self.logic.phase=="ligate" then self.logic:resetTrace() end
-    end
-    if not self:paused() and not self.actionOwner.finished then
-        if not self:hasFinishAnimation() then
-            local timing=P.timingKinds[self.work.kind] and self.logic.phase=="tension"
-            self.logic:update(timing and math.min(.25,elapsed) or dt)
-            if self.logic.burn and self.logic.burn.finished then self.field:setCapture(false) end
-        end
-        self:updateExploration(dt)
-        self:updateSuturing(dt)
-        self:updateReduction(dt)
-        self:updateQuality(dt)
-    end
-    -- A pending checkpoint blocks input while the server commits it; it is
-    -- not a failed procedure and must retain its timed action and session.
-    if self.logic.blocked and not self.logic.pending and not self.actionOwner.finished then self.actionOwner:forceStop() end
-end
-function Game:wrapped(text,x,y,width,r,g,b)
-    for _,line in ipairs(M.wrapText(text,width)) do
-        self:drawText(line,x,y,r,g,b,1,UIFont.Small);y=y+self.line
-    end
-    return y
 end
 function Game:prerender()
     ISCollapsableWindow.prerender(self)
@@ -418,42 +180,22 @@ function Game:prerender()
     for i,text in ipairs(self.headingLines) do
         self:drawText(text,54,self.headingY+(i-1)*self.headingLine,.95,.9,.81,1,UIFont.Medium)
     end
-    if not a.subject and not self.work.burnCut and not self.work.tissueCut then
-        self:drawText(M.bleedingText(a.character,w),16,self.statusY,.92,.7,.62,1,UIFont.Small)
-    end
-    local instructions=procedureInstructions(self.work)
-    if self.logic.phase=="retract" then
-        self:wrapped(getText("UI_SM_RetractHelp"),16,self.instructionY,self.width-32,.83,.88,.9)
-    elseif self.work.kind~="control" and P.timingKinds[self.work.kind] and self.logic.phase=="tension" then
-        self:wrapped(getText("UI_SM_ControlKnotHelp"),16,self.instructionY,self.width-32,.83,.88,.9)
-    elseif self.work.kind=="control" then
-        local phase=self.sutureFinish and "tension" or self.logic.phase
-        local text=self.logic.done and not self.sutureFinish and getText("UI_SM_321") or getText(controlHelp[phase])
-        self:wrapped(text,16,self.instructionY,self.width-32,.83,.88,.9)
-    else
-        local y=self:wrapped(instructions[1],16,self.instructionY,self.width-32,.83,.88,.9)
-        self:wrapped(instructions[2],16,y+self.instructionGap,self.width-32,.65,.76,.8)
-    end
     local footer=self.footerY
     self:drawRect(16,footer,self.width-32,5,1,.17,.23,.24)
-    local progress=P.progress(self.work)
-    if self.logic.burn and not self.logic.done then
-        local removed=0;for _,piece in ipairs(self.logic.burn.pieces) do if piece.removed then removed=removed+1 end end
-        progress=removed/#self.logic.burn.pieces
-    end
-    if self.sutureFinish then progress=(self.sutureFinish.unit-1+ease(self.sutureFinish.elapsed/.9))/self.work.total end
-    self:drawRect(16,footer,(self.width-32)*progress,5,1,.3,.7,.58)
+    self:drawRect(16,footer,(self.width-32)*M.clamp(a.autoProgress or 0,0,1),5,1,.3,.7,.58)
 end
-function Info:onMouseWheel(delta)
-    self:hidePreparationTip()
-    local minimum=math.min(0,self.height-self:getScrollHeight())
-    self:setYScroll(M.clamp(self:getYScroll()-delta*self.line*3,minimum,0))
-    return true
+function Stats:prerender()
+    local a=self.owner.actionOwner
+    local skill,prep=getText("UI_SM_158",a.traits.skill),getText("UI_SM_317",string.format("%.0f",a.traits.preparation*100))
+    self:drawText(skill,0,0,.75,.8,.84,1,UIFont.Small)
+    if self.owner.statsTwoRows then self.prepX,self.prepY=0,self.line
+    else self.prepX,self.prepY=getTextManager():MeasureStringX(UIFont.Small,skill)+STATS_GAP,0 end
+    self:drawText(prep,self.prepX,self.prepY,.75,.8,.84,1,UIFont.Small)
 end
-function Info:hidePreparationTip()
+function Stats:hidePreparationTip()
     if self.preparationTip then self.preparationTip:removeFromUIManager();self.preparationTip=nil end
 end
-function Info:preparationDescription()
+function Stats:preparationDescription()
     local bonus,rows=M.T.clothingPreparation(self.owner.actionOwner.character)
     local lines={getText("UI_SM_PreparationHelp"),
         "<RGB:0.65,0.82,0.9> "..getText("UI_SM_ClothingBonus",string.format("%g",bonus*100))}
@@ -465,9 +207,9 @@ function Info:preparationDescription()
     end
     return table.concat(lines," <LINE> ")
 end
-function Info:onMouseMove(dx,dy)
-    local y=self:getMouseY()-self:getYScroll()
-    if self.preparationTop and y>=self.preparationTop and y<self.preparationBottom then
+function Stats:onMouseMove(dx,dy)
+    local x,y=self:getMouseX(),self:getMouseY()
+    if self.prepX and x>=self.prepX and y>=self.prepY and y<self.prepY+self.line then
         if not self.preparationTip then
             local tip=ISToolTip:new();tip:initialise();tip.owner=self
             tip.name=getText("UI_SM_PreparationTitle");tip.description=self:preparationDescription()
@@ -477,201 +219,17 @@ function Info:onMouseMove(dx,dy)
     else self:hidePreparationTip() end
     return true
 end
-function Info:onMouseMoveOutside(dx,dy) self:hidePreparationTip() end
-function Info:prerender()
-    local a=self.owner.actionOwner
-    local work=self.owner.work
-    self:drawRect(0,-self:getYScroll(),self.width,self.height,1,.055,.075,.085)
-    self:setStencilRect(0,0,self.width-14,self.height)
-    local x,y=0,0
-    if work.burnCut or work.tissueCut then
-        local burn=self.owner.logic.burn
-        local removed=0;for _,piece in ipairs(burn.pieces) do if piece.removed then removed=removed+1 end end
-        y=Game.wrapped(self,getText("UI_SM_BurnCutPieces",removed,#burn.pieces),x,y,self.width-22,.65,.83,.75)
-        y=y+self.line
-        self:drawTextureScaled(getTexture(P.actionIcons.debride),x,y,32,32,1,1,1,1)
-        local toolBottom=Game.wrapped(self,getItemName("Base.Scalpel"),x+40,y+8,self.width-62,.84,.87,.84)
-        y=math.max(y+42,toolBottom+8)
-        local tw=math.min(self.width-24,150);local th=math.min(tw*.8,math.max(40,self.height-y-self.line*4))
-        self:drawTextureScaled(getTexture("media/textures/ProcedureTools/MedicalTray.png"),x,y,tw,th,1,1,1,1)
-        local texture=work.burnCut and getTexture("media/textures/ProcedureBurn/"..(burnRegionForPart[work.burnPart] or "arm").."_raw.png") or nil
-        local slot=0
-        for pieceIndex,piece in ipairs(burn.pieces) do
-            if piece.removed then
-                local left,right,top,bottom=1,0,1,0
-                for _,v in ipairs(piece.vertices) do
-                    left=math.min(left,v.x);right=math.max(right,v.x)
-                    top=math.min(top,v.y);bottom=math.max(bottom,v.y)
-                end
-                local px=x+tw*(.12+(slot%3)*.26);local py=y+th*(.16+math.floor(slot/3)*.3)
-                if work.tissueCut then
-                    local asset=getTexture("media/textures/ProcedureTissue/margin_texture.png")
-                    local bounds=P.debridementBounds(pieceIndex,work);local c=tissueTint(a)
-                    -- Preserve each fragment's proportions in the tray; a
-                    -- narrow wound margin must not stretch into a rectangle.
-                    local aspect=(right-left)*self.owner.field.width/math.max(.001,(bottom-top)*self.owner.field.height)
-                    local cellW,cellH=tw*.21,th*.24
-                    local drawW=math.min(cellW,cellH*aspect)
-                    local drawH=math.min(cellH,cellW/math.max(.001,aspect))
-                    px=px+(cellW-drawW)/2;py=py+(cellH-drawH)/2
-                    for _,strip in ipairs(piece.strips) do
-                        if strip.row%3==0 then
-                            local row=strip.row/128
-                            local u1=M.clamp((strip.left-bounds.x)/bounds.w,0,1)
-                            local u2=M.clamp((strip.right-bounds.x)/bounds.w,0,1)
-                            local v=M.clamp((row-bounds.y)/bounds.h,0,1)
-                            if u2>u1 and v<1 then
-                                self:drawSubTexture(asset,u1*1254,v*1254,(u2-u1)*1254,math.min(3/128/bounds.h,1-v)*1254,
-                                    px+(strip.left-left)/(right-left)*drawW,py+(row-top)/(bottom-top)*drawH,
-                                    (strip.right-strip.left)/(right-left)*drawW,3/128/(bottom-top)*drawH+1,
-                                    1,c[1],c[2],c[3])
-                            end
-                        end
-                    end
-                else for _,strip in ipairs(piece.strips) do
-                    if strip.row%3==0 then
-                        local row=strip.row/128
-                        self:drawSubTexture(texture,strip.left*1774,row*887,(strip.right-strip.left)*1774,3*887/128,
-                            px+(strip.left-left)/(right-left)*tw*.21,py+(row-top)/(bottom-top)*th*.24,
-                            (strip.right-strip.left)/(right-left)*tw*.21,3/128/(bottom-top)*th*.24+1,1,1,1,1)
-                    end
-                end end
-                slot=slot+1
-            end
-        end
-        y=y+th+self.line
-        y=Game.wrapped(self,getText("UI_SM_158",a.traits.skill),x,y,self.width-22,.75,.8,.84)
-        self.preparationTop=y
-        y=Game.wrapped(self,getText("UI_SM_317",string.format("%.0f",a.traits.preparation*100)),x,y,self.width-22,.75,.8,.84)
-        self.preparationBottom=y
-        local quality=self.owner.qualityFeedback
-        if quality then
-            local c=quality.color
-            y=Game.wrapped(self,quality.text,x,y+self.line/2,self.width-22,c[1],c[2],c[3])
-        end
-        if self.owner.logic.feedback and self.owner.logic.feedback~=getText("UI_SM_334") then
-            y=Game.wrapped(self,self.owner.logic.feedback,x,y+self.line/2,self.width-22,.9,.6,.5)
-        end
-        self:setScrollHeight(y+8);self:clearStencilRect();return
-    end
-    self:drawText(getText("UI_SM_299"),x,y,.55,.8,.78,1,UIFont.Small)
-    local slot=(self.width-22)/work.total
-    for i=1,work.total do
-        local done=i<=#work.units
-        self:drawRect((i-1)*slot,self.line+3,math.max(2,slot-4),4,1,done and .42 or .21,done and .77 or .31,done and .64 or .33)
-    end
-    y=y+self.line*1.8
-    local finish=self.owner.sutureFinish
-    local phase=(finish or (work.kind=="control" and self.owner.logic.done)) and "tension" or self.owner.logic.phase
-    y=Game.wrapped(self,stepText(work,finish and finish.unit or self.owner.logic.unit,phase),x,y,self.width-22,.94,.86,.68)
-    if work.kind=="control" then
-        local unit=finish and finish.unit or self.owner.logic.unit
-        local label=work.singleVessel and "UI_SM_ControlStitch" or "UI_SM_ControlVessel"
-        y=Game.wrapped(self,getText(label).." "..math.min(work.total,unit)..getText("UI_SM_021")..work.total,x,y,self.width-22,.65,.76,.8)
-    end
-    local feedback=self.owner:paused() and getText("UI_SM_298") or self.owner.logic.feedback
-    if work.kind=="control" and feedback==getText("UI_SM_334") then feedback=nil end
-    if feedback then y=Game.wrapped(self,feedback,x,y+self.line/2,self.width-22,.8,.86,.88) end
-    y=y+self.line/2
-    y=Game.wrapped(self,getText("UI_SM_158",a.traits.skill),x,y,self.width-22,.75,.8,.84)
-    self.preparationTop=y
-    y=Game.wrapped(self,getText("UI_SM_317",string.format("%.0f",a.traits.preparation*100)),x,y,self.width-22,.75,.8,.84)
-    self.preparationBottom=y
-    local quality=self.owner.qualityFeedback
-    if quality then
-        local c=quality.color
-        y=Game.wrapped(self,quality.text,x,y+self.line/2,self.width-22,c[1],c[2],c[3])
-    end
-    if work.findings then
-        for _,finding in ipairs(work.findings) do
-            if P.showFinding(finding) then y=Game.wrapped(self,finding,x,y+self.line/2,self.width-22,.9,.75,.55) end
-        end
-    end
-    self:setScrollHeight(y+8)
-    self:clearStencilRect()
-end
-function Field:input(x,y,method)
-    if self.owner:paused() or self.owner.actionOwner.finished or self.owner:hasFinishAnimation() then
-        if self.owner.work.kind=="extract" and self.owner.logic.held and self.owner.logic.phase~="retract" then self.owner.logic:extractionResetAttempt("UI_SM_Extract_RetryHelp") end
-        self.owner.logic.held=false;self:setCapture(false)
-        if self.owner:paused() and self.owner.work.kind=="control" and self.owner.logic.phase=="ligate" then self.owner.logic:resetTrace() end
-        return true
-    end
-    local l=self.owner.logic;l.aspect=self.width/self.height
-    local nx,ny=x/self.width,y/self.height
-    local view=self:controlView()
-    if view and l.phase~="tension" then nx,ny=(nx-.5)/view.scale+view.x,(ny-.43)/view.scale+view.y end
-    l[method](l,M.clamp(nx,0,1),M.clamp(ny,0,1))
-    return true
-end
-function Field:onMouseDown(x,y)
-    if self.owner.work.kind=="clean" then
-        self:input(x,y,"move")
-        self.owner.irrigationMouseDown=true;self.owner:updateIrrigationInput()
-        self:setCapture(self.owner.irrigationMouseDown==true)
-        return true
-    end
-    self:setCapture(true);return self:input(x,y,"press")
-end
-function Field:onMouseMove(dx,dy)
-    local l=self.owner.logic
-    if l.work.kind=="clean" then return self:input(self:getMouseX(),self:getMouseY(),"move") end
-    if self.rotation then
-        if self.owner:paused() or self.owner.actionOwner.finished or self.owner:hasFinishAnimation() or self.owner.logic.done or self.owner.logic.blocked then
-            self.rotation=nil;self:setCapture(false);return true
-        end
-        local dx,dy=self:getMouseX()-self.rotation.x,self:getMouseY()-self.rotation.y
-        local length=math.sqrt(dx*dx+dy*dy)
-        if length>12 then
-            local heading=math.acos(M.clamp(dx/length,-1,1));if dy<0 then heading=-heading end
-            local delta=heading-self.rotation.heading
-            if delta>math.pi then delta=delta-math.pi*2 elseif delta< -math.pi then delta=delta+math.pi*2 end
-            self.owner.logic:turnTool(delta);self.rotation.heading=heading
-        end
-        return true
-    end
-    return self:input(self:getMouseX(),self:getMouseY(),"move")
-end
-function Field:onMouseMoveOutside(dx,dy)
-    if self.owner.logic.held or self.rotation then return self:onMouseMove(dx,dy) end
-end
-function Field:onMouseUp(x,y)
-    if self.owner.work.kind=="clean" then
-        self.owner.irrigationMouseDown=false;self.owner:updateIrrigationInput()
-        self:setCapture(false);return true
-    end
-    self:setCapture(self.rotation~=nil);return self:input(x,y,"release")
-end
-function Field:onMouseUpOutside(x,y) return self:onMouseUp(self:getMouseX(),self:getMouseY()) end
-function Field:onRightMouseDown(x,y)
-    local l=self.owner.logic;local kind=l.work.kind
-    if self.owner:paused() or self.owner.actionOwner.finished or self.owner:hasFinishAnimation() or l.done or l.blocked then return false end
-    if kind~="reduce" and kind~="explore" then return false end
-    local pivot=kind=="extract" and l.fragment or kind=="reduce" and l.reductionPoint or l.tip
-    local px,py=pivot.x*self.width,pivot.y*self.height
-    local dx,dy=x-px,y-py;local length=math.sqrt(dx*dx+dy*dy)
-    if length<12 then return true end
-    local heading=math.acos(M.clamp(dx/length,-1,1));if dy<0 then heading=-heading end
-    self.rotation={x=px,y=py,heading=heading};self:setCapture(true)
-    return true
-end
-function Field:onRightMouseUp(x,y) self.rotation=nil;self:setCapture(self.owner.logic.held);return true end
-function Field:onRightMouseUpOutside(x,y) return self:onRightMouseUp(x,y) end
-function Field:onMouseWheel(delta) return false end
+function Stats:onMouseMoveOutside(dx,dy) self:hidePreparationTip() end
 function Field:controlView()
     local l=self.owner.logic
-    if l.phase=="retract" then return nil end
-    -- Scale only the interactive wound scene; the body background remains at
-    -- full size. Input applies this same transform in reverse.
+    -- Scale only the wound scene; the body background remains at full size.
     local kind=l.work.kind
     if kind=="clean" and l.work.cleanBurnPart~=nil then return nil end
     if kind=="suture" then
-        if self.owner.sutureFinish and self.sutureCamera then return self.sutureCamera end
         local points=l.points
         if points and points[1] and points[2] then
             -- Keep the wound compact on the body, then zoom
-            -- both together around the active stitch. Mouse input uses the
-            -- resulting wound transform through controlView().
+            -- both together around the active stitch.
             local x=(points[1].x+points[2].x)/2
             local y=(points[1].y+points[2].y)/2
             self.sutureCamera={scale=.6,x=x,y=y}
@@ -683,8 +241,7 @@ function Field:controlView()
         return {scale=.75,x=.5,y=.5-(.5-.43)/.75}
     end
     if l.work.kind=="extract" then
-        -- Show the cross-section as an inset over the wound, with the same
-        -- transformation used for both drawing and mouse input.
+        -- Show the cross-section as an inset over the wound.
         return {scale=1.7,x=.5,y=.10/1.7}
     end
     if (l.work.kind=="repair" or l.work.kind=="control") and l.work.siteDepthVersion==4 then
@@ -694,9 +251,7 @@ function Field:controlView()
         return {scale=.85,x=.5,y=.5-.25/.85}
     end
     if l.work.kind~="control" then return nil end
-    local finish=self.owner.sutureFinish
-    if finish and self.controlCamera then return self.controlCamera end
-    local source=finish and finish.source or l.objects[math.min(l.unit,#l.objects)]
+    local source=l.objects[math.min(l.unit,#l.objects)]
     if not source then return nil end
     -- Fit the vessel, needle pass and actual rotation target with a screen
     -- margin. A fixed source-centred crop can hide the lower vessel's handle.
@@ -705,9 +260,9 @@ function Field:controlView()
     points[#points+1]={x=.5,y=.205}
     local entry,exit=P.ligaturePair(source);points[#points+1]=entry;points[#points+1]=exit
     l.aspect=self.width/self.height
-    if not finish and not l.done then points[#points+1]=l:controlHandle(l:targetAngle()) end
-    -- Include the full-sized instrument in the framing even when the
-    -- interactive handle target must be clamped within the field.
+    if not l.done then points[#points+1]=l:controlHandle(l:targetAngle()) end
+    -- Include the full-sized instrument in the framing even when its handle
+    -- target must be clamped within the field.
     local toolLength=math.max(.375,(source.y-.205+.06)/(.94*l.aspect))
     points[#points+1]={x=source.x,y=source.y-.94*toolLength*l.aspect-30/self.height}
     local left,right,top,bottom=source.x,source.x,source.y,source.y
@@ -822,57 +377,11 @@ function Field:ring(p,r,c)
         previous=q
     end
 end
-function Field:greenX(p)
-    local scale=self.view and self.view.scale or 1
-    local dx,dy=10/self.width/scale,10/self.height/scale
-    for _,sign in ipairs({-1,1}) do
-        local a,b={x=p.x-dx,y=p.y-sign*dy},{x=p.x+dx,y=p.y+sign*dy}
-        self:stroke(a,b,{.025,.035,.03},6/scale,1)
-        self:stroke(a,b,C.target,3.5/scale,1)
-    end
-end
-function Field:finishBox(p,radius,subtle)
-    local scale=self.view and self.view.scale or 1
-    local dx,dy=9/self.width/scale,9/self.height/scale
-    if radius then dx,dy=radius/math.sqrt(2),radius/math.sqrt(2) end
-    if subtle then
-        -- An open centre and thin corner ticks leave the tiny repair visible.
-        for _,sx in ipairs({-1,1}) do for _,sy in ipairs({-1,1}) do
-            local corner={x=p.x+sx*dx,y=p.y+sy*dy}
-            self:stroke(corner,{x=p.x+sx*dx*.45,y=corner.y},C.guide,1,.65)
-            self:stroke(corner,{x=corner.x,y=p.y+sy*dy*.45},C.guide,1,.65)
-        end end
-        return
-    end
-    local corners={{x=p.x-dx,y=p.y-dy},{x=p.x+dx,y=p.y-dy},{x=p.x+dx,y=p.y+dy},{x=p.x-dx,y=p.y+dy}}
-    for i=1,4 do
-        local a,b=corners[i],corners[i%4+1]
-        self:stroke(a,b,{.025,.035,.03},5/scale,1);self:stroke(a,b,C.target,2.5/scale,1)
-    end
-end
-function Field:controlColor(l)
-    local state=l:controlMarkerState()
-    return state=="good" and C.good or state=="warn" and C.gold or C.blood
-end
-function Field:explorationArrow(p,from)
-    from=from or {x=p.x,y=p.y-.05}
-    local dx,dy=(p.x-from.x)*self.width,(p.y-from.y)*self.height
-    local length=math.max(.001,math.sqrt(dx*dx+dy*dy));dx,dy=dx/length,dy/length
-    local function point(along,across)
-        return {x=p.x+(dx*along-dy*across)/self.width,y=p.y+(dy*along+dx*across)/self.height}
-    end
-    for _,width in ipairs({5,2}) do
-        local color=width==5 and {.025,.035,.03} or C.tool
-        self:stroke(point(-18,0),p,color,width)
-        self:stroke(point(-7,-5),p,color,width)
-        self:stroke(point(-7,5),p,color,width)
-    end
-end
 function Field:explorationDetail(l,index)
     local p=l.points[index]
     local shape=P.shape(l.work)
     local region=P.woundAt(l.work,M.clamp((p.y-shape.top)/(shape.bottom-shape.top),0,1))
-    local opening=.14+.86*(self.owner.explorationOpening[l.unit] or .68)
+    local opening=.14+.86*.68
     local room=((region.right-region.left)*opening/2-math.abs(p.x-region.x))*self.width-2
     local size=math.min(11,math.max(3,room))
     local alpha=l.covered[index] and .35 or 1
@@ -909,66 +418,6 @@ function Field:explorationDetail(l,index)
         end
         polygon({{-.2,-.2},{.25,-.12},{.4,.15},{.1,.4},{-.25,.2}},{.55,.13,.17})
     end
-end
-function Field:mark(p,label,filled,role,from)
-    local c=filled and C.good or (role=="grip" or role=="active") and C.gold or C.guide
-    local x,y=p.x*self.width,p.y*self.height
-    local scale=self.view and self.view.scale or 1
-    local function point(px,py) return {x=(x+px/scale)/self.width,y=(y+py/scale)/self.height} end
-    -- Compact action cues leave the anatomy visible. Text lives outside the
-    -- target; the scoring radius and pointer handling remain entirely in Logic.
-    if filled then
-        self:stroke(point(-6,0),point(-1,5),c,2)
-        self:stroke(point(-1,5),point(8,-6),c,2)
-    elseif role=="finish" and from then
-        local dx,dy=(p.x-from.x)*self.width,(p.y-from.y)*self.height
-        local length=math.max(.001,math.sqrt(dx*dx+dy*dy));dx,dy=dx/length,dy/length
-        local function axis(along,across) return point(dx*along-dy*across,dy*along+dx*across) end
-        self:stroke(axis(0,-12),axis(0,12),c,3)
-        for _,side in ipairs({-1,1}) do self:stroke(axis(-4,side*12),axis(4,side*12),c,2) end
-        self:stroke(axis(-18,0),axis(-4,0),c,2)
-        self:stroke(axis(-10,-5),axis(-4,0),c,2)
-        self:stroke(axis(-10,5),axis(-4,0),c,2)
-    elseif role=="grip" then
-        local corners={{0,-9},{9,0},{0,9},{-9,0},{0,-9}}
-        for i=1,4 do self:stroke(point(corners[i][1],corners[i][2]),point(corners[i+1][1],corners[i+1][2]),c,2) end
-        self:stroke(point(-3,0),point(3,0),c,2)
-    else
-        for _,sx in ipairs({-1,1}) do
-            for _,sy in ipairs({-1,1}) do
-                self:stroke(point(sx*11,sy*5),point(sx*11,sy*11),c,2)
-                self:stroke(point(sx*5,sy*11),point(sx*11,sy*11),c,2)
-            end
-        end
-    end
-    if not label then return end
-    -- Keep localised captions readable on both tissue and laboratory textures.
-    local fontHeight=getTextManager():getFontHeight(UIFont.Small)
-    local width=math.min(self.width-16,getTextManager():MeasureStringX(UIFont.Small,label)+12)
-    local tx=M.clamp(x-width/2,8,self.width-width-8)
-    local ty=y+18
-    if ty+fontHeight+6>self.height-8 then ty=y-fontHeight-23 end
-    self:drawRect(tx,ty,width,fontHeight+6,.86,.045,.07,.08)
-    self:drawRect(tx,ty,2,fontHeight+6,1,c[1],c[2],c[3])
-    self:drawTextCentre(label,tx+width/2,ty+3,c[1],c[2],c[3],1,UIFont.Small)
-end
-function Field:tension(l)
-    local view=self.view;self.view=nil
-    local band=l.tensionBand or {.48,.7}
-    self:drawRect(.26*self.width,.84*self.height,.48*self.width,14,1,.2,.24,.25)
-    self:drawRect((.26+.48*band[1])*self.width,.84*self.height,.48*(band[2]-band[1])*self.width,14,.95,.78,.61,.22)
-    local green=l.tensionGreen or band
-    self:drawRect((.26+.48*green[1])*self.width,.84*self.height,.48*(green[2]-green[1])*self.width,14,.95,.32,.72,.45)
-    local x=(.26+.48*l.tension)*self.width
-    self:drawRect(x-4,.84*self.height-5,8,24,1,.025,.035,.03)
-    local color=self:controlColor(l)
-    self:drawRect(x-2,.84*self.height-4,4,22,1,color[1],color[2],color[3])
-    if l.work.kind=="test" then
-        self:drawRect(.26*self.width,.9*self.height,14,7,1,.72,.69,.43)
-        self:drawRect(.74*self.width-14,.9*self.height,14,7,1,.35,.53,.49)
-    end
-    self:drawTextCentre(getText("UI_SM_ControlStop"),self.width*.5,self.height*.9,.8,.86,.88,1,UIFont.Small)
-    self.view=view
 end
 function Field:metal(a,b,width)
     self:stroke(a,b,{.19,.26,.29},(width or 5)+2)
@@ -1233,34 +682,6 @@ function Field:extractionTool(l)
         self:metal(point(.27,-6),point(.27,6),2)
     end
 end
-function Field:extractionGate(l,segment)
-    local p=l.points[segment+1]
-    local before=l:extractionPoint(segment,.96)
-    local dx,dy=(p.x-before.x)*self.width,(p.y-before.y)*self.height
-    local length=math.sqrt(dx*dx+dy*dy);dx,dy=dx/length,dy/length
-    local function point(along,across)
-        return {x=p.x+(dx*along-dy*across)/self.width,y=p.y+(dy*along+dx*across)/self.height}
-    end
-    local final=segment==#l.points-1
-    local color=segment<l.segment and C.good or C.guide
-    if final then
-        -- The crossbar is the actual endpoint, with an outward arrow beyond it.
-        local ux,uy=p.x-before.x,p.y-before.y
-        local norm=math.sqrt(ux*ux+uy*uy)
-        local nx,ny=-uy/norm*l.lane,ux/norm*l.lane
-        self:stroke({x=p.x-nx,y=p.y-ny},{x=p.x+nx,y=p.y+ny},color,3)
-        for _,side in ipairs({-1,1}) do
-            local cap={x=p.x+nx*side,y=p.y+ny*side}
-            self:stroke({x=cap.x-dx*4/self.width,y=cap.y-dy*4/self.height},
-                        {x=cap.x+dx*4/self.width,y=cap.y+dy*4/self.height},color,2)
-        end
-        self:stroke(point(7,0),point(22,0),color,2)
-        self:stroke(point(15,-5),point(22,0),color,2)
-        self:stroke(point(15,5),point(22,0),color,2)
-    else
-        self:arc(p,8/self.width,8/self.height,0,math.pi*2,C.gold,2)
-    end
-end
 function Field:jointCapsule(head)
     -- Render whole translucent tissue sheets once. Overlapping thin strokes
     -- produce a mesh pattern and incorrectly resemble loose fibre cables.
@@ -1481,7 +902,7 @@ function Field:instrument(l,k)
     if k=="control" and l.phase=="ligate" then k="suture" end
     local p=l.tip;local a={x=math.min(.94,p.x+.09),y=math.max(.06,p.y-.17)}
     if k=="repair" and l.phase~="secure" and l.phase~="tension" then
-        self:clamp(l.held and p or l.points[1],l.held,1,self.owner.clampGap)
+        self:clamp(l.held and p or l.points[1],l.held,1,CLAMP_GAP)
     elseif k=="suture" or k=="repair" then
         local anchor=l.threadFrom
         if not anchor and l.held and l.work then
@@ -1569,18 +990,6 @@ function Field:fragmentPolygon(origin,heading,vertices,color,alpha)
         end
     end
 end
-function Field:explorationTiming(l)
-    local t=l.exploreTiming
-    local color=(t.value<t.low or t.value>t.high) and C.blood or C.gold
-    if t.value>=t.green[1] and t.value<=t.green[2] then color=C.good end
-    self:drawRect(.26*self.width,.84*self.height,.48*self.width,14,1,.2,.24,.25)
-    self:drawRect((.26+.48*t.low)*self.width,.84*self.height,.48*(t.high-t.low)*self.width,14,.95,.78,.61,.22)
-    self:drawRect((.26+.48*t.green[1])*self.width,.84*self.height,.48*(t.green[2]-t.green[1])*self.width,14,.95,.32,.72,.45)
-    local x=(.26+.48*t.value)*self.width
-    self:drawRect(x-4,.84*self.height-5,8,24,1,.025,.035,.03)
-    self:drawRect(x-2,.84*self.height-4,4,22,1,color[1],color[2],color[3])
-    self:drawTextCentre(getText("UI_SM_ExploreStop"),self.width*.5,self.height*.9,.8,.86,.88,1,UIFont.Small)
-end
 function Field:dirtPiece(l,index)
     local p,d=l.points[index],l.cleanDebris[index]
     local dx,dy=math.cos(d.angle),math.sin(d.angle)
@@ -1665,17 +1074,6 @@ function Field:extraction(l)
     end
     local p=l.fragment;local heading=l.fragmentAngle
     local dx,dy=math.cos(heading),math.sin(heading);local nx,ny=-dy,dx
-    -- Warn around the fragment's own silhouette, preserving its material detail
-    -- and the metal instrument. Regripping has no active withdrawal resistance.
-    local resistance=(l.phase=="withdraw" and l.held) and l.resistance or 0
-    local warning=resistance>.75 and {1,.32,.28} or resistance>.45 and C.gold or nil
-    local alpha=resistance>.75 and (.45+.45*(1+math.sin(l.time*5))/2) or .8
-    local function outline(a,b,width)
-        if warning then
-            self:stroke(a,b,warning,width+5,alpha*.16)
-            self:stroke(a,b,warning,width,alpha)
-        end
-    end
     if l.work.material=="glass" then
         local vertices={{-.034,-.012},{-.012,-.019},{.036,-.006},{.022,.002},{.027,.011},{-.018,.018},{-.026,.005}}
         self:fragmentPolygon(p,heading,vertices,{.16,.29,.29},.8)
@@ -1685,7 +1083,6 @@ function Field:extraction(l)
             local b=vertices[i%#vertices+1]
             local a1={x=p.x+dx*v[1]+nx*v[2],y=p.y+dy*v[1]+ny*v[2]}
             local b1={x=p.x+dx*b[1]+nx*b[2],y=p.y+dy*b[1]+ny*b[2]}
-            outline(a1,b1,3)
             self:stroke(a1,b1,i<4 and {.88,.95,.91} or {.36,.62,.59},1,.95)
         end
         self:stroke({x=p.x-dx*.019-nx*.008,y=p.y-dy*.019-ny*.008},
@@ -1693,8 +1090,6 @@ function Field:extraction(l)
         self:stroke({x=p.x-dx*.021+nx*.01,y=p.y-dy*.021+ny*.01},
             {x=p.x-dx*.007+nx*.012,y=p.y-dy*.007+ny*.012},{.36,.10,.12},2,.65)
     else
-        local a,b={x=p.x-dx*.025,y=p.y-dy*.025},{x=p.x+dx*.02,y=p.y+dy*.02}
-        outline(a,b,14)
         -- A deformed projectile: a rounded copper jacket with an irregular
         -- exposed lead tip, distinct from an unfired brass cartridge.
         self:fragmentPolygon(p,heading,{{-.034,-.008},{-.032,-.012},{-.025,-.015},{-.006,-.014},{.005,-.017},{.016,-.020},{.024,-.016},{.030,-.010},{.031,-.002},{.028,.004},{.030,.011},{.022,.017},{.011,.019},{.002,.014},{-.023,.013},{-.032,.010}}, {.13,.105,.09})
@@ -1766,25 +1161,9 @@ function Field:lab(l)
             self:drawRect((x-.027)*self.width,.46*self.height,.054*self.width,.18*self.height,.88,sample[1],sample[2],sample[3])
             self:oval({x=x,y=.46},.027,.008,sample,.88)
             self:oval({x=x,y=.64},.027,.018,sample,.88)
-            if i==l.unit then self:mark({x=x,y=.19},nil,false,"target")
-            elseif i<l.unit then self:mark({x=x,y=.19},nil,true) end
         end
         -- Liquid belongs inside the glass, beneath the reflective tube rims.
         self:drawTextureScaled(getTexture("media/textures/ProcedureLab/assay_glass.png"),0,0,self.width,self.height,1,1,1,1)
-        local y=.86*self.height
-        self:drawRect(.26*self.width-5,y-12,.48*self.width+10,24,1,.17,.23,.23)
-        for i=0,95 do
-            local color=P.assayColor(i/95)
-            self:drawRect((.26+.48*i/96)*self.width,y-7,.48*self.width/96+1,14,1,color[1],color[2],color[3])
-        end
-        local left=(.26+.48*l.tensionBand[1])*self.width
-        local right=(.26+.48*l.tensionBand[2])*self.width
-        self:drawRect(left,y-20,right-left,2,1,.78,.87,.77)
-        self:drawRect(left,y-20,2,7,1,.78,.87,.77)
-        self:drawRect(right-2,y-20,2,7,1,.78,.87,.77)
-        local x=(.26+.48*l.tension)*self.width
-        self:drawRect(x-5,y-11,10,22,1,.86,.88,.79)
-        self:drawRect(x-1,y-8,2,16,1,.27,.36,.34)
         return
     end
     local center=l.work.colonyLayout.center
@@ -1805,13 +1184,9 @@ function Field:lab(l)
     local direction=l.cutDirection or 1
     for i=1,math.floor(cut*64) do self:stroke(P.colonyCut(l.work,direction*(i-1)/64),P.colonyCut(l.work,direction*i/64),{.40,.34,.22},2) end
     if l.unit==1 then
-        for i=0,31 do
-            if i/32>cut then self:stroke(P.colonyCut(l.work,direction*i/32),P.colonyCut(l.work,direction*(i+.35)/32),C.guide,1,.45) end
-        end
-        local p=l.held and l.tip or l.cutTip or pts[1]
+        local p=l.held and l.tip or pts[1]
         self:metal({x=p.x+.075,y=p.y-.13},{x=p.x+.015,y=p.y-.025},7)
         self:stroke({x=p.x+.018,y=p.y-.03},p,{.87,.90,.85},4)
-        self:mark(p,nil,false,"grip")
     else
         local p=l.held and l.tip or pts[1]
         -- A single colony stays on its cut agar plug. The donor hole and the
@@ -1822,14 +1197,6 @@ function Field:lab(l)
                 (p.x-.037)*self.width,(p.y-.066)*self.height,.074*self.width,.132*self.height,1,1,1,1)
         end
         self:clamp({x=p.x+.005,y=p.y-.008},true,1)
-        local target=pts[2]
-        for i=0,14 do
-            local t=i/15
-            self:stroke({x=pts[1].x+(target.x-pts[1].x)*t,y=pts[1].y+(target.y-pts[1].y)*t},
-                {x=pts[1].x+(target.x-pts[1].x)*(t+.025),y=pts[1].y+(target.y-pts[1].y)*(t+.025)},C.guide,1,.35)
-        end
-        self:mark(p,nil,false,"grip")
-        self:mark(target,nil,false,"finish",pts[1])
     end
 end
 function Field:abscessContext(opened,variant)
@@ -1965,8 +1332,6 @@ function Field:abscess(l,variant)
             end
         end)
     end
-    self:mark(l.held and l.tip or path[1],nil,false,"grip")
-    self:mark(path[2],nil,false,"finish",path[1])
 end
 function Field:priorClosure()
     local action=self.owner.actionOwner
@@ -1977,8 +1342,8 @@ function Field:priorClosure()
     local total=saved and saved.total or P.count(wound,"suture")
     if wound.stages.close then count=total end
     if count==0 then return nil end
-    -- Quick closure records the completed wound stage without requiring a
-    -- Careful work record. Derive a read-only view; drawing never creates work.
+    -- Native or quick closure records the completed wound stage without a
+    -- procedure work record. Derive a read-only view; drawing never creates work.
     local view={profile=self.owner.work.profile,seed=self.owner.work.seed,total=total,units={}}
     for i=1,count do view.units[i]=true end
     return view
@@ -2022,7 +1387,7 @@ function Field:woundSkin(variant,horizontal,active,closure)
         elseif closure then amount=P.sutureOpening(closure,y,0)
         else
             local opening=0;local span=shape.bottom-shape.top
-            for region,strength in ipairs(self.owner.explorationOpening) do
+            for region,strength in ipairs({0,0,0}) do
                 local distance=(y-P.region(work,region).y)/(span*.265)
                 opening=math.max(opening,strength*math.exp(-distance^4))
             end
@@ -2043,124 +1408,6 @@ function Field:woundSkin(variant,horizontal,active,closure)
             self:drawSubTexture(texture,0,sourceY,center*768,4,0,top,leftWidth,height,1,1,1,1)
             self:drawSubTexture(texture,center*768,sourceY,(1-center)*768,4,self.width-rightWidth,top,rightWidth,height,1,1,1,1)
         end
-    end
-end
-function Field:challengeOverlay(l)
-    local k=l.work.kind
-    if k=="extract" and l.phase~="retract" then return end
-    if k=="suture" then
-        if l.phase=="tension" or self.owner:hasFinishAnimation() or not l.points or not l.points[1] or not l.points[2] then return end
-        local start,finish=l:route(0),l:route(1)
-        local scale=self.view and self.view.scale or 1
-        local dark={.035,.035,.03};local pale={.92,.91,.78}
-        if not l.held then
-            -- Short dashed guide identifies the current pass without covering the wound.
-            for i=0,11 do
-                local a,b=l:route(i/12),l:route((i+.45)/12)
-                self:stroke(a,b,dark,3/scale,.75);self:stroke(a,b,pale,1/scale,.8)
-            end
-            local dx,dy=5/self.width/scale,5/self.height/scale
-            for _,sign in ipairs({-1,1}) do
-                local a,b={x=start.x-dx,y=start.y-sign*dy},{x=start.x+dx,y=start.y+sign*dy}
-                self:stroke(a,b,dark,4/scale,1);self:stroke(a,b,pale,2/scale,1)
-            end
-        end
-        local color=pale
-        if (l.faultLock or 0)>0 then color=C.blood
-        elseif l.held and l.traceTip then
-            local dx=(l.traceTip.x-finish.x)*self.width;local dy=(l.traceTip.y-finish.y)*self.height
-            if dx*dx+dy*dy<=(l.hitRadius*self.width)^2 then color=C.good end
-        end
-        local radius=8/self.width/scale
-        local previous
-        for i=0,24 do
-            local t=i*math.pi*2/24
-            local q={x=finish.x+radius*math.cos(t),y=finish.y+radius*self.width/self.height*math.sin(t)}
-            if previous then self:stroke(previous,q,dark,4/scale,1);self:stroke(previous,q,color,2/scale,1) end
-            previous=q
-        end
-        return
-    end
-    if k=="debride" and l.work.tissueCut then return end
-    if k=="control" then
-        if self.owner:hasFinishAnimation() then return end
-        if l.phase=="place" then
-            self:greenX(l:controlHandle(l:targetAngle()))
-            self:ring(l.tip,.009,self:controlColor(l))
-        elseif l.phase=="ligate" then
-            for i=1,48 do
-                local a,b=l:route((i-1)/48),l:route(i/48)
-                self:stroke(a,b,{.025,.035,.03},2.5,.9)
-                self:stroke(a,b,C.target,1.5,i/48<=l.traceProgress and .4 or 1)
-            end
-            local mid,before=l:route(.6),l:route(.5)
-            local dx,dy=(mid.x-before.x)*self.width,(mid.y-before.y)*self.height
-            local length=math.max(.001,math.sqrt(dx*dx+dy*dy));dx,dy=dx/length,dy/length
-            local scale=self.view and self.view.scale or 1
-            for _,side in ipairs({-1,1}) do
-                local tail={x=mid.x+(-dx*6-dy*side*4)/self.width/scale,y=mid.y+(-dy*6+dx*side*4)/self.height/scale}
-                self:stroke(tail,mid,{.025,.035,.03},5/scale,1);self:stroke(tail,mid,C.target,2.5/scale,1)
-            end
-            self:finishBox(l:route(1))
-            if l.held then
-                self:ring(l.tip,.009,self:controlColor(l))
-                self:oval(l.tip,1.5/self.width/scale,1.5/self.height/scale,C.tool,1)
-            else
-                self:greenX(l:route(0))
-                self:ring(l.tip,.009,l.faultLock>0 and C.blood or self:controlColor(l))
-                self:oval(l.tip,1.5/self.width/scale,1.5/self.height/scale,C.tool,1)
-            end
-        end
-        return
-    end
-    local trace=(k=="suture" or k=="repair" and l.phase=="secure"
-        or k=="debride" and l.phase~="lift"
-        or k=="drain" and l.phase~="drain" or k=="isolate" and l.unit>1)
-    if trace and l.phase~="tension" then
-        for i=1,32 do
-            local a,b=l:route((i-1)/32),l:route(i/32)
-            self:stroke(a,b,i/32<l.traceProgress and C.good or C.guide,1,k=="repair" and .25 or .65)
-        end
-        if k~="repair" then
-            self:ring(l.traceTip or l:route(0),l.hitRadius,C.guide)
-            self:ring(l:route(1),l.hitRadius,C.guide)
-        end
-    end
-    if k=="isolate" and l.unit==3 then
-        local heading=l:colonyEntryAngle()
-        self:arc(l.points[2],.065,.065,heading+.48,heading+math.pi*2-.48,C.tool,3)
-    end
-    local rotate=k=="reduce"
-    if rotate then
-        local center=k=="reduce" and l.reductionPoint or l.tip
-        if k=="fracture" and not l.held then center=l.points[1] end
-        local wanted=l:targetAngle();local radius=.065
-        self:arc(center,radius,radius,wanted-.13,wanted+.13,C.good,3)
-        local finish={x=center.x+radius*math.cos(l.toolAngle),y=center.y+radius*math.sin(l.toolAngle)}
-        self:stroke(center,finish,C.gold,2,.9)
-        self:mark(finish,nil,false,"finish",center)
-    end
-    local pressure=k=="reduce" or k=="drain" and l.phase=="drain" or k=="explore" or l.phase=="retract"
-    if pressure then
-        local retract=k=="explore" or l.phase=="retract"
-        local value=retract and l.opening or l.force
-        local low=retract and .50 or k=="reduce" and .32 or .30
-        local high=retract and .85 or k=="reduce" and .78 or .70
-        local x,y,w,h=.93*self.width,.22*self.height,9,.34*self.height
-        self:drawRect(x,y,w,h,.8,.16,.2,.21)
-        self:drawRect(x,y+h*(1-high),w,h*(high-low),.85,.32,.72,.45)
-        self:drawRect(x-3,y+h*(1-M.clamp(value,0,1))-2,w+6,4,1,.91,.93,.86)
-    end
-    if l.phase=="tension" and l.held and not P.timingKinds[k] then
-        local view=self.view;self.view=nil
-        local target=k=="test" and .5 or .25
-        self:arc({x=.18+.64*l.tension,y=.86},.025,.047,-math.pi*.5,-math.pi*.5+math.pi*2*M.clamp(l.stable/target,0,1),C.good,2)
-        self.view=view
-    end
-    if k=="explore" and l.phase=="inspect" and l.exploreTiming then self:explorationTiming(l) end
-    if k~="explore" and (l.resistance or 0)>.5 then
-        local center=k=="reduce" and l.reductionPoint or l.tip
-        self:ring(center,.045,l.resistance>.8 and C.blood or C.gold)
     end
 end
 function Field:burnScene(l)
@@ -2196,22 +1443,8 @@ function Field:burnScene(l)
                     alpha,tone[1],tone[2],tone[3])
             end
         end
-        if not piece.removed then
-            for i,station in ipairs(piece.stations) do
-                if i%2==1 then
-                    local cut=piece.cut[i]
-                    local a=cut and .9 or (l.traits.skill>=4 and .8 or .42)
-                    local c=cut and C.good or C.guide
-                    self:drawRect(station.x*self.width-1,station.y*self.height-1,2,2,a,c[1],c[2],c[3])
-                end
-            end
-        end
     end
-    if not l.done and not l.burn.finished then self:instrument(l,"debride") end
-    if l.faultLock>0 then
-        self:drawRect(0,0,self.width,3,l.faultLock/.65*.65,.9,.32,.23)
-        self:drawRect(0,self.height-3,self.width,3,l.faultLock/.65*.65,.9,.32,.23)
-    end
+    if not l.done then self:instrument(l,"debride") end
 end
 function Field:cleanBurnBackground(l)
         local region=burnRegionForPart[l.work.cleanBurnPart] or "arm"
@@ -2275,7 +1508,7 @@ function Field:prerender()
         local useBody=(k=="suture" or k=="clean" or k=="debride") and self:bodyBackground()
         if useBody then self:woundSurface(variant,k=="suture")
         else self:anatomyTexture(getTexture("media/textures/ProcedureWounds/"..l.work.profile.."_"..variant..suffix..".png")) end
-        if k=="explore" or l.phase=="retract" then self:woundSkin(variant,false)
+        if k=="explore" then self:woundSkin(variant,false)
         elseif k=="suture" then self:woundSkin(variant,true,activeClosure)
 
         end
@@ -2284,42 +1517,24 @@ function Field:prerender()
     elseif k~="fracture" and k~="drain" and k~="extract" then
         self:drawTextureScaled(getTexture("media/textures/ProcedureScenes/"..k.."_"..variant..".png"),0,0,self.width,self.height,1,1,1,1)
     end
-    -- Quality feedback may keep the window visible after logic has cleared its
-    -- active targets. Only the two explicit anatomy finish animations can draw
-    -- those final states; a feedback timer alone must not dereference targets.
-    if l.done and not self.owner.sutureFinish and not self.owner.reductionFinish then
+    -- Finished work has no active targets to draw.
+    if l.done then
         self:drawTextCentre(getText("UI_SM_321"),self.width/2,self.height/2,.5,.9,.65,1,UIFont.Medium)
         self.view=nil;self:clearStencilRect();return
     end
-    if l.phase=="retract" then
-        local a,b=l.retractPoints[1],l.retractPoints[2]
-        local edge=P.shape(l.work).edges[math.floor(a.y*512/4)+1]
-        local amount=.14+.86*self.owner.explorationOpening[2]
-        local center=(edge[1]+edge[2])/2
-        local lip={x=center-(center-edge[1])*amount,y=a.y}
-        local handle=l.held and l.tip or a
-        self:metal(lip,handle,6);self:ring(handle,7/self.width,C.tool)
-        self:explorationArrow({x=a.x+(b.x-a.x)*.675,y=a.y},a)
-    elseif k=="isolate" or k=="test" then
+    if k=="isolate" or k=="test" then
         self:lab(l)
     elseif k=="drain" then
         self:abscess(l,variant)
     elseif k=="suture" then
-        local finish=self.owner.sutureFinish
         for i=1,#l.work.units do
             local entry,exit=P.suturePair(l.work,i,0,self.owner.sutureClosure)
-            if finish and i==finish.unit then
-                local pull=ease(finish.elapsed/.36)
-                local slack=(3+14*(1-finish.from))*(1-pull)+1.2*pull
-                self:stitch(entry,exit,slack,ease((finish.elapsed-.3)/.34))
-            else self:stitch(entry,exit,1.2,1) end
+            self:stitch(entry,exit,1.2,1)
         end
-        if not finish then
-            if l.phase=="tension" then
-                local entry,exit=P.suturePair(l.work,l.unit,0,self.owner.sutureClosure)
-                self:stitch(entry,exit,3+14*(1-self.owner.sutureClosure[l.unit]),0)
-            elseif l.held then self:puncture(pts[1]) end
-        end
+        if l.phase=="tension" then
+            local entry,exit=P.suturePair(l.work,l.unit,0,self.owner.sutureClosure)
+            self:stitch(entry,exit,3+14*(1-self.owner.sutureClosure[l.unit]),0)
+        elseif l.held then self:puncture(pts[1]) end
     elseif k=="extract" then
         self:extraction(l)
     elseif k=="control" then
@@ -2337,41 +1552,32 @@ function Field:prerender()
             self:vessel({x=right,y=p.y+.004},{x=p.x+.009,y=p.y},9,{.42,.105,.14},-.006,true)
         end end
         -- Depth order: wound bed, live vessels, then opaque skin/cut edges.
-        -- Instruments and interaction cues stay above the skin, so their visible
-        -- positions still match the existing pointer targets.
-        local finish=self.owner.sutureFinish
+        -- Instruments stay above the skin.
         for i,p in ipairs(l.objects) do
-            if finish and i==finish.unit then
-                local pull=ease(finish.elapsed/.36)
-                self:ligature(p,(3+14*(1-finish.from))*(1-pull)+1.2*pull,ease((finish.elapsed-.3)/.34))
-                if finish.elapsed<.64 then self:clamp(p,true,1,self.owner.clampGap) end
-            elseif i<l.unit then
+            if i<l.unit then
                 self:ligature(p,1.2,1)
-            elseif not finish and i==l.unit and l.phase~="place" then
+            elseif i==l.unit and l.phase~="place" then
                 if l.phase=="tension" then
                     self:ligature(p,3+14*(1-self.owner.sutureClosure[i]),0)
                 end
-                self:clamp(p,true,1,self.owner.clampGap,l.toolAngle)
+                self:clamp(p,true,1,CLAMP_GAP,l.toolAngle)
             else
                 local pulse=(1+math.sin(l.time*5+i))/2
                 self:oval(p,.012+.004*pulse,.016+.005*pulse,{.33,.035,.055},.8)
                 self:oval(p,.004+.003*pulse,.007+.003*pulse,C.blood)
                 self:stroke(p,{x=p.x+.003,y=p.y+.014+.012*pulse},C.blood,2,.8)
-                if not finish and i==l.unit then self:clamp(p,false,1,self.owner.clampGap,l.toolAngle) end
+                if i==l.unit then self:clamp(p,false,1,CLAMP_GAP,l.toolAngle) end
             end
         end
     elseif k=="explore" then
         local edge=P.shape(l.work).edges[math.floor(pts[1].y*512/4)+1]
-        local amount=.14+.86*self.owner.explorationOpening[l.unit]
+        local amount=.14
         local center=(edge[1]+edge[2])/2
         local lip={x=center-(center-edge[1])*amount,y=pts[1].y}
         local handle=l.phase=="inspect" and {x=pts[1].x+(pts[2].x-pts[1].x)*(l.opening or .65),y=pts[1].y} or (l.held and l.tip or pts[1])
         self:metal(lip,handle,6)
         self:ring(handle,7/self.width,C.tool)
-        if l.phase=="place" then
-            local safe={x=pts[1].x+(pts[2].x-pts[1].x)*.675,y=pts[1].y}
-            self:explorationArrow(safe,pts[1])
-        else
+        if l.phase~="place" then
             for i=3,5 do self:explorationDetail(l,i) end
         end
     elseif k=="debride" then
@@ -2382,29 +1588,14 @@ function Field:prerender()
             for i,piece in ipairs(l.burn.pieces) do
                 local alpha=piece.removed and math.max(0,1-(l.time-(piece.removedAt or l.time))/.55) or 1
                 if alpha>0 then self:debridementPiece(i,variant,nil,nil,alpha) end
-                if not piece.removed then
-                    for j,station in ipairs(piece.stations) do
-                        if j%4==1 then
-                            local c=piece.cut[j] and C.good or C.guide
-                            local x,y=self:project(station.x*self.width,station.y*self.height)
-                            self:drawRect(x-1,y-1,2,2,.28,c[1],c[2],c[3])
-                        end
-                    end
-                end
             end
-            if not l.done and not l.burn.finished then self:instrument(l,"debride") end
+            if not l.done then self:instrument(l,"debride") end
         else
-        for i=#l.work.units+1,l.work.total do
-            if not (i==l.unit and l.phase=="lift" and l.held) then self:debridementPiece(i,variant) end
-        end
-        for i=1,24 do self:stroke(P.debridementCutPoint(l.unit,(i-1)/24,l.work),P.debridementCutPoint(l.unit,i/24,l.work),C.guide,1) end
-        self:mark(l.phase=="lift" and pts[3] or l.traceTip or pts[1],l.phase=="lift" and getText("UI_SM_229") or nil,false,"grip")
+        for i=#l.work.units+1,l.work.total do self:debridementPiece(i,variant) end
         self:drawTextureScaled(getTexture("media/textures/ProcedureTools/MedicalTray.png"),.80*self.width,.11*self.height,.18*self.width,.73*self.height,1,1,1,1)
         for i=1,#l.work.units do
             self:debridementPiece(i,variant,{x=.84+((i-1)%2)*.10,y=.23+math.floor((i-1)/2)*.20},.4)
         end
-        if l.phase=="lift" and l.held then self:debridementPiece(l.unit,variant,l.tip,.8) end
-        self:mark(pts[4])
         end
     elseif k=="repair" then
         for i=1,l.work.total do
@@ -2423,14 +1614,7 @@ function Field:prerender()
             local stitch,aligned=self:repairPair(i)
             self:stitch(stitch,aligned,10-9*(self.owner.sutureClosure[i] or 0),1)
         end
-        if not self.owner.sutureFinish and (l.phase=="secure" or l.phase=="tension") then self:stitch(pts[3],pts[2],10,0) end
-        if not l.done and not self.owner.sutureFinish and l.phase=="place" then
-            self:mark(l.held and l.tip or pts[1],nil,false,"grip")
-            self:finishBox(pts[2])
-        elseif not self.owner.sutureFinish and l.phase=="secure" then
-            if not l.held then self:mark(pts[3],nil,false,"grip") end
-            self:finishBox(pts[2],l:needleDropRadius(),true)
-        end
+        if l.phase=="secure" or l.phase=="tension" then self:stitch(pts[3],pts[2],10,0) end
     elseif k=="reduce" then
         local head=l.reductionPoint
         -- The same shaped bone translates throughout all three connected motions.
@@ -2455,136 +1639,67 @@ function Field:prerender()
         -- thin matte cartilage lining must never read as a bright metal hoop.
         self:drawTextureScaled(getTexture("media/textures/ProcedureJoints/"..l.work.joint.."_"..variant.."_front.png"),
             0,0,self.width,self.height,1,1,1,1)
-        if not l.done then
-            for i=1,32 do
-                self:stroke(P.reductionPoint(l.work,l.unit,(i-1)/32),P.reductionPoint(l.work,l.unit,i/32),C.guide,2,.65)
-            end
-            self:mark(head,nil,false,"grip")
-            self:mark(pts[4],nil,false,"finish",P.reductionPoint(l.work,l.unit,.9))
-        end
-        if (l.resistance or 0)>.5 then
-            local c=l.resistance>.8 and {.9,.29,.22} or {.92,.68,.31}
-            self:ring(head,.075,c)
-        end
     elseif k=="fracture" then
-        -- Move the two actual matching fragments, never an extra floating rod.
-        -- Completed sections retain their aligned pose throughout splinting.
-        local upper={x=.5,y=.35};local lower={x=.8,y=.65}
-        if l.unit==1 then upper=l.held and l.tip or pts[1]
-        elseif l.unit==2 then lower=l.held and l.tip or pts[1]
-        else lower={x=.5,y=.65} end
-        local prefix="media/textures/ProcedureFracture/"..variant.."_"
-        local function layer(name,p,anchor,rotation,tint,opacity)
-            local c,s=math.cos(rotation or 0),math.sin(rotation or 0)
-            local function corner(x,y)
-                local dx,dy=(x-anchor.x)*self.width,(y-anchor.y)*self.height
-                return p.x*self.width+dx*c-dy*s,p.y*self.height+dx*s+dy*c
+        local a=self.owner.actionOwner
+        local wound=a.subject or M.find(M.state(a.patient or a.character),a.id)
+        local part=wound and wound.part or 2
+        local region=part<=1 and "hand" or part<=3 and "forearm" or part<=5 and "upperarm"
+            or part<=12 and "thigh" or part<=14 and "lowerleg" or "foot"
+        local progress=M.clamp(l.fractureAnimation or 0,0,1)
+        local alignment=math.min(1,progress/.5)
+        local y=self.height*.035
+        local h=self.height*.93
+        local aspect=region=="lowerleg" and (1/3) or region=="forearm" and .5 or (2/3)
+        local w=h*aspect
+        local x=(self.width-w)/2+self.width*.012*(1-alignment)
+        self:drawTextureScaled(getTexture("media/textures/ProcedureFracture/xray_"..region..".png"),x,y,w,h,1,1,1,1)
+        local appear=M.clamp((progress-.5)/.24,0,1)
+        local support=self:fractureSupport()
+        if appear>0 and support then
+            local start=(region=="hand" or region=="foot") and .43 or .12
+            local height=(region=="hand" or region=="foot") and .52 or .78
+            local wrapping=M.clamp((progress-.74)/.26,0,1)
+            local offset=.045*(1-appear)
+            if support=="splint" then
+                local sh=self.height*height;local sw=sh*.5
+                self:drawTextureScaled(getTexture("media/textures/ProcedureFracture/padded_rigid_splint.png"),
+                    (self.width-sw)/2+self.width*offset,self.height*start,sw,sh,.65*appear,1,1,1)
+            else
+                local thickness=support=="plank" and 16 or support=="branch" and 11 or 8
+                local xx=.57+offset
+                self:stroke({x=xx,y=start},{x=xx,y=start+height},{.76,.73,.64},thickness+7,.45*appear)
+                self:stroke({x=xx,y=start},{x=xx,y=start+height},{.47,.33,.22},thickness,.85*appear)
+                self:stroke({x=xx-.004,y=start},{x=xx-.004,y=start+height},{.68,.52,.36},2,.7*appear)
             end
-            local x1,y1=corner(0,0);local x2,y2=corner(1,0);local x3,y3=corner(1,1);local x4,y4=corner(0,1)
-            tint=tint or {1,1,1}
-            self:quad(getTexture(prefix..name..".png"),x1,y1,x2,y2,x3,y3,x4,y4,tint[1],tint[2],tint[3],opacity or 1)
-        end
-        -- Muscle envelopes stay behind both fragments and the padded support.
-        local upperAngle=l.unit==1 and l.toolAngle or 0
-        local lowerAngle=l.unit==2 and l.toolAngle or 0
-        layer("upper_tissue",upper,{x=.5,y=.35},upperAngle)
-        layer("lower_tissue",lower,{x=.5,y=.65},lowerAngle)
-        local support={x=.91,y=.5}
-        if l.unit==3 then support=l.held and l.tip or pts[1]
-        elseif l.unit>3 then support={x=.6,y=.5} end
-        local supportArt=self:fractureSupport()
-        -- A translucent silhouette shows the exact final pose. It becomes
-        -- green in the release zone; completed pieces remain at that pose.
-        if l.unit<=3 then
-            local near=l.held and math.sqrt((l.tip.x-pts[2].x)^2+(l.tip.y-pts[2].y)^2)<=l.fractureDropRadius
-            local ghost=near and {.40,1,.55} or {.72,.86,.79}
-            if l.unit==1 then layer("upper",pts[2],{x=.5,y=.35},0,ghost,.40)
-            elseif l.unit==2 then layer("lower",pts[2],{x=.5,y=.65},0,ghost,.40)
-            elseif supportArt then layer(supportArt,pts[2],{x=.5,y=.5},0,ghost,.40) end
-        end
-        if supportArt then layer(supportArt,support,{x=.5,y=.5},l.unit==3 and l.toolAngle or 0) end
-        layer("upper",upper,{x=.5,y=.35},upperAngle)
-        layer("lower",lower,{x=.5,y=.65},lowerAngle)
-        if l.unit<=3 then
-            self:mark(l.held and l.tip or pts[1],nil,false,"grip")
-        else
-            -- Broad cloth ties secure the support above and below the break;
-            -- the active tension control tightens them without hiding the seam.
-            local tight=M.clamp((l.tension or 0)/.6,0,1)
-            for _,y in ipairs({.27,.74}) do
-                local sag=.025*(1-tight)
-                for i=0,7 do
-                    local yy=y+(i-3.5)*.004
-                    self:stroke({x=.445,y=yy+sag},{x=.638,y=yy},{.78,.76,.66},2,.95)
+            if wrapping>0 and support~="splint" then
+                for _,along in ipairs({.25,.75}) do
+                    local yy=start+height*along
+                    self:stroke({x=.39,y=yy},{x=.39+.23*wrapping,y=yy},{.78,.76,.68},9,.85)
+                    self:stroke({x=.39,y=yy-.009},{x=.39+.23*wrapping,y=yy-.009},{.93,.90,.82},1,.8)
                 end
-                self:stroke({x=.445,y=y-.016+sag},{x=.638,y=y-.016},{.91,.88,.76},1)
-                self:stroke({x=.445,y=y+.016+sag},{x=.638,y=y+.016},{.54,.52,.44},1)
             end
         end
+        self.view=nil;self:clearStencilRect();return
     elseif k=="clean" then
         for i,p in ipairs(pts) do
             local load=l.cleanLoads[i]
             if load<1 then self:oval(p,.014,.026,{.42,.73,.78},(1-load)*.15) end
         end
-        -- Pressure has a broad skill-dependent green band; no numeric target.
-        local x,y,w,h=.82*self.width,.29*self.height,10,.36*self.height
-        self:drawRect(x,y,w,h,.8,.16,.2,.21)
-        self:drawRect(x,y+h*(1-l.cleanBand[2]),w,h*(l.cleanBand[2]-l.cleanBand[1]),.8,.32,.72,.45)
-        self:drawRect(x-3,y+h*(1-l.cleanPressure)-2,w+6,4,1,.91,.93,.86)
-        self:drawTextCentre(getText("UI_SM_IrrigationGauge"),x+w/2,y+h+8,.75,.82,.82,1,UIFont.Small)
-
     end
-    if l.phase=="tension" and k~="test" then self:tension(l) end
-    local finish=self.owner.sutureFinish
-    if finish then
+    if (k=="suture" or k=="control" or k=="repair") and l.phase=="tension" then
         local exit
-        if finish.source then local a,b=P.ligaturePair(finish.source);exit=b
-        elseif k=="repair" then local a,b=self:repairPair(finish.unit);exit=b
-        else local a,b=P.suturePair(l.work,finish.unit,0,self.owner.sutureClosure);exit=b end
-        local time=finish.elapsed
-        local tip
-        if time<=.36 then
-            local pull=ease(time/.36)
-            tip={x=exit.x+.01+.035*pull,y=exit.y-.02-.055*pull}
-        elseif time<=.64 then
-            local tie=ease((time-.36)/.28)
-            tip={x=exit.x+.045*(1-tie)-.004*tie,y=exit.y-.075*(1-tie)-.006*tie}
-        else
-            local transfer=ease((time-.64)/.26)
-            local target=l.done and {x=exit.x+.1,y=exit.y-.12} or l.points[1]
-            tip={x=(exit.x-.004)*(1-transfer)+target.x*transfer,
-                 y=(exit.y-.006)*(1-transfer)+target.y*transfer-.08*math.sin(math.pi*transfer)}
-        end
-        if finish.source and time>=.64 then
-            local transfer=ease((time-.64)/.26)
-            local target=l.done and {x=finish.source.x+.18,y=finish.source.y-.12} or l.points[1]
-            local clamp={x=finish.source.x+(target.x-finish.source.x)*transfer,
-                         y=finish.source.y+(target.y-finish.source.y)*transfer-.08*math.sin(math.pi*transfer)}
-            self:clamp(clamp,false,1)
-        else self:instrument({tip=tip,threadFrom=time<.64 and exit or nil,threadSlack=5*(1-ease(time/.64))},"suture") end
-    else
-        if l.phase~="retract" and k~="extract" and k~="reduce" and k~="control" and k~="clean" and k~="explore" then self:ring(l.tip,.009,C.tool) end
-        if (k=="suture" or k=="control" or k=="repair") and l.phase=="tension" then
-            local exit
-            if k=="control" then local a,b=P.ligaturePair(l.objects[l.unit]);exit=b
-            elseif k=="repair" then exit=l.points[2]
-            else local a,b=P.suturePair(l.work,l.unit,0,self.owner.sutureClosure);exit=b end
-            local closure=self.owner.sutureClosure[l.unit]
-            local tip={x=exit.x+.01+.035*closure,y=exit.y-.02-.055*closure}
-            self:instrument({tip=tip,threadFrom=exit,threadSlack=8*(1-closure)},"suture")
-        elseif l.phase~="retract" and k~="reduce" and l.phase~="tension" and not l.done and not (k=="explore" and l.phase=="place")
-            and not (k=="control" and (l.phase=="place" or (l.phase=="ligate" and not l.held))) then self:instrument(l,k) end
-    end
+        if k=="control" then local a,b=P.ligaturePair(l.objects[l.unit]);exit=b
+        elseif k=="repair" then exit=l.points[2]
+        else local a,b=P.suturePair(l.work,l.unit,0,self.owner.sutureClosure);exit=b end
+        local closure=self.owner.sutureClosure[l.unit]
+        local tip={x=exit.x+.01+.035*closure,y=exit.y-.02-.055*closure}
+        self:instrument({tip=tip,threadFrom=exit,threadSlack=8*(1-closure)},"suture")
+    elseif k~="reduce" and l.phase~="tension" and not l.done and not (k=="explore" and l.phase=="place")
+        and not (k=="control" and (l.phase=="place" or (l.phase=="ligate" and not l.held))) then self:instrument(l,k) end
     -- The large nozzle can cover a remaining piece completely. Draw the
-    -- debris last so the player can always see what still needs rinsing.
+    -- debris last so what still needs rinsing stays visible.
     if k=="clean" and not l.done then
         for i in ipairs(l.points) do if l.cleanLoads[i]>0 then self:dirtPiece(l,i) end end
-    end
-    if not l.done then self:challengeOverlay(l) end
-    if l.faultLock>0 then
-        local alpha=l.faultLock/.65*.65
-        self:drawRect(0,0,self.width,3,alpha,.9,.32,.23)
-        self:drawRect(0,self.height-3,self.width,3,alpha,.9,.32,.23)
     end
     self.view=nil
     self:clearStencilRect()

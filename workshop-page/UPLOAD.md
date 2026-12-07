@@ -1,29 +1,29 @@
 # Survivor Medicine â€” Workshop upload
 
-The local page preview is `index.html`. It includes minigames, Mini Health animation, UI examples, inventory items and textured model examples. Every image links to its full-size file.
+The local page preview is `index.html`. It includes procedure illustrations, Mini Health animation, UI examples, inventory items and textured model examples. Every image links to its full-size file.
 
 ## Prepared files
 
 - `description.bbcode.txt`: full text-only Workshop description, ready to paste.
-- `description-media.template.bbcode.txt`: shorter page that embeds five images (Health tab, blood-loss tooltip, treatment menus, Mini Health figure and new items). The minigame GIFs are not embedded; upload them to the Workshop gallery.
-- `media/`: 12 minigame GIFs and the image boards. `media-manifest.json` records sizes and hashes.
+- `description-media.template.bbcode.txt`: shorter page that embeds five images (Health tab, blood-loss tooltip, treatment menus, Mini Health figure and new items). The procedure GIFs are not embedded; upload them to the Workshop gallery.
+- `media/`: 12 procedure GIFs and the image boards. `media-manifest.json` records sizes and hashes.
 - `media-urls.json` and `embed_media.py`: assemble the final illustrated description after your media has public URLs.
 - `preview.png` in the Workshop upload folder: static primary preview. The mod's original poster remains unchanged.
 
 ## Upload the mod
 
 1. In PZ, open Workshop > Create/Update and select **SurvivorMedicine**. The prepared folder is `<Zomboid user directory>/Workshop/SurvivorMedicine`.
-2. Review title, tags and text. Visibility starts **Private** for review. There is no published Workshop ID yet; the uploader creates it on the first successful upload.
+2. Review the existing Workshop ID, title, visibility, tags and text before uploading.
 3. Upload when you are ready. Avoid enabling both your local and Workshop copy.
 
-No Workshop item was created or published by this preparation task.
+Updating these local files does not publish changes to Steam.
 
 ## Add the illustrated page
 
 1. Upload the files in `media/` using your item's image controls or an image host that supplies direct public image URLs. Keep the GIF originals animated. If a preview service converts a GIF to a still image, use the original animated image's direct URL for the description.
 2. Fill each value in `media-urls.json` with that file's direct HTTPS image URL. The keys match the exact filenames.
 3. Run `python embed_media.py media-urls.json`. It creates `description-with-media.bbcode.txt`; paste that into the Workshop description editor. To also update the local uploader file, pass `--workshop-file "<Zomboid user directory>/Workshop/SurvivorMedicine/workshop.txt"`.
-4. Review the Steam preview and save the page. The five selected images are embedded; upload the minigame GIFs separately to the gallery.
+4. Review the Steam preview and save the page. The five selected images are embedded; upload the procedure GIFs separately to the gallery.
 
 The image template leaves room for uploaded URLs. The assembler refuses an oversized description. It does not contact Steam, upload media or publish changes. Steam documents the description API and its size constraint at https://partner.steamgames.com/doc/api/ISteamUGC#SetItemDescription.
 
@@ -35,9 +35,9 @@ Embedded images count toward the 8,000-byte description limit (about 170 bytes e
 
 Three images (`health-panel-ingame.png`, `blood-loss-tooltip.png`, `mini-health-figure.png`) are real in-game screenshots; `treatment-menus.png` is rendered from the current menu builders. The rest remain offline renders as described below. The illustrated description embeds the real Health screenshot instead of the offline Health render.
 
-The minigame animations were rendered from Lua drawing code and scripted inputs in a detached PZ Java/Kahlua VM. Fracture alignment has been refreshed; the other animations predate later procedure and interface changes and should be refreshed before relying on them as current demonstrations. Health examples use the mod's layout and drawing code from their capture date. Context-menu entries come from the builders; their native-style image chrome is approximated. World-item views are offline textured mesh renders. These are not recordings/screenshots from a running world.
+Procedure animations are rendered from the shipping Lua drawing code and automatic treatment playback in a detached PZ Java/Kahlua VM. They are not recordings from a running world. Health examples use the layout and drawing code from their capture date. Context-menu chrome and world-item renders are approximations.
 
-Minigame GIFs were decoded and checked for multiple frames and looping. Captured text layouts report no out-of-window text. The scripted captures exercise treatment checkpoints, but do not cover every wound profile or replace live gameplay testing.
+Procedure GIFs were decoded and checked for multiple frames and looping. Captured text layouts report no out-of-window text. The scripted captures exercise automatic treatment playback and checkpoints, but do not cover every wound profile or replace live gameplay testing.
 
 The focused native wound, damage-compensation and isolated dedicated-server probes passed. The server probe used two simulated players, not full game clients. The updated broader development suite passed 758 checks; it covers current cutaway extraction, procedure UI, dressing behavior and the installed Proper Vehicle Injuries 42.21 collision handler. No live UI test was performed and no game world or save selection was modified.
 

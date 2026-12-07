@@ -207,20 +207,6 @@ P.icons={suture=P.actionIcons.close,extract=P.actionIcons.extract,control=P.acti
     fracture=P.actionIcons.support,clean=P.actionIcons.clean,
     drain=P.actionIcons.drain,test="media/textures/Item_SM_AssayKit.png",
     isolate="media/textures/Item_SM_ProductionBatch.png"}
-P.instructions={
-    isolate={getText("UI_SM_415"),getText("UI_SM_172")},
-    drain={getText("UI_SM_233"),getText("UI_SM_157")},
-    test={getText("UI_SM_333"),getText("UI_SM_343")},
-    suture={getText("UI_SM_118"),getText("UI_SM_466")},
-    extract={getText("UI_SM_168"),getText("UI_SM_130")},
-    control={getText("UI_SM_201"),getText("UI_SM_308")},
-    explore={getText("UI_SM_123"),getText("UI_SM_455")},
-    debride={getText("UI_SM_476"),getText("UI_SM_465")},
-    repair={getText("UI_SM_060"),getText("UI_SM_180")},
-    reduce={getText("UI_SM_238"),getText("UI_SM_247")},
-    fracture={getText("UI_SM_032"),getText("UI_SM_464")},
-    clean={getText("UI_SM_181"),getText("UI_SM_503")},
-}
 
 function P.kind(w,key)
     if key=="close" then return "suture" end
@@ -248,8 +234,8 @@ function P.work(w,key)
     w.procedures=w.procedures or {}
     local newWork=not w.procedures[key]
     if newWork then
-        w.procedures[key]={kind=kind,total=P.count(w,kind),units={},paid={},faults={},
-            clean=1,sterile=false,seed=w.id*37+w.part*11,attempts=0}
+        w.procedures[key]={kind=kind,total=P.count(w,kind),units={},paid={},
+            clean=1,sterile=false,seed=w.id*37+w.part*11}
     end
     local work=w.procedures[key]
     if kind=="debride" and w.kind~="burn" and newWork then
@@ -284,19 +270,15 @@ function P.work(w,key)
     end
     if kind=="clean" and work.total~=1 and #work.units<work.total then
         -- Retain already-paid supplies when reopening an unfinished old wash.
-        local faults=0;for _,value in pairs(work.faults or {}) do faults=faults+value end
-        work.total=1;work.units={};work.faults={[1]=faults}
+        work.total=1;work.units={}
     end
     if kind=="clean" then work.cleanBurnPart=w.kind=="burn" and w.part or nil end
     if kind=="extract" and work.total~=1 and #work.units<work.total then
         -- An unfinished older glass procedure becomes one extraction. Keep
-        -- its paid supplies and accumulated faults without granting credit.
-        local faults=0;for _,value in pairs(work.faults or {}) do faults=faults+value end
-        work.total=1;work.units={};work.faults={[1]=faults}
+        -- its paid supplies without granting credit.
+        work.total=1;work.units={}
     end
     w.procedures[key].profile=P.profile(w)
-    -- Old saved work may retain this former transient opening step.
-    w.procedures[key].openingRequired=false
     if kind=="reduce" then w.procedures[key].joint=P.jointForPart[w.part] end
     if kind=="extract" then
         w.procedures[key].material=w.debris and "glass" or "bullet"
@@ -315,11 +297,6 @@ function P.mean(work)
     local sum=0
     for _,unit in ipairs(work.units) do sum=sum+unit.quality end
     return #work.units>0 and sum/#work.units or 0
-end
-function P.quality(preparation,performance,faults)
-    -- Player control can improve OR worsen automatic quality. Character skill
-    -- contributes through preparation and control, without a separate hard cap.
-    return M.clamp(preparation+.35*(2*performance-1)-math.min(.3,(faults or 0)*.06),.05,1)
 end
 function P.remaining(w,key)
     local work=w.procedures and w.procedures[key]

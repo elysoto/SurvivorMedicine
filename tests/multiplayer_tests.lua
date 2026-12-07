@@ -19,51 +19,81 @@ test('action reports are ordered and missing activity is conservative',function(
 end)
 local state=M.state(patient);local w=M.add(state,'cut',0,1,M.now())
 local session
-local function begin(p,key,careful,id)
- return SM_MP_command(p,'begin',{patient=patient.id,injury=id or w.id,key=key,careful=careful or false})
+local function begin(p,key,id)
+ return SM_MP_command(p,'begin',{patient=patient.id,injury=id or w.id,key=key})
 end
-test('combined repair keeps its server session across vessel and tissue stages',function()
- local p=SM_MP_player(1803,'repair-doctor');SM_MP_command(p,'hello')
- local s=M.state(p);local injury=M.add(s,'deep',2,1,M.now());s.examined[injury.id]=M.now()
- local function item(id,kind)
-  local result=SM_MP_item(p,id);result.getFullType=function() return kind end;return result
+test('automatic surgical milestones use server time and resume without duplicate supplies',function()
+ local oldClock=SM_MP_CLOCK
+ local p=SM_MP_player(1810,'automatic-repair');SM_MP_command(p,'hello')
+ local state=M.state(p);local injury=M.add(state,'deep',2,1,M.now());state.examined[injury.id]=M.now()
+ for i,kind in ipairs({'Base.Scalpel','Base.SutureNeedleHolder','Base.SutureNeedle'}) do
+  local itemType=kind;local it=SM_MP_item(p,85000+i);it.getFullType=function() return itemType end
  end
- item(83001,'Base.Scalpel');item(83002,'Base.SutureNeedleHolder');item(83003,'Base.SutureNeedle')
- local started=SM_MP_command(p,'begin',{patient=p.id,injury=injury.id,key='repair',careful=true})
- assert(started.ok and started.work.kind=='control' and started.work.total==2)
- local function step(n)
-  SM_MP_CLOCK=SM_MP_CLOCK+1000
-  N.sessions[started.token].heartbeat=SM_MP_CLOCK/1000
-  return SM_MP_command(p,'checkpoint',{token=started.token,step=n,score=.8})
- end
- local first=step(1);assert(first.ok and not first.committed and injury.controlProgress>0)
- local second=step(2);assert(second.ok and not second.committed and second.work.kind=='repair')
- assert(injury.stages.control and not injury.stages.repair and #p.list==2)
- for n=1,second.work.total do
-  local result=step(n);assert(result.ok and (n<second.work.total or result.committed))
- end
- assert(injury.stages.repair and #p.list==2 and not N.sessions[started.token])
+ local args={patient=p.id,injury=injury.id,key='repair'}
+ local previousPrint=print;local diagnostic
+ print=function(message) diagnostic=tostring(message) end
+ local started=SM_MP_command(p,'begin',args)
+ print=previousPrint
+ assert(started.ok and started.automatic and started.work.kind=='control','start: '..tostring(started.reason)..' '..tostring(diagnostic))
+ assert(not SM_MP_command(p,'finish',{token=started.token}).ok)
+ local early=SM_MP_command(p,'heartbeat',{token=started.token})
+ assert(early.ok and #early.work.units==0 and #p.list==3,'early: '..tostring(early.reason))
+ SM_MP_CLOCK=SM_MP_CLOCK+math.ceil(started.duration*1000*.41)
+ N.sessions[started.token].heartbeat=SM_MP_CLOCK/1000
+ local vessel=SM_MP_command(p,'heartbeat',{token=started.token})
+ assert(vessel.ok and vessel.work.kind=='repair' and injury.stages.control and not injury.stages.repair and #p.list==2,'vessel: '..tostring(vessel.reason)..' kind '..tostring(vessel.work and vessel.work.kind)..' items '..#p.list)
+ assert(SM_MP_command(p,'cancel',{token=started.token}).ok)
+ local resumed=SM_MP_command(p,'begin',args)
+ assert(resumed.ok and resumed.work.kind=='repair' and #p.list==2 and resumed.duration<started.duration,'resume: '..tostring(resumed.reason))
+ SM_MP_CLOCK=SM_MP_CLOCK+math.ceil(resumed.duration*1000)+200
+ N.sessions[resumed.token].heartbeat=SM_MP_CLOCK/1000
+ local done=SM_MP_command(p,'heartbeat',{token=resumed.token})
+ assert(done.ok and done.committed and injury.stages.repair and #p.list==2,'done: '..tostring(done.reason)..' committed '..tostring(done.committed))
+ SM_MP_CLOCK=oldClock
 end)
-test('combined repair resumes correctly after interruptions on either side of the handoff',function()
- local p=SM_MP_player(1804,'interrupted-repair');SM_MP_command(p,'hello')
+test('automatic laboratory milestones are server-timed and idempotent',function()
+ local oldClock=SM_MP_CLOCK
+ local C=M.Clinic;local check,begin,duration=C.check,C.begin,C.duration
+ local ok,err=pcall(function()
+  local p=SM_MP_player(1811,'automatic-lab');SM_MP_command(p,'hello')
+  local item=SM_MP_item(p,85020);local payments=0
+  C.check=function() return true end;C.duration=function() return 5*48 end
+  C.begin=function(player,target,key)
+   local job={target=target,work={kind='isolate',total=3,units={}},traits={preparation=.8},subject={}}
+   function job:checkpoint(quality)
+    if #self.work.units==0 then payments=payments+1;self.target=SM_MP_item(p,85021) end
+    self.work.units[#self.work.units+1]={quality=quality}
+    self.committed=#self.work.units==self.work.total
+    return true
+   end
+   return job
+  end
+  local started=SM_MP_command(p,'clinic',{key='culture',item=item:getID()})
+  assert(started.ok and started.automatic and payments==0)
+  assert(not SM_MP_command(p,'finish',{token=started.token}).ok)
+  SM_MP_CLOCK=SM_MP_CLOCK+2000;N.sessions[started.token].heartbeat=SM_MP_CLOCK/1000
+  local step=SM_MP_command(p,'heartbeat',{token=started.token},'automatic-lab-once')
+  assert(step.ok and step.autoCompleted==1 and payments==1 and step.target==85021)
+  assert(N.locks['i:85021']==started.token and not N.locks['i:85020'])
+  local replay=SM_MP_command(p,'heartbeat',{token=started.token},'automatic-lab-once')
+  assert(replay.ok and replay.autoCompleted==1 and payments==1)
+  SM_MP_CLOCK=SM_MP_CLOCK+3100;N.sessions[started.token].heartbeat=SM_MP_CLOCK/1000
+  local done=SM_MP_command(p,'heartbeat',{token=started.token})
+  assert(done.ok and done.committed and done.autoCompleted==3 and payments==1 and not N.locks['i:85021'])
+ end)
+ C.check,C.begin,C.duration=check,begin,duration;SM_MP_CLOCK=oldClock
+ assert(ok,tostring(err))
+end)
+test('procedures are server-scheduled and a client cannot finish them early',function()
+ local p=SM_MP_player(1812,'automatic-authority');SM_MP_command(p,'hello')
  local s=M.state(p);local injury=M.add(s,'deep',2,1,M.now());s.examined[injury.id]=M.now()
  for i,kind in ipairs({'Base.Scalpel','Base.SutureNeedleHolder','Base.SutureNeedle'}) do
-  local itemType=kind;local it=SM_MP_item(p,84000+i);it.getFullType=function() return itemType end
+  local itemType=kind;local it=SM_MP_item(p,85100+i);it.getFullType=function() return itemType end
  end
- local args={patient=p.id,injury=injury.id,key='repair',careful=true}
- local first=SM_MP_command(p,'begin',args);assert(first.ok and first.work.kind=='control')
- SM_MP_CLOCK=SM_MP_CLOCK+1000;N.sessions[first.token].heartbeat=SM_MP_CLOCK/1000
- assert(SM_MP_command(p,'checkpoint',{token=first.token,step=1,score=.8}).ok)
- assert(SM_MP_command(p,'cancel',{token=first.token}).ok and injury.controlProgress>0)
- local resumed=SM_MP_command(p,'begin',args)
- assert(resumed.ok and resumed.work.kind=='control' and #resumed.work.units==1 and #p.list==2)
- SM_MP_CLOCK=SM_MP_CLOCK+1000;N.sessions[resumed.token].heartbeat=SM_MP_CLOCK/1000
- local nextStage=SM_MP_command(p,'checkpoint',{token=resumed.token,step=2,score=.8})
- assert(nextStage.ok and nextStage.work.kind=='repair' and injury.stages.control)
- assert(SM_MP_command(p,'cancel',{token=resumed.token}).ok)
- local again=SM_MP_command(p,'begin',args)
- assert(again.ok and again.work.kind=='repair' and #again.work.units==0 and #p.list==2)
- assert(SM_MP_command(p,'cancel',{token=again.token}).ok)
+ local started=SM_MP_command(p,'begin',{patient=p.id,injury=injury.id,key='repair'})
+ assert(started.ok and started.automatic)
+ assert(not SM_MP_command(p,'finish',{token=started.token}).ok)
+ assert(SM_MP_command(p,'cancel',{token=started.token}).ok and #p.list==3)
 end)
 test('burn debridement commits once on the server and cancellation saves no cut pieces',function()
  local p=SM_MP_player(1801,'burn-doctor');SM_MP_command(p,'hello')
@@ -72,45 +102,36 @@ test('burn debridement commits once on the server and cancellation saves no cut 
  local wipe=SM_MP_item(p,81002);wipe.getFullType=function() return 'Base.AlcoholWipes' end
  function wipe:UseAndSync() self.container:Remove(self) end
  local blade=SM_MP_item(p,81003);blade.getFullType=function() return 'Base.Scalpel' end
- local ok,err=pcall(function()
-  local first=SM_MP_command(p,'begin',{patient=p.id,injury=burn.id,key='debride',careful=true})
-  assert(first.ok and first.work.burnCut and first.work.total==1 and #first.work.units==0)
-  local revision=N.connections[p.id].revision
-  assert(SM_MP_command(p,'fault',{token=first.token,step=1,amount=.35}).ok)
-  assert(burn.bleed>0 and N.connections[p.id].revision>revision)
-  assert(SM_MP_command(p,'cancel',{token=first.token}).ok and burn.deadTissue==.5 and #p.list==3)
-  local second=SM_MP_command(p,'begin',{patient=p.id,injury=burn.id,key='debride',careful=true})
-  assert(second.ok and second.work.total==1 and #second.work.units==0)
-  SM_MP_CLOCK=SM_MP_CLOCK+1000
-  local args={token=second.token,step=1,score=.8}
-  local done=SM_MP_command(p,'checkpoint',args,'burn-checkpoint-once')
-  assert(done.ok and done.committed and burn.deadTissue==0)
-  assert(#p.list==1 and p.list[1]==blade)
-  assert(SM_MP_command(p,'checkpoint',args,'burn-checkpoint-once').ok and burn.deadTissue==0 and #p.list==1)
- end)
- assert(ok,tostring(err))
+ local first=SM_MP_command(p,'begin',{patient=p.id,injury=burn.id,key='debride'})
+ assert(first.ok and first.automatic and first.work.burnCut and first.work.total==1 and #first.work.units==0)
+ assert(SM_MP_command(p,'cancel',{token=first.token}).ok and burn.deadTissue==.5 and #p.list==3)
+ local second=SM_MP_command(p,'begin',{patient=p.id,injury=burn.id,key='debride'})
+ assert(second.ok and second.work.total==1 and #second.work.units==0)
+ SM_MP_CLOCK=SM_MP_CLOCK+math.ceil(second.duration*1000)+200
+ N.sessions[second.token].heartbeat=SM_MP_CLOCK/1000
+ local done=SM_MP_command(p,'heartbeat',{token=second.token},'burn-heartbeat-once')
+ assert(done.ok and done.committed and burn.deadTissue==0)
+ assert(#p.list==1 and p.list[1]==blade)
+ assert(SM_MP_command(p,'heartbeat',{token=second.token},'burn-heartbeat-once').ok and burn.deadTissue==0 and #p.list==1)
 end)
-test('regular wound debridement commits atomically and publishes cutting faults',function()
+test('regular wound debridement commits atomically on the server',function()
  local p=SM_MP_player(1802,'wound-doctor');SM_MP_command(p,'hello')
  local s=M.state(p);local injury=M.add(s,'deep',2,1,M.now());injury.deadTissue=.5;s.examined[injury.id]=M.now()
  local dressing=SM_MP_item(p,82001)
  local wipe=SM_MP_item(p,82002);wipe.getFullType=function() return 'Base.AlcoholWipes' end
  function wipe:UseAndSync() self.container:Remove(self) end
  local blade=SM_MP_item(p,82003);blade.getFullType=function() return 'Base.Scalpel' end
- local args={patient=p.id,injury=injury.id,key='debride',careful=true}
+ local args={patient=p.id,injury=injury.id,key='debride'}
  local first=SM_MP_command(p,'begin',args)
  assert(first.ok and first.work.tissueCut and first.work.total==1 and #first.work.units==0)
- local revision=N.connections[p.id].revision
- assert(SM_MP_command(p,'fault',{token=first.token,step=1,amount=.35}).ok)
- assert(injury.bleed>0 and N.connections[p.id].revision>revision)
  assert(SM_MP_command(p,'cancel',{token=first.token}).ok and injury.deadTissue==.5 and #p.list==3)
  local second=SM_MP_command(p,'begin',args)
  assert(second.ok and second.work.tissueCut and #second.work.units==0)
- SM_MP_CLOCK=SM_MP_CLOCK+1000
- local checkpoint={token=second.token,step=1,score=.8}
- local done=SM_MP_command(p,'checkpoint',checkpoint,'tissue-cut-once')
+ SM_MP_CLOCK=SM_MP_CLOCK+math.ceil(second.duration*1000)+200
+ N.sessions[second.token].heartbeat=SM_MP_CLOCK/1000
+ local done=SM_MP_command(p,'heartbeat',{token=second.token},'tissue-cut-once')
  assert(done.ok and done.committed and injury.deadTissue==0 and #p.list==1 and p.list[1]==blade)
- assert(SM_MP_command(p,'checkpoint',checkpoint,'tissue-cut-once').ok and #p.list==1)
+ assert(SM_MP_command(p,'heartbeat',{token=second.token},'tissue-cut-once').ok and #p.list==1)
 end)
 test('online players have independent runtime despite identical player numbers',function()
  assert(M.runtimeFor(doctor)~=M.runtimeFor(patient))
@@ -124,7 +145,7 @@ end)
 test('another doctor cannot treat a locked region',function()
  assert(not begin(second,'ordinary').ok)
  local another=M.add(state,'cut',0,1,M.now())
- assert(not begin(second,'ordinary',false,another.id).ok)
+ assert(not begin(second,'ordinary',another.id).ok)
 end)
 test('cannot finish a timed treatment early',function()
  assert(not SM_MP_command(doctor,'finish',{token=session.token}).ok)
@@ -234,24 +255,6 @@ test('distinct native injuries arriving out of order are both retained',function
  assert(SM_MP_command(patient,'injury',{part=4,sequence=3,snapshot=evidence}).ok)
  assert(#state.injuries==before+2 and N.connections[patient.id].saved.injurySeq==4)
 end)
-test('careful checkpoints are ordered and replay-safe',function()
- SM_MP_item(doctor,1004)
- local extraction=M.add(state,'deep',2,1,M.now());extraction.retained=true
- -- Extraction needs tweezers; focus the checkpoint protocol on examination
- -- without manufacturing supplies or replacing the treatment implementation.
- local check=M.T.check;M.T.check=function() return true,nil,{} end
- local commit=M.T.commitWork;local commits=0
- M.T.commitWork=function(_,_,_,_,work) commits=commits+1;work.units[#work.units+1]={quality=.7};return true end
- session=begin(doctor,'extract',true,extraction.id);assert(session.ok)
- assert(not SM_MP_command(doctor,'checkpoint',{token=session.token,step=2,score=.8}).ok)
- SM_MP_CLOCK=SM_MP_CLOCK+1000
- local first=SM_MP_command(doctor,'checkpoint',{token=session.token,step=1,score=.8},'checkpoint-once')
- assert(first.ok and commits==1)
- assert(SM_MP_command(doctor,'checkpoint',{token=session.token,step=1,score=.8},'checkpoint-once').ok and commits==1)
- assert(not SM_MP_command(doctor,'checkpoint',{token=session.token,step=1,score=.8}).ok and commits==1)
- SM_MP_command(doctor,'cancel',{token=session.token})
- M.T.check=check;M.T.commitWork=commit
-end)
 test('reconnect preserves state and stops offline advancement',function()
  local prior=N.connections[patient.id];local blood=state.blood
  N.connections[patient.id]=nil;SM_MP_CLOCK=SM_MP_CLOCK+100000
@@ -357,16 +360,11 @@ test('patient disconnect cancels treatment without spending doctor supplies',fun
  assert(not SM_MP_command(d,'finish',{token=job.token}).ok)
 end)
 
-test('tool contact is patient-specific and stable across an online-ID change',function()
- local a=SM_MP_player(903,'source-a');local b=SM_MP_player(904,'source-b');local sa,sb=M.state(a),M.state(b)
- local wa=M.add(sa,'deep',0,1,M.now());local wb=M.add(sb,'deep',0,1,M.now())
- local first,second=M.T.source(doctor,sa,wa),M.T.source(doctor,sb,wb);assert(first~=second)
+test('old instrument preparation never dirties packing',function()
  local tool=SM_MP_item(doctor,9002);function tool:getFullType() return 'Base.Tweezers' end
- M.S.prepare(tool,'sterilize');M.S.useTool(tool,first)
- local plan={{item=tool,consume=false,group='forceps'}}
- assert(M.T.materials(plan,first).clean==1 and M.T.materials(plan,second).clean==.2)
- local original=a.getOnlineID;a.getOnlineID=function() return 999 end
- assert(M.T.source(doctor,sa,wa)==first);a.getOnlineID=original
+ tool:getModData().SM_Preparation={state='used',clean=.2,sterile=false}
+ local cloth=SM_MP_item(doctor,9003);function cloth:getFullType() return 'Base.Bandage' end
+ assert(M.T.materials({{item=tool,group='forceps'},{item=cloth,group='dressing'}}).clean==1)
 end)
 
 local function transferFixture(id)
@@ -397,7 +395,7 @@ test('real shared transfer preserves each tool preparation state on the server',
  local p,root,container,item=transferFixture(905)
  local pack=item(9100,'SurvivorMedicine.MedicalPack');local inner=container(pack)
  function pack:getInventory() return inner end
- local tool=item(9101,'Base.Scalpel');local kept=item(9102,'Base.Tweezers')
+ local tool=item(9101,'Base.Bandage');local kept=item(9102,'Base.RippedSheets')
  for _,obj in ipairs({tool,kept}) do root:DoRemoveItem(obj);inner:AddItem(obj);M.S.prepare(obj,'sterilize') end
  local moved=ISTransferAction:transferItem(p,tool,inner,root,nil)
  assert(moved==tool and root:contains(tool) and not inner:contains(tool))
@@ -474,7 +472,7 @@ test('inventory snapshot remains unchanged by preferred supply planning and live
  assert(plan and snapshot[1]==first and snapshot[2]==preferred)
  p:getInventory():Remove(first);p:getInventory():Remove(preferred)
  local s=M.state(p);local injury=M.add(s,'cut',0,1,M.now())
- assert(not M.T.check(p,s,injury,'ordinary',false))
+ assert(not M.T.check(p,s,injury,'ordinary'))
 end)
 
 test('injury removal clears its examination while preserving other examinations',function()
@@ -511,8 +509,8 @@ test('real shared insertion preserves incoming and stored supply preparation',fu
  local p,root,container,item=transferFixture(915)
  local pack=item(9600,'SurvivorMedicine.MedicalPack');local inner=container(pack)
  function pack:getInventory() return inner end
- local kept=item(9601,'Base.Tweezers');root:DoRemoveItem(kept);inner:AddItem(kept);M.S.prepare(kept,'sterilize')
- local incoming=item(9602,'Base.Scalpel');M.S.prepare(incoming,'sterilize')
+ local kept=item(9601,'Base.Bandage');root:DoRemoveItem(kept);inner:AddItem(kept);M.S.prepare(kept,'sterilize')
+ local incoming=item(9602,'Base.RippedSheets');M.S.prepare(incoming,'sterilize')
  assert(ISTransferAction:transferItem(p,incoming,root,inner,nil)==incoming)
  assert(inner:contains(incoming))
  assert(M.S.condition(incoming).sterile and M.S.condition(kept).sterile)
@@ -580,24 +578,6 @@ test('Quick completion without its supplies returns a terminal failure and relea
  assert(not retry.ok and retry.reason=='unavailable' and wound.dressing.kind=='none')
 end)
 
-test('server rejects Quick requests for required minigames and accepts Careful treatment',function()
- local previous=SandboxVars;SandboxVars={SurvivorMedicine={RequireMinigames=true,Minigames=false}}
- local ok,err=pcall(function()
-  local d,p=SM_MP_player(940,'required-doctor'),SM_MP_player(941,'required-patient')
-  SM_MP_command(d,'hello');SM_MP_command(p,'hello')
-  local needle=SM_MP_item(d,10700);function needle:getFullType() return 'Base.SutureNeedle' end
-  local w=M.add(M.state(p),'cut',0,1,M.now())
-  local quick=SM_MP_command(d,'begin',{patient=p.id,injury=w.id,key='close',careful=false})
-  assert(not quick.ok and not w.stages.close)
-  local careful=SM_MP_command(d,'begin',{patient=p.id,injury=w.id,key='close',careful=true})
-  assert(careful.ok and careful.careful and careful.work and not w.stages.close)
-  assert(not SM_MP_command(d,'finish',{token=careful.token}).ok)
-  assert(SM_MP_command(d,'cancel',{token=careful.token}).ok)
-  assert(not SM_MP_command(d,'clinic',{key='test',item=10700,careful=false}).ok)
- end)
- SandboxVars=previous;assert(ok,tostring(err))
-end)
-
 test('server requires explicit dressing removal and rechecks access before paying for surgery',function()
  local d,p=SM_MP_player(8810,'access-doctor'),SM_MP_player(8811,'access-patient')
  SM_MP_command(d,'hello');SM_MP_command(p,'hello')
@@ -615,7 +595,7 @@ test('server requires explicit dressing removal and rechecks access before payin
  wound.dressing.kind='pressure'
  SM_MP_CLOCK=SM_MP_CLOCK+surgery.duration*1000+200
  N.sessions[surgery.token].heartbeat=SM_MP_CLOCK/1000
- assert(not SM_MP_command(d,'finish',{token=surgery.token}).ok)
+ assert(not SM_MP_command(d,'heartbeat',{token=surgery.token}).ok)
  assert(#d.list==1 and not wound.stages.close and wound.dressing.kind=='pressure' and not N.sessions[surgery.token])
 end)
 

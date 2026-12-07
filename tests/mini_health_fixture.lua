@@ -251,18 +251,17 @@ function SM_MINI_CHECKS()
         assert(SM_MINI_MENU==nil and panel.treatmentPressed==nil)
         end
     end)
-    test('mini treatment menu dispatches the same Quick action and includes Careful options',function()
+    test('mini treatment menu dispatches the same action as the Health panel',function()
         local p,w=player('cut');local panel=M.MiniHealth:new(p)
         panel:onRightMouseUp(center(panel,w.part))
         local sub=SM_MINI_MENU.options[1].subMenu
-        local direct,careful
+        local direct
         for _,o in ipairs(SM_MENU_LEAVES(sub)) do
-            if o.args[2]=='direct' and not o.args[3] then direct=o end
-            if o.args[3] then careful=o end
+            if o.args[2]=='direct' then direct=o end
         end
-        assert(direct and careful)
+        assert(direct)
         direct.callback(direct.target,unpack(direct.args))
-        assert(SM_UI_QUEUED.id==w.id and SM_UI_QUEUED.key=='direct' and not SM_UI_QUEUED.careful)
+        assert(SM_UI_QUEUED.id==w.id and SM_UI_QUEUED.key=='direct')
     end)
     test('mini panel lifecycle removes dead/disabled/old-character UI without duplicating instances',function()
         local p=player(); M.MiniHealth.instances={};M.enabled=true
@@ -340,10 +339,10 @@ function SM_MINI_SNAPSHOT(size,font,scenario)
     elseif scenario=='female' then
         function p:isFemale() return true end;panel:makeFigure()
     elseif scenario=='critical' then state.blood=19
-    elseif scenario=='careful' then
-        M.runtimeFor(p).action={key='explore',careful=true,work={units={{}},total=3},action={}}
+    elseif scenario=='procedure' then
+        M.runtimeFor(p).action={key='explore',automatic=true,work={units={{}},total=3},action={getJobDelta=function() return .33 end}}
     elseif scenario=='quick' then
-        M.runtimeFor(p).action={key='pressure',careful=false,action={getJobDelta=function() return .37 end}}
+        M.runtimeFor(p).action={key='pressure',action={getJobDelta=function() return .37 end}}
     elseif scenario=='saved' then
         local work=M.P.work(w,'close');work.units[1]={quality=.8}
     end

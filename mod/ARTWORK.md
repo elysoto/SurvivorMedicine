@@ -16,20 +16,20 @@ carton, syringe, cloth and book forms. Inventory icons match these forms.
 The Health panel and Mini Health reference native anatomical masks, outlines
 and wound overlays. The mod adds injury overlays and critical-state animation.
 
-`ProcedureWindow.lua` draws procedure instruments, targets, thread, supports,
-fluid and contamination feedback over textures in
-`42/media/textures/ProcedureScenes`. These are clinical illustrations rather
-than representations of the player's exact anatomy. Interactive drawing
-positions follow the same normalized coordinates as the scoring logic.
+`ProcedureWindow.lua` draws instruments, thread, supports and fluid over
+procedure textures. The optional animations are clinical illustrations rather
+than representations of the player's exact anatomy.
 Burn debridement uses paired damaged and cleaned illustrations in
-`42/media/textures/ProcedureBurn`, selected by body region. Cuttable regions
-and pointer targets share the geometry in `BurnCutting.lua`.
+`42/media/textures/ProcedureBurn`, selected by body region.
 Regular-wound debridement uses a mottled tissue texture clipped to its
 cuttable, irregular margins; removed fragments use the same texture in the tray.
 Irrigation, abscess drainage, debridement and suturing share the views in
 `42/media/textures/ProcedureBody`. Their aligned skin layers use the patient's
 vanilla skin selection, while drapes, hair and the background retain their
 original colors. Wound and treatment details are drawn above those layers.
+Fracture support uses generated regional X-ray illustrations and a padded
+rigid-splint illustration in `42/media/textures/ProcedureFracture`. Improvised
+wood supports are drawn separately to reflect the selected material.
 
 The Workshop media directory contains procedure animations, still previews,
 UI examples and item boards. `workshop-page/media-manifest.json` in the source

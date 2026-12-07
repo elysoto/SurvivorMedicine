@@ -47,10 +47,13 @@ run('SM_TEST_TRANSLATIONS='+ '{'+','.join('['+json.dumps(k)+']='+json.dumps(v,en
 run('SM_TEST_TRANSLATIONS["ContextMenu_Fitness"]="Fitness"','native Fitness caption fixture')
 run('SM_TEST_NATIVE_GETTEXT=getText; function getText(key,...) if SM_TEST_TRANSLATIONS[key] then local text=SM_TEST_TRANSLATIONS[key];local params={...};if #params==0 then return text end;for i,value in ipairs(params) do if string.find(text,"%%s") then text=string.gsub(text,"%%s",function() return tostring(value) end,1) else text=string.gsub(text,"%%"..i,function() return tostring(value) end) end end;return (string.gsub(text,"%%%%",function() return "%" end)) end return SM_TEST_NATIVE_GETTEXT(key,...) end', 'translation boundary')
 
-for name in ['Core','Therapeutics','Infections','Simulation','Procedures','BurnCutting','ProcedureLogic','WoundCare','Treatments','Medicines','Supplies','Laboratory','Crafting','ColdCare']:
+for name in ['Core','Therapeutics','Infections','Simulation','Procedures','ProcedurePlayback','BurnCutting','ProcedureLogic','WoundCare','Treatments','Medicines','Supplies','Laboratory','Crafting','ColdCare']:
     source=(MOD/f'42/media/lua/shared/SurvivorMedicine/{name}.lua').read_text(encoding='utf-8')
     source='\n'.join('local M=SurvivorMedicine' if line.startswith('local M=require ') else line for line in source.splitlines())
     run(source,name)
+
+run((ROOT/'tests/procedure_playback_checks.lua').read_text(encoding='utf-8'),'automatic procedure playback scheduling')
+checks.append({'name':'automatic procedure timeline and authority quality calculations','passed':True})
 
 nativeWounds=(MOD/'42/media/lua/shared/SurvivorMedicine/NativeWounds.lua').read_text(encoding='utf-8')
 run(nativeWounds.replace('local M=require "SurvivorMedicine/Engine"','local M=SurvivorMedicine'),'native wound projection')
@@ -210,8 +213,7 @@ test('automatic major surgery baseline uses the configured stage timings',functi
     local quick=0
     local w=M.add(state(),'gunshot',0,1,0)
     for _,k in ipairs(M.T.stages) do
-        quick=quick+M.T.duration(p,k,false,w,{})
-        assert(M.T.duration(p,k,true,w)==nil)
+        quick=quick+M.T.duration(p,k,w,{})
     end
     assert(math.abs(quick-32.5)<.0001)
 end)
@@ -288,7 +290,7 @@ test('adhesive bandages cover any external wound with weaker bleeding control',f
         local adhesive=M.bleedRate(w,false,s)
         w.dressing.kind='ordinary'
         assert(M.bleedRate(w,false,s)<=adhesive)
-        if kind=='gunshot' then assert(math.abs(adhesive-.725)<.000001) end
+        if kind=='gunshot' then assert(math.abs(adhesive-(.75*M.location(w.part)-.025))<.000001) end
     end
 end)
 
@@ -302,19 +304,18 @@ test('adhesive patches cannot substitute for bulk dressings',function()
     for _,entry in ipairs(plan) do assert(entry.item:getFullType()~='Base.Bandaid') end
 end)
 
-test('optional skill levels use the treating actor and apply to Quick and Careful work',function()
+test('optional skill levels use the treating actor',function()
     local old=SandboxVars
     SandboxVars={SurvivorMedicine={RequireFirstAid=true}}
     local p,c=clinicalFixture({'Base.Bandage','Base.RippedSheets','Base.Bandage','Base.Tweezers'})
     local s=state();local w=M.add(s,'gunshot',0,1,0)
     for _,key in ipairs({'adhesive','ordinary','pressure','direct','tourniquet','remove','release'}) do assert(M.T.skillAllowed(p,key)) end
     for key in pairs(M.T.skillOptions) do assert(not M.T.skillAllowed(p,key)) end
-    local ok,reason=M.T.check(p,s,w,'packing',false);assert(not ok and reason==getText('UI_SM_RequiresFirstAid',2))
-    assert(not M.T.check(p,s,w,'packing',true))
+    local ok,reason=M.T.check(p,s,w,'packing');assert(not ok and reason==getText('UI_SM_RequiresFirstAid',2))
     local plan=M.T.plan(p,'packing');assert(plan and not M.T.finish(p,s,w,'packing',1,plan))
     assert(c:getItems():size()==4)
     p.getPerkLevel=function() return 2 end
-    assert(M.T.check(p,s,w,'packing',false) and M.T.check(p,s,w,'packing',true))
+    assert(M.T.check(p,s,w,'packing'))
     assert(not M.T.skillAllowed(p,'debride'))
     SandboxVars.SurvivorMedicine.DebridementFirstAid=2;assert(M.T.skillAllowed(p,'debride'))
     SandboxVars.SurvivorMedicine.RequireFirstAid=false;p.getPerkLevel=function() return 0 end
@@ -327,12 +328,11 @@ test('walking policy distinguishes quick self-care, kneeling, packing and other 
     for _,key in ipairs({'direct','adhesive','ordinary','pressure','tourniquet','remove','release'}) do
         for part=0,16 do
             local w={part=part}
-            assert(M.canWalkTreatment(p,p,w,key,false)==(part<13),key..' part '..part)
-            assert(not M.canWalkTreatment(p,q,w,key,false))
-            assert(not M.canWalkTreatment(p,p,w,key,true))
+            assert(M.canWalkTreatment(p,p,w,key)==(part<13),key..' part '..part)
+            assert(not M.canWalkTreatment(p,q,w,key))
         end
     end
-    assert(not M.canWalkTreatment(p,p,{part=0},'packing',false))
+    assert(not M.canWalkTreatment(p,p,{part=0},'packing'))
 end)
 
 test('pressure dressing consumes two mixed supplies exactly once',function()
@@ -374,15 +374,9 @@ for i in range(1,result.len()+1):
     checks.append({'name':str(row.rawget('name')),'passed':bool(row.rawget('passed')),
         'error':str(row.rawget('error')) if row.rawget('error') is not None else None})
 
-run((ROOT/'tests/challenge_solver.lua').read_text(encoding='utf-8'),'procedure operator helpers')
-procedure_result=run((ROOT/'tests/procedure_checks.lua').read_text(encoding='utf-8'),'careful procedure regressions')[1]
+procedure_result=run((ROOT/'tests/procedure_checks.lua').read_text(encoding='utf-8'),'procedure regressions')[1]
 for i in range(1,procedure_result.len()+1):
     row=procedure_result.rawget(float(i))
-    checks.append({'name':str(row.rawget('name')),'passed':bool(row.rawget('passed')),
-        'error':str(row.rawget('error')) if row.rawget('error') is not None else None})
-challenge_result=run((ROOT/'tests/challenge_checks.lua').read_text(encoding='utf-8'),'challenge control regressions')[1]
-for i in range(1,challenge_result.len()+1):
-    row=challenge_result.rawget(float(i))
     checks.append({'name':str(row.rawget('name')),'passed':bool(row.rawget('passed')),
         'error':str(row.rawget('error')) if row.rawget('error') is not None else None})
 procedure_saved=Manager.env.rawget('SM_PROCEDURE_SAVE')
@@ -393,11 +387,10 @@ procedure_restored.load(procedure_buffer,J('zombie.iso.IsoWorld').getWorldVersio
 Manager.env.rawset('SM_PROCEDURE_RESTORED',procedure_restored)
 run('''local w=SM_PROCEDURE_RESTORED.injuries[1]; local p=w.procedures.close
 assert(#p.units==1 and p.paid.suture==1 and p.sutureMethod=='suture')
-assert(p.faults[1]==1 and w.treatmentPain>0 and w.trauma>0)
 assert(SurvivorMedicine.P.next(p)==2 and p.kind=='suture')
 assert(not w.stages.close)
 ''','native interrupted procedure reload')
-checks.append({'name':'native save/reload preserves unfinished work, material payments and mistakes','passed':True})
+checks.append({'name':'native save/reload preserves unfinished work and material payments','passed':True})
 
 saved=run('''local s={schema=2,blood=63,cells=52,last=900,nextId=2,sepsis=.2,
     injuries={},ownedPain={[0]=22},ownedStiffness={[11]=9},examined={[1]=900}}
@@ -592,9 +585,6 @@ checks.extend(verify_pressure_handoff(J,Manager,run,ROOT,MOD))
 from access_preparation_checks import verify as verify_access_preparation
 checks.extend(verify_access_preparation(J,Manager,run,ROOT,MOD))
 
-run((ROOT/'tests/challenge_solver.lua').read_text(encoding='utf-8'),'procedure operator helpers')
-run((ROOT/'tests/irrigation_checks.lua').read_text(encoding='utf-8'),'irrigation control regressions')
-checks.append({'name':'irrigation permits free targeting and stationary rinsing with skill-scaled pressure','passed':True})
 
 from dressing_material_checks import verify as verify_dressing_materials
 checks.extend(verify_dressing_materials(J,Manager,run,ROOT,MOD))

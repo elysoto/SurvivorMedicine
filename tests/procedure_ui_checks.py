@@ -1,4 +1,4 @@
-"""Exercise shipping input/action/UI Lua; capture original draw calls for QA."""
+"""Exercise shipping action/UI Lua; capture original draw calls for QA."""
 from config import CACHE, game_dir, workshop_dir, atlas_metadata
 import json
 
@@ -19,6 +19,87 @@ def verify(run, root, mod):
     run('SM_UI_OLD_XP=addXp; addXp=function() end; SurvivorMedicine.enabled=true','detach XP side effects')
     rows=run('return SM_UI_CHECKS()','shipping action and UI regression checks')[1]
     checks=[]
+    run('''
+        local M=SurvivorMedicine;local clock=SM_UI_MS
+        local ok,err=pcall(function()
+            local player,w=SM_UI_PLAYER('cut');w.stages.control=true;w.stages.repair=true;w.stages.explore=true
+            local action=SM_UI_ACTION(player,w,'close')
+            assert(action.automatic and action.game and action.autoPlan.total>0,'automatic action did not start')
+            local game=action.game;game:update();game.field:prerender()
+            game:close();assert(not action.cancelled and not action.finished and action.game==nil,'closing interrupted the action')
+            SM_UI_MS=SM_UI_MS+math.ceil(action.autoDuration*1000)+100;action:update()
+            assert(action.committed and w.stages.close and action.finished,'closed illustration did not finish treatment')
+        end)
+        SM_UI_MS=clock
+        assert(ok,tostring(err))
+    ''','automatic visual close preserves timed treatment')
+    checks.append({'name':'automatic illustration closes independently of paid treatment','passed':True})
+    run('''
+        local M=SurvivorMedicine;local clock=SM_UI_MS
+        local option=M.Audio.options:getOption('procedureDisplay');local value=option:getValue()
+        local ok,err=pcall(function()
+            option:setValue(false)
+            local p,w=SM_UI_PLAYER('cut');w.stages.control=true;w.stages.repair=true;w.stages.explore=true
+            local action=SM_UI_ACTION(p,w,'close');assert(action.automatic and not action.game)
+            SM_UI_MS=SM_UI_MS+math.ceil(action.autoDuration*1000)+100;action:update()
+            assert(action.committed and w.stages.close)
+            option:setValue(true)
+            local p2,w2=SM_UI_PLAYER('cut');w2.stages.control=true;w2.stages.repair=true;w2.stages.explore=true
+            local cancelled=SM_UI_ACTION(p2,w2,'close');local button=cancelled.game.cancelTreatment
+            button.callback(button.target);assert(cancelled.cancelled and not w2.stages.close)
+        end)
+        option:setValue(value);SM_UI_MS=clock
+        assert(ok,tostring(err))
+    ''','automatic illustration setting and explicit cancellation')
+    checks.append({'name':'illustrations are optional and their cancel button interrupts treatment','passed':True})
+    run('''
+        local M=SurvivorMedicine;local clock=SM_UI_MS
+        local ok,err=pcall(function()
+            for _,case in ipairs({{'close','cut'},{'extract','gunshot'},{'control','gunshot'},
+                {'debride','burn'},{'debride','necrosis'},{'repair','gunshot'},
+                {'reduce','dislocation'},{'support','fracture'},{'clean','deep'},{'drain','deep'}}) do
+                SM_UI_SNAPSHOT(case[1],case[2],16,1280,720)
+                local action=SM_UI_ACTIVE;assert(action.automatic and action.game,case[1]..' failed to start')
+                SM_UI_MS=SM_UI_MS+math.floor(action.autoDuration*500)
+                action:update();assert(not action.cancelled,case[1]..' cancelled during playback')
+                if case[1]=='close' then for i=1,#action.work.units do assert(action.game.sutureClosure[i]==1) end end
+                action.game:update();SM_UI_COMMANDS={};action.game:prerender();action.game.field:prerender();action.game.stats:prerender()
+                SM_UI_MS=SM_UI_MS+math.ceil(action.autoDuration*500)+100
+                action:update();assert(action.committed and action.finished,case[1]..' did not finish')
+            end
+        end)
+        SM_UI_MS=clock
+        assert(ok,tostring(err))
+    ''','automatic medical procedure rendering')
+    checks.append({'name':'all automatic medical illustrations render during timed care','passed':True})
+    run('''
+        local M=SurvivorMedicine
+        local ok,err=pcall(function()
+            for _,case in ipairs({{0,'hand'},{2,'forearm'},{4,'upperarm'},{11,'thigh'},{13,'lowerleg'},{15,'foot'}}) do
+                local p,w=SM_UI_PLAYER('fracture');w.part=case[1]
+                local a=SM_UI_ACTION(p,w,'support');assert(a.game,case[2]..' missing window')
+                a.autoProgress=.8;a.autoCompleted=3;a.game.logic.unit=4
+                a.game:update();SM_UI_COMMANDS={};a.game.field:prerender()
+                local anatomy,splint=false,false
+                for _,command in ipairs(SM_UI_COMMANDS) do
+                    if command.source=='media/textures/ProcedureFracture/xray_'..case[2]..'.png' then anatomy=true end
+                    if command.source=='media/textures/ProcedureFracture/padded_rigid_splint.png' then splint=true end
+                end
+                assert(anatomy and splint,'missing anatomy or padded splint for '..case[2]);a:forceStop()
+            end
+            local p,w=SM_UI_PLAYER('fracture','Base.Plank')
+            local a=SM_UI_ACTION(p,w,'support');a.autoProgress=.95;a.autoCompleted=3;a.game.logic.unit=4
+            a.game:update();SM_UI_COMMANDS={};a.game.field:prerender()
+            local usedSplint,wood=false,false
+            for _,command in ipairs(SM_UI_COMMANDS) do
+                if command.source=='media/textures/ProcedureFracture/padded_rigid_splint.png' then usedSplint=true end
+                if command.kind=='line' and command.r==.47 and command.g==.33 then wood=true end
+            end
+            assert(not usedSplint and wood,'a plank should use its own improvised support');a:forceStop()
+        end)
+        assert(ok,tostring(err))
+    ''','regional fracture illustrations')
+    checks.append({'name':'automatic fracture support uses regional anatomy and padded rigid support','passed':True})
     # Exercise the actual B42 Lua line wrapper against a Java-call spy. The
     # detached drawing adapter used to hide drawLine2's raw-screen behavior.
     native_ui=(game_dir()/'media/lua/client/ISUI/ISUIElement.lua').read_text(encoding='utf-8-sig')
@@ -28,7 +109,7 @@ def verify(run, root, mod):
     run('\n'.join(line for line in getter.splitlines() if not line.startswith('require ')),'native texture getter for line bridge')
     run('SM_NATIVE_LINE_API={}\n'+native_ui[begin:end].replace('ISUIElement:drawLine','SM_NATIVE_LINE_API:drawLine'),'native panel-relative line API')
     run("""
-        local M=SurvivorMedicine;local p,w=SM_UI_PLAYER('gunshot');local a=SM_UI_ACTION(p,w,'extract',true)
+        local M=SurvivorMedicine;local p,w=SM_UI_PLAYER('gunshot');local a=SM_UI_ACTION(p,w,'extract')
         local field=a.game.field;local logic=a.game.logic;local calls=0
         field.drawLine=SM_NATIVE_LINE_API.drawLine
         field.drawLine2=function() error('raw screen-coordinate line drawing is unsafe inside the field') end
@@ -36,32 +117,27 @@ def verify(run, root, mod):
             assert(texture==nil and width==1 and x==x and y==y and x2==x2 and y2==y2)
             assert(alpha>0 and alpha<=1);calls=calls+1
         end}
-        field:extraction(logic);assert(calls>100,'route and alignment guides must reach native DrawLine')
+        field:extraction(logic);assert(calls>100,'the cutaway must reach native DrawLine')
         calls=0;field:extractionTool(logic);assert(calls>100,'tweezers must reach native DrawLine')
         a.plan={{group='forceps',item={getFullType=function() return 'Base.SutureNeedleHolder' end}}}
         calls=0;field:extractionTool(logic);assert(calls>20,'forceps must reach native DrawLine')
         assert(getText('UI_SM_158',4)=='First Aid: 4')
         assert(getText('UI_SM_317',73)=='Preparation: 73%')
         assert(getText('UI_SM_251',2,'Bandage')=='Need 2 x Bandage')
-        logic.phase='withdraw';logic.held=true
-        local heading=logic.gripAngle;assert(not field:onMouseWheel(1));assert(logic.gripAngle==heading)
-        local px,py=logic.fragment.x*field.width,logic.fragment.y*field.height
-        assert(not field:onRightMouseDown(px+40,py),'extraction no longer uses right-drag rotation')
         a:forceStop()
-    """,'extraction tools and guides use the native offset-aware drawing bridge; header placeholders receive their arguments')
-    checks.append({'name':'extraction tools and guides reach native DrawLine instead of raw-screen drawLine2; header formatting uses supplied arguments','passed':True})
+    """,'extraction tools use the native offset-aware drawing bridge; header placeholders receive their arguments')
+    checks.append({'name':'extraction tools reach native DrawLine instead of raw-screen drawLine2; header formatting uses supplied arguments','passed':True})
     run("""
         for _,case in ipairs({{'close','cut'},{'extract','gunshot'},{'control','gunshot'},
             {'debride','necrosis'},{'repair','gunshot'},{'reduce','dislocation'},{'support','fracture'},
             {'clean','deep'},{'drain','deep'}}) do
             SM_UI_SNAPSHOT(case[1],case[2],16,1280,720)
             local a=SM_UI_ACTIVE;local g=a.game
-            g.logic.done=true;g.logic.points={};g.qualityFinish=2
-            g.sutureFinish=nil;g.reductionFinish=nil;g.field:prerender()
+            g.logic.done=true;g.logic.points={};g.field:prerender()
             a:forceStop()
         end
-    """,'completed medical procedures render result feedback without cleared targets')
-    checks.append({'name':'completed procedure feedback never dereferences cleared active targets','passed':True})
+    """,'completed medical procedures render without cleared targets')
+    checks.append({'name':'completed procedures never dereference cleared active targets','passed':True})
     pack_rows=run((root/'tests/pack_handling_checks.lua').read_text(encoding='utf-8'),'pack transfer and return regressions')[1]
     for i in range(1,pack_rows.len()+1):
         row=pack_rows.rawget(float(i))
@@ -89,19 +165,16 @@ def verify(run, root, mod):
             output=plain(snapshot); output.update(procedure=key,font_size=font)
             snapshots.append(output)
     progress=[(key,kind,'last') for key,kind in choices]
+    progress.extend([(key,kind,'midway') for key,kind in choices])
     progress.extend([(key,kind,'straight-needle') for key,kind in [('close','cut'),('repair','gunshot')]])
-    progress.extend([('reduce','dislocation',phase) for phase in ['alignment','moving','seating','seated']])
     progress.extend([('reduce','dislocation','joint-'+joint) for joint in ['shoulder','hip','elbow','knee','wrist','ankle']])
-    progress.extend([('extract','gunshot','glass'),('extract','gunshot','active'),('clean','deep','active'),('close','cut','variant')])
-    progress.extend([('extract','gunshot',phase) for phase in ['glass-turn','glass-last','bullet-short','bullet-long','forged-forceps','needle-holder']])
-    progress.extend([('close','cut','active'),('repair','gunshot','secure')])
-    progress.extend([('extract','gunshot',phase) for phase in ['amber','red-dim','red-bright','glass-red']])
-    progress.extend([('debride','necrosis',phase) for phase in ['lift','carrying','infected','inflamed']])
+    progress.extend([('extract','gunshot','glass'),('close','cut','variant')])
+    progress.extend([('extract','gunshot',phase) for phase in ['glass-last','bullet-short','bullet-long','forged-forceps','needle-holder']])
+    progress.extend([('debride','necrosis',phase) for phase in ['infected','inflamed']])
     progress.extend([('debride','burn','part-'+str(part)) for part in [0,2,4,6,7,8,9,11,13,15]])
     progress.extend([('debride','burn','burn-'+phase) for phase in ['partial','finished']])
     progress.extend([('close','cut','shape-'+profile) for profile in ['linear','curved','ragged']])
     progress.extend([('close','gunshot','shape-puncture'),('close','bite','shape-bite'),('clean','bite','shape-bite'),('debride','bite','shape-bite')])
-    progress.extend([('close','cut',phase) for phase in ['suture-tightening','suture-pull','suture-knot','suture-transfer']])
     for key,kind,phase in progress:
         snapshot=run(f"return SM_UI_SNAPSHOT('{key}','{kind}',22,1280,800,'{phase}')",'render '+key+' '+phase)[1]
         output=plain(snapshot); output.update(procedure=key+'-'+phase,font_size=22)
@@ -122,15 +195,6 @@ def verify(run, root, mod):
             assert sources[0].endswith('_fixed_tissue.png') and sources[1].endswith('_moving_tissue.png')
             assert sources[2].endswith('_fixed.png') and sources[3].endswith('_moving.png') and sources[4].endswith('_front.png')
     checks.append({'name':'joint muscle and capsule layers remain behind both articulating bones','passed':True})
-    for scene in snapshots:
-        if scene['procedure'].startswith('support'):
-            commands=[c for _,c in sorted(scene['commands'].items(),key=lambda item:float(item[0]))]
-            sources=[c['source'] for c in commands if c.get('kind')=='image' and 'ProcedureFracture/' in c.get('source','')]
-            assert len(sources) in (5,6)
-            if len(sources)==6: assert sources[2].endswith('_upper.png')
-            assert [source.rsplit('_',1)[-1] for source in sources[-3:]]==['splint.png','upper.png','lower.png']
-            assert sources[0].endswith('_upper_tissue.png') and sources[1].endswith('_lower_tissue.png')
-    checks.append({'name':'fracture shows matching fragments, support and a translucent placement target','passed':True})
     (CACHE/'procedure-ui-drawcalls.json').write_text(json.dumps(snapshots,indent=2),encoding='utf-8')
     import sys
     from PIL import Image,ImageDraw,ImageChops,ImageStat,ImageFilter

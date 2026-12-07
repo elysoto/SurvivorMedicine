@@ -2,8 +2,8 @@
 [b]Ten scratches shouldn't kill you in minutes.[/b]
 Survivor Medicine reduces ongoing vanilla wound damage and adds blood loss, infection and recovery. Hits still hurt.
 
-[b]Quick treatment and optional Careful minigames to improve your chances.[/b]
-Quick care is automatic and speeds up with First Aid. Careful minigames can improve quality.
+[b]Animated illustrations of treatments.[/b]
+First Aid and preparation affect treatment quality and speed. Close an illustration without interrupting care.
 
 [h2]Familiar Health controls[/h2]
 Colored injuries, emergency buttons and expandable details augment Health. Right-click to treat.
@@ -24,16 +24,16 @@ At default settings; recovery rates assume bleeding has stopped.
 
 [h2]Wounds and treatment[/h2]
 Repeated wounds of one type worsen the injury; different types share one regional dressing. Deep limb injuries impair use.
-Clean/disinfect wounds, remove fragments, drain abscesses, remove dead tissue and repair deeper damage before closing the skin.
+Clean wounds, remove fragments, drain abscesses and repair deeper damage. Emergency stitches can slow bleeding before repair.
 [img]{{media:treatment-menus.png}}[/img]
 
 [h2]Field Medical Pack[/h2]
 [list]
 [*]Capacity 4, weight 0.1, 90% weight reduction.
-[*][b]25% faster Quick care[/b] with all supplies in one carried pack.
+[*][b]25% faster treatment[/b] with all supplies in one carried pack.
 [*]Nested packs are taken out and returned; partly used supplies stay inside.
 [*]Find with First Aid Kits or craft with a clean ripped sheet, four leather strips, three thread uses, a needle and scissors. Requires Tailoring 1.
-[*]No bonus to Careful care, examination, pressure or removal.
+[*]No bonus to examination, pressure or removal.
 [/list]
 
 [h2]Field supplies and friends[/h2]
@@ -94,6 +94,6 @@ They Knew handles Knox separately. Pulse/Indicator read native injuries. TOC+/ba
 [*]Immersive Medicine[/list]
 
 [h2]Options and languages[/h2]
-Sandbox: bleeding, recovery, infection, timing, skill requirements, minigames and Mini Health. Careful minigames can be required where available. Sounds: Options > Survivor Medicine. English, Russian, Simplified Chinese, Korean, Japanese and Spanish.
+Sandbox: bleeding, recovery, infection, timing, skill requirements and Mini Health. Illustrations and sounds: Options > Survivor Medicine. English, Russian, Simplified Chinese, Korean, Japanese and Spanish.
 [b]Single-player and multiplayer.[/b] Back up saves; restart after updates; enable one copy.
 Mod ID: SurvivorMedicine

@@ -1,5 +1,5 @@
 local M=require "SurvivorMedicine/ClinicCore"
-local N={module="SurvivorMedicine",version=5}
+local N={module="SurvivorMedicine",version=7}
 M.Net=N
 function N.number(value,low,high)
     return type(value)=="number" and value==value and value>=low and value<=high

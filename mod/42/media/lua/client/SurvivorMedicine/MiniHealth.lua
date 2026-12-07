@@ -200,7 +200,7 @@ function Mini:openTreatmentMenu(x,y)
                 option.iconTexture=getTexture(M.catalog[w.kind].internal and not known and M.P.actionIcons.examine or M.P.injuryIcons[w.kind])
                 local sub=ISContextMenu:getNew(context); context:addSubMenu(option,sub)
                 if M.catalog[w.kind].internal and not known then
-                    sub:addOption(getText("UI_SM_135"),self.character,M.queue,w.id,"examine",false).iconTexture=getTexture(M.P.actionIcons.examine)
+                    sub:addOption(getText("UI_SM_135"),self.character,M.queue,w.id,"examine").iconTexture=getTexture(M.P.actionIcons.examine)
                 else M.addTreatmentMenus(sub,self.character,w) end
             end
         end

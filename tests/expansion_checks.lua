@@ -137,54 +137,21 @@ test('dirty item IDs and prepared cleanliness work independently of translated l
     getText=original;assert(ok,err)
 end)
 
-test('used instruments must be cleaned before disinfection or sterilization',function()
-    local tool=item('Base.Scalpel'); M.S.useTool(tool)
-    assert(not M.S.prepare(tool,'sterilize') and not M.S.prepare(tool,'disinfect'))
-    assert(M.S.prepare(tool,'wash') and M.S.prepare(tool,'disinfect') and M.S.prepare(tool,'sterilize'))
-    assert(M.S.condition(tool).sterile)
-    M.S.useTool(tool); assert(not M.S.condition(tool).sterile)
+test('instruments do not need preparation',function()
+    local tool=item('Base.Scalpel')
+    assert(not M.S.preparable(tool) and not M.S.prepare(tool,'wash'))
+    assert(M.T.materials({{item=tool,group='tool'}}).clean==1)
 end)
 
-local function work(kind) return {kind=kind,profile="ragged",total=3,seed=83,units={},faults={},paid={},attempts=0,clean=1,sterile=false} end
-local function move(l,a,b)
-    for i=1,40 do l:move(a.x+(b.x-a.x)*i/40,a.y+(b.y-a.y)*i/40) end
-end
-test('drainage requires guided input for every saved step',function()
-    local w=work('drain')
-    local l=M.P.Logic.new(w,{tolerance=.05,wobble=0},function(q) w.units[#w.units+1]={quality=q};return true end,function() end)
-    for unit=1,3 do SM_CHALLENGE.drain(l);assert(#w.units==unit,'drainage failed to advance at '..unit) end
-    assert(#w.units==3)
-end)
-
-test('batch assay requires reference matching, not just clicking or waiting',function()
-    local w=work('test'); local faults=0
-    local l=M.P.Logic.new(w,{tolerance=.05,wobble=0},function(q) w.units[#w.units+1]={quality=q}; return true end,function() faults=faults+1 end)
-    l:press(.5,.5); l:update(20); assert(#w.units==0)
-    l:press(.18+.64*.1,.86);l:move(.18+.64*.9,.86);SM_CHALLENGE.wait(l,.65)
-    l:release(.18+.64*.9,.86);assert(#w.units==0 and faults>0)
-    for unit=1,3 do SM_CHALLENGE.tension(l);assert(#w.units==unit,'assay failed to advance at '..unit) end
-    assert(#w.units==3)
-end)
 test('an observer cannot grant treatment when another handler consumes nothing',function()
     local p=medicinePlayer(); local item={getFullType=function() return 'Base.Antibiotics' end,getReduceInfectionPower=function() return 0 end}
     M.observeMedicine(p,item,1,function() return true end,function() return false end)
     assert(#M.state(p).doses==0)
 end)
-test('the same wound does not repeatedly contaminate its own instruments',function()
-    local tool=item('Base.Scalpel')
-    M.S.prepare(tool,'sterilize'); M.S.useTool(tool,42)
-    local c=M.S.condition(tool); assert(c.state=='used' and c.source==42 and c.contactClean==1)
-    M.S.useTool(tool,42); assert(M.S.condition(tool).contactClean==1)
-    M.S.useTool(tool,43); assert(M.S.condition(tool).contactClean==.2)
-end)
+
 SM_EXPANSION_SAVE={schema=2,doses={{start=100,expires=820,strength=.1,source='Base.Marigold'}},
     learnedMedicines={['Example.Medicine']=40},batch=M.Lab.newBatch(100,.8),
     preparation={state='used',source=42,contactClean=1}}
 SM_EXPANSION_SAVE.batch.work.culture=M.Lab.work(SM_EXPANSION_SAVE.batch,'culture')
 SM_EXPANSION_SAVE.batch.work.culture.units={{quality=.8}}
-test('colony selection penalizes contaminated colonies and cannot reroll sample suitability',function()
-    local w=work('isolate');w.colonyLayout=M.P.newColonyLayout(83); local faults=0
-    local l=M.P.Logic.new(w,{tolerance=.05,wobble=0,skill=4,preparation=.8},function() return true end,function() faults=faults+1 end)
-    local p=l.objects[1]; l:press(p.x,p.y); assert(faults>0 and #w.units==0)
-end)
 return results

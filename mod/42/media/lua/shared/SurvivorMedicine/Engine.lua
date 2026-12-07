@@ -222,6 +222,7 @@ function M.importSnapshot(player,state,index,s,now,daysPerUnit,options)
             if M.catalog[actual].open and (not dressingTarget or w.bleed>dressingTarget.bleed) then dressingTarget=w end
             if options and options.initial and s.bleeding<=0 then w.clot=1 end
             if (kind=="deep" or kind=="cut") and s.stitch>0 and not stitchImported then
+                if M.catalog[w.kind].major and not w.stages.repair then w.emergencyCap=M.emergencyClosureCap(w);w.deepClot=0;w.emergencyClosed=true end
                 w.stages.close=true;stitchImported=true
             end
             -- Native has independent bullet and glass flags but only one
@@ -276,10 +277,12 @@ function M.importSnapshot(player,state,index,s,now,daysPerUnit,options)
                 and (not stitchable or w.bleed>stitchable.bleed) then stitchable=w end
         end
         if stitchable then
-            -- Native closure replaces unfinished careful work; consumed supplies
+            -- Native closure replaces unfinished procedure work; consumed supplies
             -- remain spent, but the obsolete partial procedure cannot resume.
             if stitchable.procedures then stitchable.procedures.close=nil end
-            stitchable.stages.close=true;stitchable.reopened=false;stitchable.cavityOpen=nil;stitchable.cavityClean=nil
+            if M.catalog[stitchable.kind].major and not stitchable.stages.repair then stitchable.emergencyCap=M.emergencyClosureCap(stitchable);stitchable.deepClot=0;stitchable.emergencyClosed=true end
+            stitchable.stages.close=true
+            stitchable.reopened=false;stitchable.cavityOpen=nil;stitchable.cavityClean=nil
         end
     end
     -- Do not copy an existing region's native dressing onto a new wound.

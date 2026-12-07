@@ -125,15 +125,12 @@ def verify(J,Manager,run,root,mod):
         assert(types['Base.BandageDirty']==1)
         assert(M.tourniquet(s,a))
     """)
-    check('native stitches respect repair prerequisites and consume the selected suture once',"""
+    check('native emergency stitches leave deep bleeding and consume the selected suture once',"""
         local M=SurvivorMedicine;local p,c,list,s=SM_NT_fixture()
         local w=M.add(s,'deep',13,1,0);local needle=c:AddItem('Base.SutureNeedle')
-        local blocked=ISStitch:new(p,p,needle,SM_N_PART,true)
-        assert(not blocked:isValid() and not blocked:complete() and #list==1 and not w.stages.close)
-        w.stages.repair=true
         local action=ISStitch:new(p,p,needle,SM_N_PART,true)
-        assert(action:isValid() and action.maxTime==M.T.duration(p,'close',false,w)*48)
-        assert(action:complete() and w.stages.close and #list==0)
+        assert(action:isValid() and action.maxTime==M.T.duration(p,'close',w)*48)
+        assert(action:complete() and w.stages.close and w.emergencyClosed and #list==0)
         assert(action:complete() and #list==0)
         assert(M.Native.read(SM_N_PART,'getStitchTime')==0 and SM_N_PART:stitched())
     """)
@@ -155,7 +152,7 @@ def verify(J,Manager,run,root,mod):
         local w=M.add(s,'fracture',13,1,0)
         local wood=c:AddItem('Base.Plank');local rag=c:AddItem('Base.RippedSheets')
         local apply=ISSplint:new(p,p,rag,wood,SM_N_PART,true)
-        assert(apply.maxTime==M.T.duration(p,'support',false,w)*48 and apply:complete())
+        assert(apply.maxTime==M.T.duration(p,'support',w)*48 and apply:complete())
         assert(#list==0 and w.supported and w.supportType=='Base.Plank')
         local remove=ISSplint:new(p,p,nil,nil,SM_N_PART,false)
         assert(remove:complete() and not w.supported and #list==2)
@@ -322,12 +319,12 @@ def verify(J,Manager,run,root,mod):
         M.infectionStep(a,1,0,now+1,1);M.infectionStep(b,1,0,now+1,1)
         assert(math.abs(a.infection-b.infection)<.000001)
     """)
-    check('native Quick closure and splinting reuse paid Careful checkpoints',"""
+    check('native Quick closure and splinting reuse paid procedure milestones',"""
         local M=SurvivorMedicine;local p,c,list,s=SM_NT_fixture()
         local w=M.add(s,'deep',13,1,0);w.stages.repair=true
         local used=c:AddItem('Base.SutureNeedle');c:Remove(used)
         local work=M.P.work(w,'close');work.sutureMethod='suture';work.paid.suture=1
-        work.units[1]={quality=.8,mode='careful'}
+        work.units[1]={quality=.8}
         local action=ISStitch:new(p,p,used,SM_N_PART,true)
         assert(action:isValid() and action:complete() and #list==0 and w.stages.close)
         assert(#work.units==work.total)
@@ -335,26 +332,19 @@ def verify(J,Manager,run,root,mod):
         local splint=c:AddItem('Base.Splint');c:Remove(splint)
         local alignment=M.P.work(f,'support');alignment.supportType='Base.Splint'
         alignment.paid.support=1;alignment.paid.dressing=2
-        alignment.units[1]={quality=.8,mode='careful'}
+        alignment.units[1]={quality=.8}
         local support=ISSplint:new(p,p,nil,splint,SM_N_PART,true)
         assert(support:complete() and f.supported and f.supportType=='Base.Splint' and #list==0)
         assert(#alignment.units==alignment.total)
         assert(ISSplint:new(p,p,nil,nil,SM_N_PART,false):complete() and #list==1)
     """)
-    check('native dry burn cleaning stays distinct from Careful irrigation when minigames are forced',"""
+    check('native dry burn cleaning stays distinct from irrigation',"""
         local M=SurvivorMedicine;local p,c,list,s=SM_NT_fixture()
-        local previous=SandboxVars;SandboxVars={SurvivorMedicine={RequireMinigames=true}}
         local burn=M.add(s,'burn',13,1,0);burn.contamination=.5
         local bandage=c:AddItem('Base.Bandage')
-        local ok,err=pcall(function()
-            local action=ISCleanBurn:new(p,p,bandage,SM_N_PART)
-            assert(action:isValid() and action:complete() and bandage.uses==1)
-            assert(not burn.sterileUntil and not burn.procedures and burn.burnWashReference==40)
-            local cut=M.add(s,'cut',13,1,0);local suture=c:AddItem('Base.SutureNeedle')
-            local stitch=ISStitch:new(p,p,suture,SM_N_PART,true)
-            assert(not stitch:isValid() and not stitch:complete() and not cut.stages.close and #list==1)
-        end)
-        SandboxVars=previous;assert(ok,err)
+        local action=ISCleanBurn:new(p,p,bandage,SM_N_PART)
+        assert(action:isValid() and action:complete() and bandage.uses==1)
+        assert(not burn.sterileUntil and not burn.procedures and burn.burnWashReference==40)
     """)
     check('native mechanical burn cleaning neither discounts nor completes paid partial irrigation',"""
         local M=SurvivorMedicine;local p,c,list,s=SM_NT_fixture()
@@ -362,7 +352,7 @@ def verify(J,Manager,run,root,mod):
         local work=M.P.work(burn,'clean');work.units[1]={quality=.8};work.paid.fluid=1;work.paid.dressing=1
         local bandage=c:AddItem('Base.Bandage')
         local action=ISCleanBurn:new(p,p,bandage,SM_N_PART)
-        assert(action:getDuration()==M.T.duration(p,'clean',false,nil,{{item=bandage,consume=true,group='dressing'}})*48)
+        assert(action:getDuration()==M.T.duration(p,'clean',nil,{{item=bandage,consume=true,group='dressing'}})*48)
         assert(action:complete() and bandage.uses==1 and #list==0 and not burn.sterileUntil)
         assert(burn.procedures.clean==work and #work.units==1 and work.paid.fluid==1 and work.paid.dressing==1)
     """)
@@ -374,7 +364,7 @@ def verify(J,Manager,run,root,mod):
         isClient=function() return true end;isServer=function() return false end
         local ok,err=pcall(function()
             local action=ISApplyBandage:new(p,SM_N_PLAYER,bandage,SM_N_PART,true)
-            assert(action.smTreatmentId==wound.id and action:getDuration()==M.T.duration(p,'ordinary',false,wound)*48)
+            assert(action.smTreatmentId==wound.id and action:getDuration()==M.T.duration(p,'ordinary',wound)*48)
         end)
         isClient=client;isServer=server;M.Net=net;assert(ok,err)
         local npc={getX=function() return 0 end,getY=function() return 0 end,
@@ -419,7 +409,7 @@ def verify(J,Manager,run,root,mod):
             assert(not failed:complete() and not SM_N_PART:manipulatingUsername() and #list==1)
             allowed=true;SM_N_PART:setManipulatingUsername('NativeDoctor')
             local action=ISApplyBandage:new(p,SM_N_PLAYER,bandage,SM_N_PART,true)
-            assert(action:getDuration()==M.T.duration(p,'ordinary',false,wound)*48)
+            assert(action:getDuration()==M.T.duration(p,'ordinary',wound)*48)
             assert(action:complete() and action:complete() and removed==1 and #list==0 and wound.dressing.kind=='ordinary')
         end)
         SM_N_PART:setManipulatingUsername(nil)

@@ -71,7 +71,7 @@ T.defs={
     debride={label=getText("UI_SM_102"),seconds=65,tool="blade",materials={{"fluid",1},{"dressing",1}}},
     rework={label=getText("UI_SM_353"),seconds=20,tool="stitchCutter"},
     -- One reusable forceps holds each vessel until a ligature secures it.
-    -- Use the normal suturing supply plan for both automatic and careful care.
+    -- Use the normal suturing supply plan.
     control={label=getText("UI_SM_446"),fraction=.08,tool="clamp",suture=true,materials={{"dressing",2}}},
     explore={label=getText("UI_SM_447"),fraction=.2,tool="blade",secondTool="forceps",materials={{"fluid",1}}},
     -- Fractions divide the unmodified major-surgery baseline across stages.
@@ -183,8 +183,8 @@ function T.plan(player,key,work,preferred,items,material,wound)
     local used,plan={},extra
     for _,entry in ipairs(plan) do used[entry.item]=true end
     local paid=work and work.paid or {}
-    -- A finished vanilla splint already contains its bindings. Once a Careful
-    -- checkpoint has consumed one, resume that same supply plan without cloth.
+    -- A finished vanilla splint already contains its bindings. Once a procedure
+    -- milestone has consumed one, resume that same supply plan without cloth.
     if key=="support" and (not work or not work.supportType or work.supportType=="Base.Splint")
         and (not preferred or preferred:getFullType()=="Base.Splint") then
         if work and work.supportType=="Base.Splint" and (paid.support or 0)>0 then return plan end
@@ -224,7 +224,7 @@ function T.plan(player,key,work,preferred,items,material,wound)
         if not ok then
             -- A wash of clean water and soap is an alternative when no
             -- prepared irrigation or other fluid is available. Keep the
-            -- fluid group so Careful checkpoints share the existing receipt.
+            -- fluid group so procedure milestones share the existing receipt.
             if key=="clean" and need[1]=="fluid" then
                 local water,soap
                 for _,item in ipairs(items) do
@@ -272,8 +272,8 @@ function T.plan(player,key,work,preferred,items,material,wound)
     return plan
 end
 function T.consume(plan,source)
-    -- Validate the whole reservation before spending anything. Careful work
-    -- pays at completed checkpoints; Quick work pays at action completion.
+    -- Validate the whole reservation before spending anything. Procedure work
+    -- pays at completed milestones; Quick work pays at action completion.
     for _,entry in ipairs(plan) do
         local item=entry.item
         if not M.Care.entryValid(entry) then return false end
@@ -298,7 +298,7 @@ function T.consume(plan,source)
                 item:syncItemFields()
                 if M.Net and M.Net.operator then syncItemModData(M.Net.operator,item) end
             end
-        elseif M.S and M.S.tools[entry.item:getFullType()] then M.S.useTool(entry.item,source) end
+        end
     end
     return true
 end
@@ -307,14 +307,15 @@ function T.required(w,key)
     if key=="control" then
         if not def.major then return false end
         local flow=M.unclottedBleed(w)
-        if not def.internal then flow=flow-M.clotCapacity(w) end
+        if w.emergencyClosed and w.stages.close then flow=flow-(w.deepClot or 0)
+        elseif not def.internal then flow=flow-M.clotCapacity(w) end
         -- Temporary dressings and tourniquets are removed for surgery, but a
         -- wound that has clotted does not need surgical bleeding control.
         return flow>0.000001
     end
     if key=="explore" then return false end
-    if key=="repair" then return def.major==true end
-    if key=="close" then return (def.major or def.open) and w.kind~="burn" and w.kind~="scratch" and w.kind~="bite" end
+    if key=="repair" then return def.major==true and (def.open==true or def.internal==true) end
+    if key=="close" then return def.open==true and w.kind~="burn" and w.kind~="scratch" and w.kind~="bite" end
     return false
 end
 function T.biteClosure(state,w)
@@ -326,7 +327,7 @@ function T.biteClosure(state,w)
         and (w.abscess or 0)<=.1 and (w.deadTissue or 0)<=.1 and not w.retained
         and w.dressing.kind=="none"
 end
-local function indicated(state,w,key)
+local function indicated(state,w,key,planning)
     if not w then return false,getText("UI_SM_264") end
     if not T.defs[key] then return false,getText("UI_SM_429") end
     local def=M.catalog[w.kind]
@@ -335,16 +336,17 @@ local function indicated(state,w,key)
     -- this belongs to the basic dressing, not a separate closure treatment.
     if key=="ordinary" or key=="adhesive" then return def.open==true and not def.internal,getText("UI_SM_286") end
     -- Packing fills a deep wound or an open cavity (drained abscess). A
-    -- shallow wound has nothing to pack; it is bandaged instead.
+    -- shallow wound has nothing to pack; it is bandaged instead. Once deep
+    -- tissue is repaired there is no cavity left: the skin needs stitching.
     if key=="packing" then
         if w.stages.close then return false,getText("UI_SM_145") end
-        return def.open and not def.internal and (def.major or w.cavityOpen==true) and w.bleed>0,getText("UI_SM_PackNotIndicated")
+        return def.open and not def.internal and ((def.major and not w.stages.repair) or w.cavityOpen==true) and w.bleed>0,getText("UI_SM_PackNotIndicated")
     end
     -- A scratch barely bleeds; compression beyond a plain bandage is not needed.
     if key=="pressure" then
-        return def.open and w.kind~="scratch" and w.bleed>0,getText(w.kind=="scratch" and "UI_SM_PressureNotIndicated" or "UI_SM_271")
+        return def.open and w.kind~="scratch" and w.bleed>0 and not (w.emergencyClosed and w.stages.close),getText(w.kind=="scratch" and "UI_SM_PressureNotIndicated" or "UI_SM_271")
     end
-    if key=="direct" then return def.open and M.bleedRate(w,false,state)>0,getText("UI_SM_271") end
+    if key=="direct" then return def.open and not (w.emergencyClosed and w.stages.close) and M.bleedRate(w,false,state)>0,getText("UI_SM_271") end
     if key=="release" then return state.tourniquets and state.tourniquets[w.part]~=nil,getText("UI_SM_281") end
     if key=="remove" then return w.dressing.kind~="none",getText("UI_SM_270") end
     if key=="tourniquet" then return not T.usesTOCTourniquets() and M.limb(w.part) and w.bleed>0 and not M.tourniquet(state,w),getText("UI_SM_362") end
@@ -391,10 +393,13 @@ local function indicated(state,w,key)
         if not T.required(w,key) and not electiveBite then return false,getText("UI_SM_429") end
         if w.stages[key] then return false,getText("UI_SM_428") end
         if key=="explore" and T.required(w,"control") and not w.stages.control then return false,getText("UI_SM_094") end
-        if key=="repair" and w.stages.close then return false,getText("UI_SM_145") end
-        if key=="close" and state.examined[w.id]~=nil
+        if (key=="repair" or key=="control") and w.stages.close and not (planning and w.emergencyClosed) then return false,getText("UI_SM_145") end
+        -- Skin closure stays available for a major open wound (before or after
+        -- repair) even when examination reveals infection or damaged tissue;
+        -- the tooltip warns instead. Blocking it after repair left a reopened
+        -- wound unable to heal, since healing waits for the stitches.
+        if key=="close" and not (def.major and def.open) and state.examined[w.id]~=nil
             and ((w.abscess or 0)>.1 or (w.deadTissue or 0)>.1 or w.infection>.25) then return false,getText("UI_SM_357") end
-        if key=="close" and def.major and not w.stages.repair then return false,getText("UI_SM_358") end
         return true
     end
     if w.kind=="internal" then return false,getText("UI_SM_149") end
@@ -412,10 +417,11 @@ function T.accessSteps(state,w,key)
         if other.supported and other.supportType=="SurvivorMedicine.CastKit" then steps[#steps+1]={id=other.id,key="uncast"} end
     end
     if w.dressing.kind~="none" then steps[#steps+1]={id=w.id,key="remove"} end
+    if (key=="repair" or key=="control") and w.stages.close and w.emergencyClosed then steps[#steps+1]={id=w.id,key="rework"} end
     return steps
 end
 function T.eligible(state,w,key,planning)
-    local ok,reason=indicated(state,w,key)
+    local ok,reason=indicated(state,w,key,planning)
     if not ok then return false,reason end
     if uncovered[key] and not planning then
         if M.Care.castOn(state,w.part) then return false,getText("UI_SM_RemoveCastFirst"),"uncast" end
@@ -432,45 +438,41 @@ function T.skillAllowed(player,key)
     if needed>0 and player:getPerkLevel(Perks.Doctor)<needed then return false,getText("UI_SM_RequiresFirstAid",needed) end
     return true
 end
-function T.check(player,state,w,key,careful,items,planning,material)
+function T.check(player,state,w,key,items,planning,material)
     local ok,reason=T.eligible(state,w,key,planning)
     if not ok then return false,reason end
     local skilled,skillReason=T.skillAllowed(player,key)
     if not skilled then return false,skillReason end
-    if not careful and M.requiresMinigame(w,key) then return false,getText("UI_SM_MinigameRequired") end
-    if careful and M.P.kind(w,key) and not M.option("Minigames") then return false,getText("UI_SM_069") end
     local plan,missing=T.plan(player,key,T.activeWork(w,key),nil,items,material,w)
     if not plan then return false,missing end
     return true,nil,plan
 end
 -- This is a read-only preflight, not permission to execute through coverings.
 -- Validate the requested care and every removal before spending any supplies.
-function T.preview(player,state,w,key,careful,items,material)
+function T.preview(player,state,w,key,items,material)
     local steps=T.accessSteps(state,w,key)
-    local ok,reason,plan=T.check(player,state,w,key,careful,items,true,material)
+    local ok,reason,plan=T.check(player,state,w,key,items,true,material)
     if not ok then return false,reason,nil,steps end
     for _,step in ipairs(steps) do
-        local allowed,why,removalPlan=T.check(player,state,M.find(state,step.id),step.key,false,items)
+        local allowed,why,removalPlan=T.check(player,state,M.find(state,step.id),step.key,items,step.key=="rework")
         if not allowed then return false,why,nil,steps end
         step.plan=removalPlan
     end
     return true,nil,plan,steps
 end
-function T.duration(player,key,careful,w,plan)
-    if careful and w and M.P.kind(w,key) then return nil end
+function T.duration(player,key,w,plan,automaticPlan)
     local d=T.defs[key]
-    local baseline=(d.fraction and 600*d.fraction or d.seconds)*(not careful and key~="direct" and .25 or 1)
+    local baseline=(d.fraction and 600*d.fraction or d.seconds)*(key~="direct" and .25 or 1)
     local multiplier=1
-    if not careful and not packExcluded[key] then
-        if T.packForTreatment(player,key,w,plan) then multiplier=.75 end
-    end
+    if not packExcluded[key] and T.packForTreatment(player,key,w,plan) then multiplier=.75 end
     local skill=player:getPerkLevel(Perks.Doctor)
+    local remaining=automaticPlan and M.P.playbackRemaining(automaticPlan) or (w and M.P.remaining(w,key) or 1)
     -- Match ISApplyBandage's 120 - 4 * First Aid timed-action ticks.
     -- Other quick procedures retain our independent skill scaling.
-    if not careful and (key=="ordinary" or key=="adhesive") then
-        return (120-4*skill)/48*multiplier*M.option("Duration")*(w and M.P.remaining(w,key) or 1)
+    if key=="ordinary" or key=="adhesive" then
+        return (120-4*skill)/48*multiplier*M.option("Duration")*remaining
     end
-    return baseline*multiplier*M.option("Duration")/(1+.3*skill)*(w and M.P.remaining(w,key) or 1)
+    return baseline*multiplier*M.option("Duration")/(1+.3*skill)*remaining
 end
 T.medicalClothing={
     ['Base.Gloves_Surgical']={group="gloves",bonus=.05},
@@ -538,8 +540,7 @@ function T.materials(plan,source)
         if id=="SurvivorMedicine.PressurePad" or id=="SurvivorMedicine.BurnDressing" then meta.prepared=true end
         if M.S and M.S.preparable(entry.item) then
             local preparation=M.S.condition(entry.item)
-            local clean=(source and preparation.source==source) and preparation.contactClean or preparation.clean
-            meta.clean=math.min(meta.clean,clean)
+            meta.clean=math.min(meta.clean,preparation.clean)
         end
         if entry.group=="support" then meta.supportType=id end
         if entry.group=="tourniquetWindlass" then
@@ -715,7 +716,7 @@ function T.apply(player,state,w,key,quality,meta)
         if type(repair)=="table" and repair.quality and repair.quality<.4 then
             w.stages.repair=nil;w.repaired=nil;M.P.invalidate(w,"repair")
         end
-        w.stages.close=nil; w.stages.dress=nil; w.poorStitches=false
+        w.stages.close=nil; w.stages.dress=nil; w.poorStitches=false; w.emergencyClosed=nil; w.emergencyCap=nil; w.deepClot=nil
         w.reopened=true;w.clot=math.max(0,w.clot-.1)
         M.P.invalidate(w,"close"); M.P.invalidate(w,"dress")
     end
@@ -733,11 +734,17 @@ function T.apply(player,state,w,key,quality,meta)
         if isServer() then syncBodyPart(part,0x430000000) end
     end
     if T.defs[key].fraction then
+        if key=="close" and M.catalog[w.kind].major and M.catalog[w.kind].open and not w.stages.repair then
+            w.emergencyCap=M.emergencyClosureCap(w);w.deepClot=0
+        end
         w.stages[key]={time=now,quality=quality}
         if key=="repair" then w.repaired=true end
         if key=="explore" then state.examined[w.id]=now end
         if key=="control" then w.controlProgress=quality end
-        if key=="close" then w.reopened=false; w.cavityOpen=nil; w.cavityClean=nil end
+        if key=="close" then
+            w.emergencyClosed=M.catalog[w.kind].major and M.catalog[w.kind].open and not w.stages.repair or nil
+            w.reopened=false; w.cavityOpen=nil; w.cavityClean=nil
+        end
     end
     -- General care quality is separate from saved structural repair/closure
     -- grades. Physiology reads healingQuality(), so dressings cannot rewrite surgery.
@@ -753,7 +760,7 @@ function T.apply(player,state,w,key,quality,meta)
     return true
 end
 function T.finish(player,state,w,key,quality,plan)
-    if M.requiresMinigame(w,key) or not T.skillAllowed(player,key) then return false end
+    if not T.skillAllowed(player,key) then return false end
     if not T.eligible(state,w,key) then return false end
     local carried={}
     for _,item in ipairs(T.inventory(player:getInventory())) do carried[item]=true end
@@ -780,39 +787,14 @@ function T.finish(player,state,w,key,quality,plan)
     end
     return T.apply(player,state,w,key,quality,meta)
 end
-function T.traits(player,w,key,plan)
-    local skill=player:getPerkLevel(Perks.Doctor)
-    local prep=T.preparation(player,w)
-    local stats=player:getStats()
-    local fatigue=stats:get(CharacterStat.FATIGUE)
-    local stress=stats:get(CharacterStat.STRESS)
-    local pain=(w.treatmentPain or 0)/30+M.catalog[w.kind].pain*(1-w.progress)/100
-    local precision,needle=0,0
-    for _,item in ipairs(T.inventory(player:getInventory())) do
-        local id=item:getFullType()
-        if id=="Base.SutureNeedleHolder" or id=="Base.Tweezers" then precision=.004 end
-        if id=="Base.SutureNeedle" then needle=.003 end
-    end
-    local work=T.activeWork(w,key)
-    if work and work.sutureMethod=="suture" and (work.paid.suture or 0)>0 then needle=.003 end
-    if key=="extract" and plan then
-        -- Handling reflects the instrument actually selected, not another tool
-        -- merely present in the inventory or in a different medical pack.
-        precision=0
-        for _,entry in ipairs(plan) do
-            if entry.group=="forceps" and entry.item then
-                local id=entry.item:getFullType()
-                if id=="Base.SutureNeedleHolder" or id=="Base.Tweezers" then precision=.004
-                elseif id=="Base.Tweezers_Forged" or id=="Base.Forceps_Forged" then precision=.001 end
-                break
-            end
-        end
-    end
-    if key=="close" or key=="repair" then precision=precision+needle end
-    return {preparation=prep,skill=skill,tolerance=.035+skill*.002+prep*.012+precision,
-        wobble=math.max(.001,.012-skill*.0008+fatigue*.004+stress*.003+pain*.003-precision)}
+-- What the procedure illustration shows: First Aid level and preparation.
+function T.traits(player,w)
+    return {preparation=T.preparation(player,w),skill=player:getPerkLevel(Perks.Doctor)}
 end
-function T.beginCareful(w,key)
+-- Procedure work records live in saved injury data (w.procedures): units,
+-- paid supplies, findings and the control-to-repair handoff. Partial work from
+-- any earlier build resumes here, so these fields must keep their meaning.
+function T.beginWork(w,key)
     if key=="repair" and not w.stages.control and (T.required(w,"control")
         or w.procedures and w.procedures.control and #w.procedures.control.units>0) then
         return M.P.work(w,"control")
@@ -821,19 +803,7 @@ function T.beginCareful(w,key)
     if previous and #previous.units>=previous.total then M.P.invalidate(w,key) end
     return M.P.work(w,key)
 end
-function T.fault(w,work,amount)
-    local n=M.P.next(work)
-    work.faults[n]=(work.faults[n] or 0)+amount
-    work.attempts=work.attempts+1
-    -- Consequences are local pain/tissue trauma, never arbitrary HP charges.
-    w.treatmentPain=math.min(25,(w.treatmentPain or 0)+amount*1.5)
-    w.trauma=math.min(.35,(w.trauma or 0)+amount*.006)
-    if (work.burnCut or work.tissueCut) and amount>0 then
-        -- An imprecise cut into healthy skin leaves a small bleeding injury.
-        w.bleed=math.max(w.bleed,.015);w.clot=0
-    end
-end
-function T.commitWork(player,state,w,key,work,score,preparation,material)
+local function commitUnit(player,state,w,key,work,quality,material)
     local controlStage=key=="repair" and work.kind=="control"
     local workKey=controlStage and "control" or key
     if not T.skillAllowed(player,key) or not T.eligible(state,w,key) or w.procedures[workKey]~=work or #work.units>=work.total then return false end
@@ -865,8 +835,7 @@ function T.commitWork(player,state,w,key,work,score,preparation,material)
     for _,entry in ipairs(selected) do
         if entry.consume then work.paid[entry.group]=(work.paid[entry.group] or 0)+1 end
     end
-    local quality=M.P.quality(preparation,score,work.faults[n])
-    work.units[n]={quality=quality,mode="careful",time=M.now()}
+    work.units[n]={quality=quality,time=M.now()}
     if quality<.4 then
         w.treatmentPain=math.min(25,(w.treatmentPain or 0)+2)
         w.trauma=math.min(.35,(w.trauma or 0)+.01)
@@ -888,6 +857,7 @@ function T.commitWork(player,state,w,key,work,score,preparation,material)
         local ok=T.apply(player,state,w,workKey,M.P.mean(work),resultMeta)
         if ok and controlStage then
             local repair=M.P.work(w,"repair")
+            repair.combinedControlTotal=work.total
             repair.sutureMethod=work.sutureMethod
             for group,count in pairs(work.paid) do repair.paid[group]=count end
             mergeMaterials(repair,work)
@@ -895,5 +865,16 @@ function T.commitWork(player,state,w,key,work,score,preparation,material)
         return ok
     end
     return true
+end
+
+-- Called by the action authority after a scheduled automatic milestone.
+-- The visual client never provides the outcome roll or treatment quality.
+function T.commitAutomatic(player,state,w,key,work,preparation,roll,material)
+    if not commitUnit(player,state,w,key,work,M.P.automaticQuality(preparation,roll),material) then return false end
+    if #work.units<work.total then return true,work,false end
+    if key=="repair" and work.kind=="control" then
+        return true,T.beginWork(w,"repair"),false
+    end
+    return true,work,true
 end
 return M

@@ -682,7 +682,7 @@ function H.emergencyClick(panel,id,key,x,y)
     local player=panel:getPatient();local state=M.state(player);local w=M.find(state,id)
     if not w then return end
     if key=="direct" then
-        if M.treatmentKnown(state,w,key) then return M.queue(panel:getDoctor(),id,key,false,player) end
+        if M.treatmentKnown(state,w,key) then return M.queue(panel:getDoctor(),id,key,player) end
         return
     end
     local context=ISContextMenu.get(panel.playerNum,getMouseX(),getMouseY())
@@ -703,7 +703,7 @@ function H.quickTreatment(panel,id,key)
         M.addTreatmentMenus(context,panel:getDoctor(),w,player,"clean")
         return context
     end
-    if w and (M.menuAvailable(state,w,key) or (key=="direct" and M.pressureState(panel:getDoctor(),id,player))) then return M.queue(panel:getDoctor(),id,key,false,player) end
+    if w and (M.menuAvailable(state,w,key) or (key=="direct" and M.pressureState(panel:getDoctor(),id,player))) then return M.queue(panel:getDoctor(),id,key,player) end
 end
 H.overlays=M.Anatomy.overlays
 function H.alignCharacterTitleButtons(window)
@@ -837,7 +837,7 @@ function H.install()
             if known(state,w) and not M.hasMenuTreatments(player,w) and not M.OnlyCure then return end
             local context=ISContextMenu.get(self.parent.playerNum,getMouseX(),getMouseY())
             if known(state,w) then M.addTreatmentMenus(context,self.parent:getDoctor(),w,player)
-            else context:addOption(getText("UI_SM_135"),self.parent:getDoctor(),M.queue,w.id,"examine",false,player).iconTexture=getTexture(M.P.actionIcons.examine) end
+            else context:addOption(getText("UI_SM_135"),self.parent:getDoctor(),M.queue,w.id,"examine",player).iconTexture=getTexture(M.P.actionIcons.examine) end
             if M.OnlyCure then M.OnlyCure.addMenu(self.parent,item.item.bodyPart,context) end
             return context
         end
@@ -905,7 +905,7 @@ function H.install()
                 local option=context:addOption(M.woundLabel(state,w))
                 option.iconTexture=getTexture(M.P.injuryIcons[w.kind])
                 local sub=ISContextMenu:getNew(context);context:addSubMenu(option,sub);M.addTreatmentMenus(sub,self:getDoctor(),w,self:getPatient())
-            else context:addOption(getText("UI_SM_138"),self:getDoctor(),M.queue,w.id,"examine",false,self:getPatient()).iconTexture=getTexture(M.P.actionIcons.examine) end
+            else context:addOption(getText("UI_SM_138"),self:getDoctor(),M.queue,w.id,"examine",self:getPatient()).iconTexture=getTexture(M.P.actionIcons.examine) end
         end
         if oldSplint then
             local option=context:addOption(getText("ContextMenu_Remove_Splint"),self:getDoctor(),H.removeHealedSplint,self:getPatient(),part)

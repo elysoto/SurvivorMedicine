@@ -3,6 +3,7 @@ local M=require "SurvivorMedicine/Network"
 require "SurvivorMedicine/Trauma"
 require "SurvivorMedicine/Compensation"
 require "SurvivorMedicine/NativeWounds"
+require "SurvivorMedicine/ProcedurePlayback"
 local N=M.Net
 N.connections={};N.sessions={};N.locks={};N.serial=0
 N.nativeBridge=true
@@ -82,7 +83,7 @@ local function sessionValid(s)
     if online(s.doctor:getOnlineID())~=s.doctor or s.doctor:isDead() then return false end
     -- Use the same wound/actor/mode policy as the client, including kneeling.
     local wound=s.patient and s.injury and M.find(M.state(s.patient),s.injury)
-    local walkingPressure=M.canWalkTreatment(s.doctor,s.patient,wound,s.key,s.careful)
+    local walkingPressure=M.canWalkTreatment(s.doctor,s.patient,wound,s.key)
     if clock()-s.heartbeat>5 or (not walkingPressure and not N.still(s.doctor,s.doctorPosition))
         or s.doctor:isAiming() or s.doctor:isAttacking()
         or (walkingPressure and (s.doctor:isRunning() or s.doctor:isSprinting())) then return false end
@@ -104,7 +105,7 @@ function N.canNativeTreat(doctor,patient,index)
     local owner=patient:getBodyDamage():getBodyParts():get(index):manipulatingUsername()
     return not owner or owner=="" or owner==doctor:getUsername()
 end
-local function reserve(player,patient,injury,item,key,careful,lockOverride)
+local function reserve(player,patient,injury,item,key,lockOverride)
     local owner=connection(player)
     if owner.active then return nil,"busy" end
     local lock=lockOverride or (patient and ("w:"..patient:getOnlineID()..":"..M.find(M.state(patient),injury).part) or ("i:"..item:getID()))
@@ -114,17 +115,27 @@ local function reserve(player,patient,injury,item,key,careful,lockOverride)
     end
     N.serial=N.serial+1
     local s={token=owner.epoch..":"..N.serial,doctor=player,patient=patient,injury=injury,item=item,
-        key=key,careful=careful,lock=lock,started=clock(),heartbeat=clock(),doctorPosition=N.position(player),
-        patientPosition=patient and N.position(patient),nextStep=1,lastStep=clock()}
+        key=key,lock=lock,started=clock(),heartbeat=clock(),doctorPosition=N.position(player),
+        patientPosition=patient and N.position(patient)}
     N.sessions[s.token]=s;N.locks[lock]=s.token;owner.active=s.token
     return s
 end
 local function payload(s)
     local state=s.patient and M.state(s.patient)
     local wound=state and M.find(state,s.injury)
-    return {ok=true,token=s.token,duration=s.duration,careful=s.careful==true,work=N.copy(s.work),traits=N.copy(s.traits),
+    return {ok=true,token=s.token,duration=s.duration,automatic=s.automatic==true,
+        autoPlan=N.copy(s.autoPlan),autoCompleted=s.autoCompleted,work=N.copy(s.work),traits=N.copy(s.traits),
         subject=N.copy(s.job and s.job.subject),batch=N.copy(s.job and s.job.batch),
         target=s.job and s.job.target:getID() or (s.item and s.item:getID()),wound=N.copy(wound),committed=s.committed==true}
+end
+local function followClinicTarget(s)
+    local target=s.job and s.job.target
+    if not target or target==s.item then return true end
+    local nextLock="i:"..target:getID()
+    if N.locks[nextLock] and N.locks[nextLock]~=s.token then return false end
+    if N.locks[s.lock]==s.token then N.locks[s.lock]=nil end
+    N.locks[nextLock]=s.token;s.lock=nextLock;s.item=target
+    return true
 end
 local handlers={}
 function handlers.conditions(player,a)
@@ -289,15 +300,25 @@ function handlers.begin(player,a)
     local patient=online(a.patient)
     if not patient or not connection(patient) or not N.inReach(player,patient) or not M.T.defs[a.key] then return {ok=false,reason="unavailable"} end
     local state=M.state(patient);local w=M.find(state,a.injury)
-    local ok,reason,plan=M.T.check(player,state,w,a.key,a.careful==true,nil,nil,a.material)
+    local ok,reason,plan=M.T.check(player,state,w,a.key,nil,nil,a.material)
     if not ok then return {ok=false,reason=reason} end
-    local s,why=reserve(player,patient,a.injury,nil,a.key,a.careful==true)
+    local s,why=reserve(player,patient,a.injury,nil,a.key)
     if not s then return {ok=false,reason=why} end
     s.material=a.material
-    s.quality=M.T.preparation(player,w);s.traits=M.T.traits(player,w,a.key,plan)
-    s.careful=s.careful and M.P.kind(w,a.key)~=nil
-    s.duration=s.careful and 0 or M.T.duration(player,a.key,false,w,plan)
-    if s.careful then s.work=M.T.beginCareful(w,a.key);s.nextStep=#s.work.units+1 end
+    s.quality=M.T.preparation(player,w);s.traits=M.T.traits(player,w)
+    s.duration=M.T.duration(player,a.key,w,plan)
+    -- Procedures run as server-scheduled automatic milestones; the client only
+    -- illustrates them and never reports an outcome.
+    if M.P.kind(w,a.key) then
+        s.automatic=true
+        s.autoPlan=M.P.automaticTreatmentPlan(w,a.key)
+        s.autoCompleted=0
+        s.work=M.T.beginWork(w,a.key)
+        if not s.autoPlan or s.autoPlan.total<1 or not s.work then
+            cancel(s,"unavailable");return {ok=false,reason="unavailable"}
+        end
+        s.duration=M.T.duration(player,a.key,w,plan,s.autoPlan)
+    end
     if a.key=="direct" then local rt=M.runtimeFor(patient);rt.pressure=w.id;rt.pressureOwner=s.token end
     publish(patient);return payload(s)
 end
@@ -307,7 +328,7 @@ end
 function handlers.medicine(player,a)
     local patient=online(a.patient);local item=N.findItem(player,a.item)
     if not patient or not connection(patient) or not N.inReach(player,patient) or not medicineAllowed(item,patient,player) then return {ok=false,reason="unavailable"} end
-    local s,why=reserve(player,patient,nil,item,"medicine",false,"m:"..patient:getOnlineID())
+    local s,why=reserve(player,patient,nil,item,"medicine","m:"..patient:getOnlineID())
     if not s then return {ok=false,reason=why} end
     -- Use the native timed-action duration for the actual medicine/food.
     local action=instanceof(item,"Food") and ISEatFoodAction:new(player,item,1) or ISTakePillAction:new(player,item)
@@ -315,25 +336,61 @@ function handlers.medicine(player,a)
     return payload(s)
 end
 function handlers.clinic(player,a)
-    if M.requiresClinicMinigame(a.key) and a.careful~=true then return {ok=false,reason="unavailable"} end
     local item=N.findItem(player,a.item)
     if not item or not M.Clinic.labels[a.key] then return {ok=false,reason="unavailable"} end
     local ok,reason=M.Clinic.check(player,item,a.key)
     if not ok then return {ok=false,reason=reason} end
-    local careful=a.careful==true and (a.key=="culture" or a.key=="test") and M.option("Minigames")
-    local s,why=reserve(player,nil,nil,item,a.key,careful)
+    local s,why=reserve(player,nil,nil,item,a.key)
     if not s then return {ok=false,reason=why} end
-    s.job=M.Clinic.begin(player,item,a.key,careful);s.work=s.job.work;s.traits=s.job.traits
+    s.job=M.Clinic.begin(player,item,a.key);s.work=s.job.work;s.traits=s.job.traits
     syncItemModData(player,item)
-    s.duration=careful and 0 or M.Clinic.duration(player,a.key)/48
-    if s.work then s.nextStep=#s.work.units+1 end
+    s.duration=M.Clinic.duration(player,a.key)/48
+    if M.Clinic.procedures[a.key] then
+        s.automatic=true;s.autoCompleted=0
+        s.autoPlan=M.P.playbackPlan({{kind=s.work.kind,total=s.work.total,completed=#s.work.units}})
+        if s.autoPlan.total<1 then cancel(s,"unavailable");return {ok=false,reason="unavailable"} end
+        s.duration=s.duration*M.P.playbackRemaining(s.autoPlan)
+    end
     return payload(s)
+end
+local function advanceAutomatic(s,now)
+    local due=M.P.playbackDue(s.autoPlan,math.min(1,math.max(0,(now-s.started)/math.max(.001,s.duration))))
+    while s.autoCompleted<due do
+        local ok=N.transaction(s.doctor,function()
+            if s.job then
+                N.markInventoryItem(s.job.target)
+                local quality=M.P.automaticQuality(s.traits.preparation,ZombRand(1001)/1000)
+                local accepted=s.job:checkpoint(quality)
+                if accepted then accepted=followClinicTarget(s) end
+                N.markInventoryItem(s.job.target)
+                if accepted then s.work=s.job.work;s.committed=s.job.committed;s.autoCompleted=s.autoCompleted+1 end
+                return accepted
+            end
+            local wound=M.find(M.state(s.patient),s.injury)
+            if not wound then return false end
+            local accepted,nextWork,done=M.T.commitAutomatic(s.doctor,M.state(s.patient),wound,s.key,s.work,
+                s.traits.preparation,ZombRand(1001)/1000,s.material)
+            if accepted then s.work=nextWork;s.committed=done;s.autoCompleted=s.autoCompleted+1 end
+            return accepted
+        end)
+        if not ok then return false end
+        publish(s.patient or s.doctor)
+        if s.committed then break end
+    end
+    return true
 end
 function handlers.heartbeat(player,a)
     local s=N.sessions[a.token]
     if not s or s.doctor~=player then return {ok=false,reason="expired"} end
     if not sessionValid(s) then cancel(s,"interrupted");return {ok=false,reason="interrupted"} end
-    s.heartbeat=clock();return {ok=true}
+    local now=clock();s.heartbeat=now
+    if s.automatic then
+        if not advanceAutomatic(s,now) then cancel(s,"unavailable");return {ok=false,reason="unavailable"} end
+        local result=payload(s)
+        if s.committed then disconnectSession(s) end
+        return result
+    end
+    return {ok=true}
 end
 function handlers.cancel(player,a)
     local s=N.sessions[a.token]
@@ -346,45 +403,9 @@ local function active(player,a)
     if not sessionValid(s) then cancel(s,"interrupted");return end
     return s
 end
-function handlers.fault(player,a)
-    local s=active(player,a)
-    if not s or not s.careful or a.step~=s.nextStep or not N.number(a.amount,0,5) then return {ok=false,reason="invalid"} end
-    if s.job then s.job:mistake(a.amount)
-    else
-        M.T.fault(M.find(M.state(s.patient),s.injury),s.work,a.amount)
-        -- Burn cuts can start bleeding immediately; the patient and nearby
-        -- doctors must see that consequence even if treatment is abandoned.
-        if s.work.burnCut or s.work.tissueCut then publish(s.patient) end
-    end
-    return {ok=true}
-end
-function handlers.checkpoint(player,a)
-    local s=active(player,a)
-    if not s or not s.careful or a.step~=s.nextStep or not N.number(a.score,0,1) or clock()-s.lastStep<.1 then return {ok=false,reason="invalid"} end
-    local ok=N.transaction(player,function()
-        local ok
-    if s.job then N.markInventoryItem(s.job.target);ok=s.job:checkpoint(a.score);N.markInventoryItem(s.job.target);s.committed=s.job.committed
-    else
-        ok=M.T.commitWork(player,M.state(s.patient),M.find(M.state(s.patient),s.injury),s.key,s.work,a.score,s.traits.preparation,s.material)
-        if ok and #s.work.units==s.work.total and s.key=="repair" and s.work.kind=="control" then
-            s.work=M.T.beginCareful(M.find(M.state(s.patient),s.injury),"repair")
-            s.nextStep=#s.work.units
-        else
-            s.committed=ok and #s.work.units==s.work.total
-        end
-    end
-        return ok
-    end)
-    if not ok then cancel(s,"unavailable");return {ok=false,reason="unavailable"} end
-    s.lastStep=clock();s.nextStep=s.nextStep+1
-    local result=payload(s)
-    if s.patient then publish(s.patient) else publish(player) end
-    if s.committed then disconnectSession(s) end
-    return result
-end
 function handlers.finish(player,a)
     local s=active(player,a)
-    if not s or s.careful or s.key=="direct" then return {ok=false,reason="invalid"} end
+    if not s or s.automatic or s.key=="direct" then return {ok=false,reason="invalid"} end
     if clock()-s.started+.1<s.duration then return {ok=false,reason="early"} end
     local ok=N.transaction(player,function()
         local ok
@@ -407,7 +428,7 @@ function handlers.finish(player,a)
     elseif s.job then N.markInventoryItem(s.job.target);ok=s.job:finish();N.markInventoryItem(s.job.target)
     else
         local state=M.state(s.patient);local w=M.find(state,s.injury)
-        local valid,reason,plan=M.T.check(player,state,w,s.key,false,nil,nil,s.material)
+        local valid,reason,plan=M.T.check(player,state,w,s.key,nil,nil,s.material)
         ok=valid and M.T.finish(player,state,w,s.key,s.quality,plan)
     end
         return ok

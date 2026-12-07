@@ -44,23 +44,23 @@ ISQueueActionsAction.forceStop=function(a) a.failed=true;a:stop() end
 for _,types in ipairs({{'Base.Tweezers','Base.Bandage'},{'Base.Scissors','Base.Tweezers'}}) do
     local p,q,s,w,cast,neighbor,list=fixture(types)
     assert(M.menuAvailable(s,w,'extract'))
-    assert(not M.T.preview(p,s,w,'extract',false))
-    M.queue(p,w.id,'extract',false)
+    assert(not M.T.preview(p,s,w,'extract'))
+    M.queue(p,w.id,'extract')
     assert(#q.queue==0 and cast.supported and w.dressing.kind=='pressure' and #list==#types)
 end
 do
     local p,q,s,w,cast=fixture({'Base.Scissors','Base.Tweezers','Base.Bandage'})
     SandboxVars={SurvivorMedicine={RequireFirstAid=true}};p.level=0
-    M.queue(p,w.id,'extract',true)
+    M.queue(p,w.id,'extract')
     assert(#q.queue==0 and cast.supported and w.dressing.kind=='pressure')
     SandboxVars=nil
 end
-for _,careful in ipairs({false,true}) do
+do
     local p,q,s,w,cast,neighbor,list=fixture({'Base.Scissors','Base.Tweezers','Base.Bandage'})
-    local ok,reason,plan,steps=M.T.preview(p,s,w,'extract',careful)
+    local ok,reason,plan,steps=M.T.preview(p,s,w,'extract')
     assert(ok and #steps==2 and steps[1].id==cast.id and steps[2].id==w.id)
     assert(not M.T.eligible(s,w,'extract') and not M.T.finish(p,s,w,'extract',.8,plan))
-    M.queue(p,w.id,'extract',careful)
+    M.queue(p,w.id,'extract')
     local cut=q.queue[1];local afterCut=q.queue[2]
     assert(cut.key=='uncast' and cut.id==cast.id and cast.supported)
     cut:perform()
@@ -73,37 +73,33 @@ for _,careful in ipairs({false,true}) do
     assert(remove:complete() and w.dressing.kind=='none' and neighbor.dressing.kind=='none')
     afterRemove:start();afterRemove:perform()
     local treatment=q.queue[1]
-    assert(treatment.key=='extract' and treatment.id==w.id and treatment.careful==careful and #list==3)
-    if careful then
-        treatment:stop();assert(w.retained and #list==3)
-    else
-        treatment:perform();assert(treatment:complete() and not w.retained and #list==2)
-    end
+    assert(treatment.key=='extract' and treatment.id==w.id and treatment.automatic and #list==3)
+    treatment:stop();assert(w.retained and #list==3)
 end
 do
     local p,q,s,w,cast=fixture({'Base.Scissors','Base.Tweezers','Base.Bandage'})
-    M.queue(p,w.id,'extract',false);local cut=q.queue[1]
+    M.queue(p,w.id,'extract');local cut=q.queue[1]
     cut:stop();assert(#q.queue==0 and cast.supported and w.dressing.kind=='pressure' and w.retained)
     assert(not cut:complete())
 end
 do
     local p,q,s,w,cast=fixture({'Base.Scissors','Base.Tweezers','Base.Bandage'})
-    M.queue(p,w.id,'extract',false);local cut=q.queue[1]
+    M.queue(p,w.id,'extract');local cut=q.queue[1]
     cut:perform();assert(cut:complete())
     ISTimedActionQueue.clear(p)
     assert(#q.queue==0 and not cast.supported and w.dressing.kind=='pressure' and w.retained)
 end
--- Selecting another mode while preparation is queued must not add another
--- removal or surgery, and cancelling the existing queue permits a retry.
+-- Selecting the treatment again while preparation is queued must not add
+-- another removal or surgery, and cancelling the existing queue permits a retry.
 do
     local p,q,s,w=fixture({'Base.Scissors','Base.Tweezers','Base.Bandage'})
     local messages=0;M.tell=function() messages=messages+1 end
-    M.queue(p,w.id,'extract',false);assert(#q.queue==2)
+    M.queue(p,w.id,'extract');assert(#q.queue==2)
     local first,second=q.queue[1],q.queue[2]
-    assert(M.queue(p,w.id,'extract',true)==false and messages==1)
+    assert(M.queue(p,w.id,'extract')==false and messages==1)
     assert(#q.queue==2 and q.queue[1]==first and q.queue[2]==second)
     ISTimedActionQueue.clear(p)
-    M.queue(p,w.id,'extract',true);assert(#q.queue==2 and q.queue[2].smTreatmentRequest)
+    M.queue(p,w.id,'extract');assert(#q.queue==2 and q.queue[2].smTreatmentRequest)
     M.tell=function() end
 end
 M.runtime=oldRuntime;M.OnlyCure=oldOnlyCure;M.Audio=oldAudio;M.enabled=oldEnabled;M.tell=oldTell;SandboxVars=oldVars

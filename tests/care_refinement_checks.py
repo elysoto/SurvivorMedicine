@@ -39,7 +39,7 @@ def verify(J,Manager,run,root,mod):
         local item,f=SM_CARE_fluid(c,Fluid.Water,1)
         local soap=SM_CARE_drainable(c,'Base.Soap2',3)
         local w=M.add(s,'cut',0,1,0);w.contamination=.8;w.clot=.4;w.retained=true
-        local ok,_,plan=M.T.check(p,s,w,'washSoap',false);assert(ok)
+        local ok,_,plan=M.T.check(p,s,w,'washSoap');assert(ok)
         assert(M.T.finish(p,s,w,'washSoap',.8,plan))
         assert(math.abs(f.amount-.75)<.001 and soap.left==2 and c:contains(item))
         assert(w.contamination<.4 and not w.cavityClean and w.clot==.4 and w.retained)
@@ -51,18 +51,18 @@ def verify(J,Manager,run,root,mod):
     """)
     check('washing rejects mixed/tainted water and revalidates all supplies before consuming',"""
         local M=SurvivorMedicine;local p,c,list,s=SM_CARE_fixture();local w=M.add(s,'cut',0,1,0)
-        w.contamination=.6;local bad,f=SM_CARE_fluid(c,Fluid.Water,1,.5);assert(not M.T.check(p,s,w,'wash',false))
+        w.contamination=.6;local bad,f=SM_CARE_fluid(c,Fluid.Water,1,.5);assert(not M.T.check(p,s,w,'wash'))
         f.purity=1;local soap=SM_CARE_drainable(c,'Base.Soap2',1)
-        local ok,_,plan=M.T.check(p,s,w,'washSoap',false);assert(ok)
+        local ok,_,plan=M.T.check(p,s,w,'washSoap');assert(ok)
         soap.left=0;assert(not M.T.finish(p,s,w,'washSoap',.8,plan) and f.amount==1)
-        f.amount=.2;assert(not M.T.check(p,s,w,'wash',false))
-        c:Remove(bad);SM_CARE_fluid(c,Fluid.TaintedWater,1);assert(not M.T.check(p,s,w,'wash',false))
+        f.amount=.2;assert(not M.T.check(p,s,w,'wash'))
+        c:Remove(bad);SM_CARE_fluid(c,Fluid.TaintedWater,1);assert(not M.T.check(p,s,w,'wash'))
     """)
     check('irrigation rejects disinfectant whose contents change after planning without spending supplies',"""
         local M=SurvivorMedicine;local p,c,list,s=SM_CARE_fixture();local w=M.add(s,'deep',0,1,0)
         w.contamination=.6;local item,f=SM_CARE_fluid(c,Fluid.Alcohol,1);item.id='Base.Disinfectant'
         c:AddItem('Base.Bandage')
-        local ok,_,plan=M.T.check(p,s,w,'clean',false);assert(ok)
+        local ok,_,plan=M.T.check(p,s,w,'clean');assert(ok)
         function f:contains(kind) return kind==Fluid.Water end
         local before=#list;assert(not M.T.finish(p,s,w,'clean',.8,plan))
         assert(#list==before and f.amount==1 and not M.T.plan(p,'clean'))
@@ -72,13 +72,13 @@ def verify(J,Manager,run,root,mod):
         w.contamination=.8;w.irrigationNeeded=true
         local bottle,f=SM_CARE_fluid(c,Fluid.Water,1);local soap=SM_CARE_drainable(c,'Base.Soap2',3)
         local bandage=c:AddItem('Base.Bandage')
-        local ok,_,plan=M.T.check(p,s,w,'clean',false);assert(ok and #plan==2)
+        local ok,_,plan=M.T.check(p,s,w,'clean');assert(ok and #plan==2)
         f.purity=.5;assert(not M.T.finish(p,s,w,'clean',.8,plan) and f.amount==1 and soap.left==3)
         f.purity=1;assert(M.T.finish(p,s,w,'clean',.8,plan))
         assert(math.abs(f.amount-.75)<.001 and soap.left==2 and c:contains(bottle) and c:contains(bandage))
         assert(not M.Care.needsCleaning(w) and (w.sterileUntil or 0)<=M.now())
         w.contamination=.8;w.irrigationNeeded=true;c:AddItem('Base.Bandage');soap.left=0
-        assert(not M.T.check(p,s,w,'clean',false))
+        assert(not M.T.check(p,s,w,'clean'))
     """)
     check('dirty deep wounds can close and recover at a reduced rate',"""
         local M=SurvivorMedicine;local p,c,list,s=SM_CARE_fixture()
@@ -101,7 +101,7 @@ def verify(J,Manager,run,root,mod):
     check('iodine bottle loses one dose and lasts longer with less treatment soreness than alcohol',"""
         local M=SurvivorMedicine;local p,c,list,s=SM_CARE_fixture();local w=M.add(s,'cut',0,1,0)
         w.contamination=.6;local bottle=SM_CARE_drainable(c,'SurvivorMedicine.Iodine',10)
-        local ok,_,plan=M.T.check(p,s,w,'iodine',false);assert(ok and M.T.finish(p,s,w,'iodine',.8,plan))
+        local ok,_,plan=M.T.check(p,s,w,'iodine');assert(ok and M.T.finish(p,s,w,'iodine',.8,plan))
         assert(bottle.left==9 and c:contains(bottle) and w.sterileUntil==M.now()+360 and w.treatmentPain==1)
         local alcohol=M.add(s,'cut',1,1,0);M.T.apply(p,s,alcohol,'disinfect',.8,{clean=1})
         assert(alcohol.sterileUntil==M.now()+180 and alcohol.treatmentPain==4)
@@ -124,18 +124,18 @@ def verify(J,Manager,run,root,mod):
         w.supported=true;w.supportType='Base.Splint';w.alignmentQuality=.8
         local cut=M.add(s,'cut',13,1,0);cut.stages.close=true
         assert(not M.T.eligible(s,w,'cast'));cut.progress=1
-        local ok,_,plan=M.T.check(p,s,w,'cast',false);assert(ok and M.T.finish(p,s,w,'cast',.8,plan))
+        local ok,_,plan=M.T.check(p,s,w,'cast');assert(ok and M.T.finish(p,s,w,'cast',.8,plan))
         assert(not c:contains(kit) and w.supportType=='SurvivorMedicine.CastKit' and w.alignmentQuality==.8)
         assert(c:contains('Base.Splint') and not M.T.eligible(s,w,'unsupport'))
-        assert(not M.T.check(p,s,w,'uncast',false));local scissors=c:AddItem('Base.Scissors')
-        ok,_,plan=M.T.check(p,s,w,'uncast',false);assert(ok and M.T.finish(p,s,w,'uncast',.8,plan))
+        assert(not M.T.check(p,s,w,'uncast'));local scissors=c:AddItem('Base.Scissors')
+        ok,_,plan=M.T.check(p,s,w,'uncast');assert(ok and M.T.finish(p,s,w,'uncast',.8,plan))
         assert(not w.supported and c:contains(scissors) and not c:contains('SurvivorMedicine.CastKit'))
         assert(not M.T.eligible(s,w,'uncast'))
     """)
     check('elastic and sling support cannot project a fracture splint or provide rigid recovery benefits',"""
         local M=SurvivorMedicine;local p,c,list,s=SM_CARE_fixture();local w=M.add(s,'fracture',0,1,0)
         assert(string.find(table.concat(M.recoveryAdvice(s,w),' '),'Avoid moving fracture',1,true))
-        c:AddItem('SurvivorMedicine.Sling');local ok,_,plan=M.T.check(p,s,w,'sling',false)
+        c:AddItem('SurvivorMedicine.Sling');local ok,_,plan=M.T.check(p,s,w,'sling')
         assert(ok and M.T.finish(p,s,w,'sling',.8,plan));assert(not M.supportProfile(w).rigid)
         assert(not M.Native.project(s,0).isSplint)
         assert(M.supportBenefit({})==0 and M.supportProfile({}).pain==1)
@@ -240,7 +240,7 @@ def verify(J,Manager,run,root,mod):
         SM_UI_MS=10000;M.Audio.play(p,'checkpoint');assert(#SM_CARE_SOUNDS==1 and SM_CARE_SOUNDS[1].volume==.4)
         M.Audio.play(p,'checkpoint');assert(#SM_CARE_SOUNDS==1)
         M.Audio.play(p,'handling');assert(#SM_CARE_SOUNDS==2 and SM_CARE_SOUNDS[2].volume==.2)
-        SM_UI_MS=11000;options:getOption('feedback'):setValue(0);M.Audio.play(p,'mistake');assert(#SM_CARE_SOUNDS==2)
+        SM_UI_MS=11000;options:getOption('feedback'):setValue(0);M.Audio.play(p,'checkpoint');assert(#SM_CARE_SOUNDS==2)
         options:getOption('master'):setValue(0);M.Audio.play(p,'handling');assert(#SM_CARE_SOUNDS==2)
     """)
     check('bundled B42 mod options persist client volume without writing character state',"""

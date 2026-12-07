@@ -28,18 +28,20 @@ function M.pressureAnim(bodyPart)
     if t==BodyPartType.UpperLeg_L then return "SMPressLegL" end
     if t==BodyPartType.UpperLeg_R then return "SMPressLegR" end
 end
-function A:new(player,id,key,careful,patient,material)
+function A:new(player,id,key,patient,material)
     local o=ISBaseTimedAction.new(self,player)
     o.patient=patient or player
     local w=M.find(M.state(o.patient),id)
     o.material=material
-    o.id=id; o.key=key; o.careful=careful and w and M.P.kind(w,key)~=nil
-    o.stopOnWalk=not M.canWalkTreatment(player,o.patient,w,key,o.careful)
+    -- Procedures (suturing, extraction, ...) play an automatic illustration and
+    -- commit milestone by milestone; other care is a single timed action.
+    o.id=id; o.key=key; o.automatic=w and M.P.kind(w,key)~=nil or false
+    o.stopOnWalk=not M.canWalkTreatment(player,o.patient,w,key)
     o.stopOnRun=true; o.stopOnAim=true
     -- LuaTimedActionNew advances at GameTime multiplier per update (48 units/s
     -- at 1x). This is unrelated to the sandbox's game-minutes-per-day setting.
     -- Native -1 is an indefinite action, completed only by finished work.
-    o.maxTime=(key=="direct" or isClient() or o.careful) and -1 or M.T.duration(player,key,false,w,M.T.plan(player,key,M.T.activeWork(w,key),nil,nil,material,w))*48
+    o.maxTime=(key=="direct" or isClient() or o.automatic) and -1 or M.T.duration(player,key,w,M.T.plan(player,key,M.T.activeWork(w,key),nil,nil,material,w))*48
     return o
 end
 function A:patientAvailable()
@@ -63,9 +65,9 @@ function A:isValid()
     if self.key=="direct" and self.smPressureBound and M.runtimeFor(self.character).treatmentAction~=self then return false end
     if not M.enabled or not self:patientAvailable() then return false end
     if isClient() then return not self.netFailed end
-    if self.careful and self.committed then return true end
+    if self.automatic and self.committed then return true end
     local state=M.state(self.patient)
-    return M.T.check(self.character,state,M.find(state,self.id),self.key,self.careful,nil,nil,self.material)
+    return M.T.check(self.character,state,M.find(state,self.id),self.key,nil,nil,self.material)
 end
 -- Each treatment plays a looped, slowed clip from media/AnimSets/player/
 -- actions/SM*.xml: vanilla's one-shot clips end long before our timers.
@@ -103,7 +105,7 @@ function A:start()
     end
     local state=M.state(self.patient)
     local w=M.find(state,self.id)
-    local ok,reason,plan=M.T.check(self.character,state,w,self.key,self.careful,nil,nil,self.material)
+    local ok,reason,plan=M.T.check(self.character,state,w,self.key,nil,nil,self.material)
     if not ok then M.tell(self.character,reason); self:forceStop(); return end
     if self.patient~=self.character then self.patientPosition=M.Net.position(self.patient) end
     M.Audio.play(self.character,"handling")
@@ -111,51 +113,48 @@ function A:start()
     self.baseQuality=M.T.preparation(self.character,w)
     M.bindTreatmentAction(self,true)
     M.startTreatmentAnim(self)
-    if self.careful then
-        self.work=M.T.beginCareful(w,self.key)
-        self.traits=M.T.traits(self.character,w,self.key,plan)
-        self.game=M.ProcedureGame:new(self)
-        self.game:initialise(); self.game:addToUIManager()
+    if self.automatic then
+        self.autoPlan=M.P.automaticTreatmentPlan(w,self.key)
+        self.autoDuration=M.T.duration(self.character,self.key,w,plan,self.autoPlan)
+        self.autoLast=getTimestampMs();self.autoElapsed=0;self.autoCompleted=0;self.autoProgress=0
+        self.work=M.T.beginWork(w,self.key);self.traits=M.T.traits(self.character,w)
+        if M.Audio.showProcedures() then
+            self.game=M.ProcedureGame:new(self);self.game:initialise();self.game:addToUIManager()
+        end
     end
-end
-function A:checkpoint(score)
-    if isClient() then return M.Net.checkpoint(self,score) end
-    if self.finished or self.completionAttempted or not self:isValid() then return false end
-    local state=M.state(self.patient)
-    local w=M.find(state,self.id)
-    local ok=M.T.commitWork(self.character,state,w,self.key,self.work,score,self.traits.preparation,self.material)
-    if not ok then self:forceStop(); return false end
-    -- Supplies are re-evaluated at checkpoints. Keep the next fragment's
-    -- illustrated instrument in sync if the available tool has changed.
-    self.plan=M.T.plan(self.character,self.key,self.work,nil,nil,self.material,M.find(M.state(self.patient),self.id))
-    M.Audio.play(self.character,"checkpoint")
-    if #self.work.units==self.work.total then
-        if self.key=="repair" and self.work.kind=="control" then
-            self.work=M.T.beginCareful(w,"repair")
-            self.plan=M.T.plan(self.character,self.key,self.work,nil,nil,self.material,w)
-        else self.committed=true end
-    end
-    return true
-end
-function A:mistake(amount)
-    if isClient() then return M.Net.fault(self,amount) end
-    if self.finished or self.committed then return end
-    local w=M.find(M.state(self.patient),self.id)
-    if w then M.T.fault(w,self.work,amount);M.Audio.play(self.character,"mistake") end
 end
 function A:update()
     if self.finished or self.cancelled then return end
     if isClient() then return M.Net.actionTick(self) end
-    if self.careful then
-        local controls=UIManager.getSpeedControls()
-        if controls:getCurrentGameSpeed()>1 then setGameSpeed(1) end
-        if self.committed then
-            -- The final stitch is already paid and physically complete. Let its
-            -- local knot animation finish before removing the procedure window.
-            if not (self.game and self.game:hasFinishAnimation()) then self:forceComplete() end
-            return
+    if self.automatic then
+        local now=getTimestampMs();local delta=math.max(0,(now-self.autoLast)/1000);self.autoLast=now
+        local controls=UIManager.getSpeedControls();local speed=controls:getCurrentGameSpeed()
+        if speed>1 then setGameSpeed(1) end
+        if speed>0 then self.autoElapsed=self.autoElapsed+delta end
+        self.autoProgress=M.clamp(self.autoElapsed/math.max(.001,self.autoDuration),0,1)
+        local due=M.P.playbackDue(self.autoPlan,self.autoProgress)
+        while self.autoCompleted<due and not self.committed do
+            local state=M.state(self.patient);local wound=M.find(state,self.id)
+            if not wound then self:forceStop();return end
+            local previousKind=self.work.kind
+            local ok,nextWork,done=M.T.commitAutomatic(self.character,state,wound,self.key,self.work,
+                self.traits.preparation,ZombRand(1001)/1000,self.material)
+            if not ok then self:forceStop();return end
+            self.work=nextWork;self.committed=done;self.autoCompleted=self.autoCompleted+1
+            -- Supplies are re-evaluated at milestones. Keep the next fragment's
+            -- illustrated instrument in sync if the available tool has changed.
+            self.plan=M.T.plan(self.character,self.key,self.work,nil,nil,self.material,wound)
+            if self.game then
+                if previousKind~=self.work.kind then self.game:switchWork(self.work) end
+                for i=1,#self.work.units do self.game.sutureClosure[i]=1 end
+                self.game.logic:reset()
+            end
         end
-        self.action:setJobDelta(M.P.progress(self.work))
+        self.action:setJobDelta(self.autoProgress)
+        if self.committed then
+            M.tell(self.character,getText("UI_SM_QualityResult",M.P.qualityLabel(M.P.mean(self.work))))
+            self:forceComplete()
+        end
     end
     self.character:setMetabolicTarget(Metabolics.LightDomestic)
 end
@@ -195,15 +194,15 @@ function A:complete()
     self.completionAttempted=true
     local runtime=M.runtimeFor(self.character)
     if runtime.pendingTreatmentCompletion==self then runtime.pendingTreatmentCompletion=nil end
-    if self.careful then
-        -- Checkpoints already committed physical work and materials. Never
+    if self.automatic then
+        -- Milestones already committed physical work and materials. Never
         -- apply them again when B42 delivers complete()/perform() separately.
         self.committed=self.committed==true and self.work and #self.work.units==self.work.total
     else
         local state=M.state(self.patient)
         local w=M.find(state,self.id)
         self.committed=M.enabled and self:patientAvailable() and w~=nil and self.plan~=nil
-            and M.T.check(self.character,state,w,self.key,false,nil,nil,self.material)
+            and M.T.check(self.character,state,w,self.key,nil,nil,self.material)
             and M.T.finish(self.character,state,w,self.key,self.baseQuality,self.plan)
     end
     if self.committed then M.Audio.play(self.character,"checkpoint") end
@@ -222,7 +221,7 @@ local function queuePreparedTreatment(player,id,key,patient,material)
     -- Resolve again when this reaches the front of the queue: earlier care may
     -- have spent supplies, healed the injury, or moved its original container.
     local w=M.find(M.state(patient),id)
-    local ok,reason,plan=M.T.check(player,M.state(patient),w,key,false,nil,nil,material)
+    local ok,reason,plan=M.T.check(player,M.state(patient),w,key,nil,nil,material)
     if not ok then M.tell(player,reason);return end
     local pack=M.T.packForTreatment(player,key,w,plan)
     local inventory=player:getInventory();local origin=pack and pack:getContainer()
@@ -230,7 +229,7 @@ local function queuePreparedTreatment(player,id,key,patient,material)
     if nested then
         ISTimedActionQueue.add(ISInventoryTransferUtil.newInventoryTransferAction(player,pack,origin,inventory))
     end
-    ISTimedActionQueue.add(A:new(player,id,key,false,patient,material))
+    ISTimedActionQueue.add(A:new(player,id,key,patient,material))
     if nested then
         -- Queue only the whole pack. Tools and partly used supplies stay inside;
         -- their normal per-item consumption/preparation remains authoritative.
@@ -379,14 +378,14 @@ function M.togglePressure(player,id,patient)
     if state=="holding" then return M.stopPressure(player) end
     if state=="pending" then M.stopPressure(player);return true end
     local wound=M.find(M.state(patient),id)
-    local ok,reason=M.T.check(player,M.state(patient),wound,"direct",false)
+    local ok,reason=M.T.check(player,M.state(patient),wound,"direct")
     if not ok then M.tell(player,reason);return false end
     -- A deliberate new target replaces the previous target, never stacks it.
     M.stopPressure(player)
     local queue=ISTimedActionQueue.getTimedActionQueue(player)
     if #queue.queue>0 or not player:getCharacterActions():isEmpty() then
         runtime.pressureReturn={id=id,patient=patient}
-    else ISTimedActionQueue.add(A:new(player,id,"direct",false,patient)) end
+    else ISTimedActionQueue.add(A:new(player,id,"direct",patient)) end
     return true
 end
 function M.resumePressure(player)
@@ -410,9 +409,9 @@ function M.resumePressure(player)
     if receiving and not receiving.finished and receiving.character~=player then runtime.pressureReturn=nil;return end
     local wound=M.find(M.state(patient),pending.id)
     local moving=player:isPlayerMoving() or patient:isPlayerMoving()
-    if not wound or (moving and not M.canWalkTreatment(player,patient,wound,"direct",false)) then runtime.pressureReturn=nil;return end
+    if not wound or (moving and not M.canWalkTreatment(player,patient,wound,"direct")) then runtime.pressureReturn=nil;return end
     runtime.pressureReturn=nil
-    if M.T.check(player,M.state(patient),wound,"direct",false) then M.togglePressure(player,pending.id,patient) end
+    if M.T.check(player,M.state(patient),wound,"direct") then M.togglePressure(player,pending.id,patient) end
 end
 local function queuedTreatment(player,id,key,patient)
     local queue=ISTimedActionQueue.getTimedActionQueue(player)
@@ -427,22 +426,21 @@ local function queuedTreatment(player,id,key,patient)
     return active and not active.cancelled and not active.finished and active.id==id and active.key==key
         and (active.patient or player)==patient
 end
-function M.queue(player,id,key,careful,patient,material)
+function M.queue(player,id,key,patient,material)
     patient=patient or player
     if key=="direct" then return M.togglePressure(player,id,patient) end
     local state=M.state(patient)
     local w=M.find(state,id)
-    careful=careful or M.requiresMinigame(w,key)
     if queuedTreatment(player,id,key,patient) then M.tell(player,getText("UI_SM_TreatmentAlreadyQueued"));return false end
-    local ok,reason,plan,steps=M.T.preview(player,state,w,key,careful,nil,material)
+    local ok,reason,plan,steps=M.T.preview(player,state,w,key,nil,material)
     if not ok then M.tell(player,reason); return end
     if #steps>0 then
         local step=steps[1]
-        local removal=A:new(player,step.id,step.key,false,patient)
+        local removal=A:new(player,step.id,step.key,patient)
         local request={id=id,key=key,patient=patient,active=true}
         local nextAction=ISQueueActionsAction:new(player,function(actor)
             request.active=false
-            if removal.committed then M.queue(actor,id,key,careful,patient,material) end
+            if removal.committed then M.queue(actor,id,key,patient,material) end
         end)
         nextAction.smTreatmentRequest=request
         -- perform() can advance the queue before complete() commits removal.
@@ -451,7 +449,7 @@ function M.queue(player,id,key,careful,patient,material)
         nextAction.waitToStart=function()
             return not removal.committed and not removal.completionAttempted and not removal.cancelled and not removal.netFailed
         end
-        nextAction.stopOnWalk=not M.canWalkTreatment(player,patient,w,key,careful)
+        nextAction.stopOnWalk=not M.canWalkTreatment(player,patient,w,key)
         nextAction.stopOnRun=true;nextAction.stopOnAim=true
         ISTimedActionQueue.add(removal)
         ISTimedActionQueue.add(nextAction)
@@ -462,7 +460,7 @@ function M.queue(player,id,key,careful,patient,material)
         -- Explicit menu wording and this warning precede removing hemostasis.
         M.tell(player,getText("UI_SM_356"))
     end
-    local pack=not careful and M.T.packForTreatment(player,key,w,plan)
+    local pack=M.T.packForTreatment(player,key,w,plan)
     if pack and pack:getContainer()~=player:getInventory() then
         local request={id=id,key=key,patient=patient,active=true}
         local function prepare(actor,...)
@@ -479,7 +477,7 @@ function M.queue(player,id,key,careful,patient,material)
             end
         end
     else
-        ISTimedActionQueue.add(A:new(player,id,key,careful==true,patient,material))
+        ISTimedActionQueue.add(A:new(player,id,key,patient,material))
     end
 end
 function M.treatmentKnown(state,w,key)
@@ -518,14 +516,24 @@ local GROUPED={
 }
 -- Preview the execution planner, including its complete-pack preference and
 -- paid checkpoints. Never prepare, transfer or consume supplies while hovering.
-function M.treatmentTooltip(player,w,key,careful,ok,reason,patient,material)
+function M.treatmentTooltip(player,w,key,ok,reason,patient,material)
     patient=patient or player
     local lines={getText(key=="clean" and w.kind=="burn" and "UI_SM_Help_cleanBurn" or "UI_SM_Help_"..key)}
+    if key=="close" and M.catalog[w.kind].major and M.catalog[w.kind].open then
+        -- Both warnings share one orange block. Rich-text colour tags persist
+        -- across <LINE>, so PUSHRGB/POPRGB keeps the orange from leaking into
+        -- the help and supply lines that follow.
+        local warnings={}
+        if not w.stages.repair then warnings[#warnings+1]=getText("UI_SM_EmergencyStitchHelp") end
+        if M.state(patient).examined[w.id]~=nil and ((w.abscess or 0)>.1 or (w.deadTissue or 0)>.1 or (w.infection or 0)>.25) then
+            warnings[#warnings+1]=getText("UI_SM_EmergencyStitchInfectionWarning")
+        end
+        if #warnings>0 then lines[#lines+1]="<PUSHRGB:1,0.65,0.3> "..table.concat(warnings," <LINE> ").." <POPRGB>" end
+    end
     if (key=="clean" or key=="wash" or key=="washSoap") and M.Care.needsCleaning(w) then
         lines[#lines+1]=getText((w.cavityOpen and not w.cavityClean) and "UI_SM_DirtyCavity" or "UI_SM_DirtyWound")
     end
-    if careful then lines[#lines+1]=getText("UI_SM_TipCareful") end
-    local _,missing,plan,steps=M.T.preview(player,M.state(patient),w,key,careful,nil,material)
+    local _,missing,plan,steps=M.T.preview(player,M.state(patient),w,key,nil,material)
     if #steps>0 then
         local labels={};local cast=false
         for _,step in ipairs(steps) do labels[#labels+1]=M.T.defs[step.key].label;cast=cast or step.key=="uncast" end
@@ -589,18 +597,17 @@ function M.treatmentTooltip(player,w,key,careful,ok,reason,patient,material)
     if not ok then lines[#lines+1]="<RGB:1,0.65,0.55> "..(reason or missing) end
     return table.concat(lines," <LINE> ")
 end
-local function entry(context,player,w,key,careful,labelKey,patient,items,material,labelOverride)
+local function entry(context,player,w,key,labelKey,patient,items,material,labelOverride)
     patient=patient or player
-    if not careful and M.requiresMinigame(w,key) then return end
-    local ok,reason,plan=M.T.preview(player,M.state(patient),w,key,careful,items,material)
-    local label=careful and getText("UI_SM_Carefully_"..key) or (labelKey and getText(labelKey) or M.T.defs[key].label)
-    if key=="clean" and w.kind=="burn" then label=getText(careful and "UI_SM_Carefully_cleanBurn" or "UI_SM_CleanBurn") end
+    local ok,reason,plan=M.T.preview(player,M.state(patient),w,key,items,material)
+    local label=labelKey and getText(labelKey) or M.T.defs[key].label
+    if key=="clean" and w.kind=="burn" then label=getText("UI_SM_CleanBurn") end
     if labelOverride then label=labelOverride end
     local pressure=key=="direct" and M.pressureState(player,w.id,patient)
     if pressure then label=getText(pressure=="holding" and "UI_SM_ReleasePressure" or "UI_SM_CancelPressureReturn") end
     local work=w.procedures and w.procedures[key]
-    if work and #work.units>0 and #work.units<work.total then label=getText("UI_SM_ResumeTreatment")..": "..(labelOverride or (careful and getText("UI_SM_Carefully_"..key) or M.treatmentLabels[key])) end
-    local option=context:addOption(label,player,M.queue,w.id,key,careful,patient,material)
+    if work and #work.units>0 and #work.units<work.total then label=getText("UI_SM_ResumeTreatment")..": "..(labelOverride or M.treatmentLabels[key]) end
+    local option=context:addOption(label,player,M.queue,w.id,key,patient,material)
     local itemType=material or (key=="adhesive" and M.T.items.adhesive[1])
     if key=="disinfect" then
         for _,supply in ipairs(plan or {}) do if supply.group=="antiseptic" then itemType=supply.item:getFullType();break end end
@@ -613,7 +620,7 @@ local function entry(context,player,w,key,careful,labelKey,patient,items,materia
     option.iconTexture=option.iconTexture or getTexture(M.P.actionIcons[key])
     option.notAvailable=not pressure and not ok
     local tip=ISToolTip:new();tip:initialise();tip.name=pressure and label or (key=="clean" and w.kind=="burn" and getText("UI_SM_CleanBurn") or M.T.defs[key].label);tip.maxLineWidth=360
-    tip.description=pressure and getText(pressure=="holding" and "UI_SM_Help_releasePressure" or "UI_SM_Help_cancelPressure") or M.treatmentTooltip(player,w,key,careful,ok,reason,patient,material)
+    tip.description=pressure and getText(pressure=="holding" and "UI_SM_Help_releasePressure" or "UI_SM_Help_cancelPressure") or M.treatmentTooltip(player,w,key,ok,reason,patient,material)
     option.toolTip=tip
 end
 -- These methods differ in compression/depth. Their children choose the
@@ -625,7 +632,7 @@ local function materialMenu(context,player,w,key,patient,items)
     option.iconTexture=getTexture(M.P.actionIcons[key])
     local menu=ISContextMenu:getNew(context);context:addSubMenu(option,menu)
     if key=="ordinary" and M.menuAvailable(M.state(patient),w,"adhesive") then
-        entry(menu,player,w,"adhesive",false,nil,patient,items,nil,nil)
+        entry(menu,player,w,"adhesive",nil,patient,items,nil,nil)
     end
     local choices={}
     for _,id in ipairs(M.T.items.dressing) do
@@ -641,13 +648,13 @@ local function materialMenu(context,player,w,key,patient,items)
         end
     end
     -- Keep unavailable care discoverable, with its usual requirements tooltip.
-    if #choices==0 then entry(menu,player,w,key,false,labelKey,patient,items,nil,nil) end
+    if #choices==0 then entry(menu,player,w,key,labelKey,patient,items,nil,nil) end
     local work=M.T.activeWork(w,key)
     local count=math.max(0,M.T.defs[key].materials[1][2]-(work and work.paid.dressing or 0))
     for _,id in ipairs(choices) do
         local selectedCount=count
         if key=="tourniquet" and M.T.improvisedTourniquet(id) then selectedCount=M.T.tourniquetCount(id) end
-        entry(menu,player,w,key,false,nil,patient,items,id,getItemName(id).." x"..selectedCount)
+        entry(menu,player,w,key,nil,patient,items,id,getItemName(id).." x"..selectedCount)
     end
     local automatic=M.T.plan(player,key,M.T.activeWork(w,key),nil,items)
     local first,mixed
@@ -658,19 +665,11 @@ local function materialMenu(context,player,w,key,patient,items)
             first=first or id
         end
     end
-    if mixed then entry(menu,player,w,key,false,"UI_SM_MixedDressings",patient,items,nil,nil) end
-    if M.P.kind(w,key) then
-        local careful=menu:addOption(getText("UI_SM_Carefully_"..key))
-        careful.iconTexture=getTexture(M.P.actionIcons[key])
-        local sub=ISContextMenu:getNew(menu);menu:addSubMenu(careful,sub)
-        if #choices==0 then entry(sub,player,w,key,true,nil,patient,items,nil,nil) end
-        if mixed then entry(sub,player,w,key,true,nil,patient,items,nil,getText("UI_SM_MixedDressings")) end
-        for _,id in ipairs(choices) do entry(sub,player,w,key,true,nil,patient,items,id,getItemName(id).." x"..count) end
-    end
+    if mixed then entry(menu,player,w,key,"UI_SM_MixedDressings",patient,items,nil,nil) end
 end
 function M.addTreatmentMenus(context,player,w,patient,onlyGroup)
     patient=patient or player
-    local state=M.state(patient);local groups={};local targets={}
+    local state=M.state(patient);local groups={}
     -- Snapshot only for this menu build; execution always replans from live inventory.
     local items=M.T.inventory(player:getInventory())
     -- Dressing type/condition lives in the Health list and its hover. A
@@ -703,32 +702,20 @@ function M.addTreatmentMenus(context,player,w,patient,onlyGroup)
                 end
             end
             if materialMethods[key] then materialMenu(target,player,w,key,patient,items)
-            else
-                targets[key]=target
-                entry(target,player,w,key,false,grouped and grouped[2],patient,items,nil,nil)
-            end
+            else entry(target,player,w,key,grouped and grouped[2],patient,items,nil,nil) end
         end
-    end
-    -- All normal treatments come first; related Careful choices are appended
-    -- last in their own treatment menu, never in a global mode submenu.
-    for _,key in ipairs(M.T.order) do
-        if targets[key] and M.P.kind(w,key) then entry(targets[key],player,w,key,true,nil,patient,items,nil,nil) end
     end
 end
 function M.addDressingOptions(context,player,w,patient)
     patient=patient or player
-    local state=M.state(patient);local careful={}
+    local state=M.state(patient)
     local items=M.T.inventory(player:getInventory())
     for _,key in ipairs(M.T.order) do
         local grouped=GROUPED[key]
         if key~="adhesive" and grouped and grouped[1]=="bandage" and M.menuAvailable(state,w,key) then
             if materialMethods[key] then materialMenu(context,player,w,key,patient,items)
-            else
-                entry(context,player,w,key,false,grouped[2],patient,items,nil,nil)
-                if M.P.kind(w,key) then careful[#careful+1]=key end
-            end
+            else entry(context,player,w,key,grouped[2],patient,items,nil,nil) end
         end
     end
-    for _,key in ipairs(careful) do entry(context,player,w,key,true,nil,patient,items,nil,nil) end
 end
 return M

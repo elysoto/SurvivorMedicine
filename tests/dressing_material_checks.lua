@@ -86,7 +86,7 @@ test('stabilization returns each actual cloth independently when removed or upgr
  plan=T.plan(p,'support');assert(plan and T.finish(p,s,w,'support',1,plan))
  local got=counts(list);assert(got['Base.RippedSheetsDirty']==1 and got['Base.BandageDirty']==1 and not w.supportMaterials)
 end)
-test('completed splint replaces rigid support and dressings, including resumed careful work',function()
+test('completed splint replaces rigid support and dressings, including resumed procedure work',function()
  local p,s,w,c,list=fixture({'Base.Splint'},'fracture')
  local plan=T.plan(p,'support');assert(plan and #plan==1 and plan[1].group=='support' and plan[1].item==list[1])
  assert(T.finish(p,s,w,'support',1,plan) and w.supported and w.supportType=='Base.Splint' and #list==0)
@@ -124,6 +124,14 @@ test('material capacity changes saturation speed without changing initial pressu
  assert(math.abs(rows[1].saturation/rows[2].saturation-1.25)<.000001)
  assert(math.abs(rows[1].saturation/rows[3].saturation-1.5)<.000001)
 end)
+test('deep bleeding under emergency stitches does not soak an external dressing',function()
+ local p,s,w=fixture({'Base.Bandage'})
+ w.kind='gunshot';w.bleed=.75;w.part=6;w.clot=0
+ w.emergencyCap=M.emergencyClosureCap(w);w.emergencyClosed=true;w.deepClot=0;w.stages.close=true
+ local d=apply(p,s,w,'ordinary');local before=s.blood
+ M.step(s,10,{now=M.now()+10,strain=false,thirst=1,random=function() return 1 end})
+ assert(s.blood<before and d.saturation==0 and d.clean<1)
+end)
 test('mixed cleanliness takes the worst material and sterility requires all dressing pieces',function()
  local p,s,w,c,list=fixture({'Base.Bandage','Base.RippedSheetsDirty'});local d=apply(p,s,w,'pressure')
  assert(d.clean==.1 and not d.sterile and d.capacity==2.5)
@@ -131,6 +139,14 @@ test('mixed cleanliness takes the worst material and sterility requires all dres
  p,s,w,c,list=fixture({'Base.Bandage','Base.RippedSheets'})
  for _,item in ipairs(list) do assert(M.S.prepare(item,'sterilize')) end
  d=apply(p,s,w,'pressure');assert(d.sterile and d.clean==1)
+end)
+test('packing cleanliness depends on dressings, not old instrument state',function()
+ for _,case in ipairs({{'Base.RippedSheets',1},{'Base.RippedSheetsDirty',.1}}) do
+  local p,s,w,c,list=fixture({'Base.Bandage','Base.RippedSheets',case[1],'Base.Tweezers'})
+  list[4]:getModData().SM_Preparation={state='used',clean=.2,sterile=false}
+  local d=apply(p,s,w,'packing')
+  assert(d.clean==case[2] and list[1]:getFullType()=='Base.Tweezers')
+ end
 end)
 test('prepared pads add absorbency but disposable dressings, adhesives and packing are never refunded',function()
  local p,s,w,c,list=fixture({'SurvivorMedicine.PressurePad','Base.RippedSheets'});local d=apply(p,s,w,'pressure')
@@ -191,11 +207,11 @@ test('active TOC disables custom application but preserves release and inactive 
  local ok,err=pcall(function()
   local active=true;getActivatedMods=function() return {contains=function(_,id) return active and id=='TheOnlyCurePlus' end} end
   local p,s,w=fixture({'Base.RippedSheets','Base.Screwdriver'})
-  assert(not T.eligible(s,w,'tourniquet',true));assert(not T.check(p,s,w,'tourniquet',false))
+  assert(not T.eligible(s,w,'tourniquet',true));assert(not T.check(p,s,w,'tourniquet'))
   assert(not T.plan(p,'tourniquet'));assert(not T.plan(p,'tourniquet',nil,nil,nil,'Base.Rope'))
   s.tourniquets[w.part]={applied=M.now(),security=1}
   assert(T.eligible(s,w,'release',true));assert(T.finish(p,s,w,'release',1,{}));assert(not s.tourniquets[w.part])
-  active=false;assert(T.check(p,s,w,'tourniquet',false))
+  active=false;assert(T.check(p,s,w,'tourniquet'))
  end)
  getActivatedMods=original;assert(ok,err)
 end)

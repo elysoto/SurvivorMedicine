@@ -26,7 +26,7 @@ def verify(J,Manager,run,root,mod):
         """,'restore access preparation boundaries')
     return [dict(name=name,passed=True) for name in [
         'automatic exposure preflights target supplies, removal tools and skills before removing anything',
-        'Quick and Careful surgery remove the regional cast then target dressing without touching other dressings',
+        'surgery removes the regional cast then target dressing without touching other dressings',
         'native queue continuation waits for physical removal after perform-before-complete',
         'cancelled preparation never continues surgery; completed cast removal remains completed',
         'actual surgical commits still reject covered wounds while menu planning permits them']]

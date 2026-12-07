@@ -74,7 +74,7 @@ function S.display(text,width,dressingColor)
         if text==getText("UI_SM_192") or text==getText("UI_SM_037") or text==getText("UI_SM_036") then color={.65,.85,.75} end
         if text==getText("UI_SM_Bleeding_light") then color={1,.65,.65}
         elseif text==getText("UI_SM_Bleeding_moderate") then color={1,.48,.48}
-        elseif text==getText("UI_SM_Bleeding_heavy") or text==getText("UI_SM_Bleeding_extreme") then color={1,.3,.3}
+        elseif text==getText("UI_SM_Bleeding_heavy") or text==getText("UI_SM_Bleeding_extreme") or text==getText("UI_SM_DeepBleeding") then color={1,.3,.3}
         elseif text==getText("UI_SM_SummaryForeign") then color={.78,.65,1}
         else
             for _,key in ipairs({"UI_SM_426","UI_SM_232","UI_SM_027","UI_SM_198","UI_SM_091","UI_SM_162","UI_SM_AvoidMovingFracture","UI_SM_SummaryReopened","UI_SM_RemoveCastFirst","UI_SM_DirtyWound","UI_SM_SummaryTissueRepair","UI_SM_SummaryStitches"}) do
@@ -94,7 +94,7 @@ function S.next(player,state,w)
         if M.T.eligible(state,w,key,true) then return key end
     end
     if M.bleedRate(w,M.runtimeFor(player).pressure==w.id,state)>.02 then
-        if not M.catalog[w.kind].internal then return "direct" end
+        if not M.catalog[w.kind].internal and not (w.emergencyClosed and w.stages.close) then return "direct" end
         -- External pressure cannot treat an internal injury. Offer only the
         -- next eligible surgical stage after its diagnosis has been established.
         for _,key in ipairs({"repair"}) do
@@ -127,7 +127,7 @@ function S.compact(player,state,w)
     local rows={}
     local function add(text) rows[#rows+1]=text end
     local rate=M.bleedRate(w,M.runtimeFor(player).pressure==w.id,state)
-    if rate>0 then add(M.bleedingText(player,w)) end
+    if rate>0 then add(w.emergencyClosed and w.stages.close and getText("UI_SM_DeepBleeding") or M.bleedingText(player,w)) end
     local d=w.dressing
     if d.kind~="none" then
         if d.kind=="tourniquet" and M.now()-(d.applied or M.now())>90 then add(getText("UI_SM_475")) end

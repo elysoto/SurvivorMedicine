@@ -24,8 +24,8 @@ the available state may not distinguish a second gunshot from another deep
 wound, and the new injury can be classified as a gunshot.
 
 In multiplayer, examine another player through the native Medical Check / Health
-interface. The same injury buttons, treatment menus and optional Careful minigames
-work on that patient. Medicines uses the treating player's inventory and can
+interface. The same injury buttons, treatment menus and optional procedure
+illustrations work on that patient. Medicines uses the treating player's inventory and can
 administer medicine to the patient. First Aid skill and supplies belong to the
 doctor; injury effects belong to the patient.
 
@@ -33,12 +33,10 @@ Single-player and multiplayer share treatment ownership and cleanup. Holding
 pressure affects the patient being treated; stopping that action releases only
 its pressure. Receiving care does not replace the action a character performs
 on somebody else, and delayed cleanup cannot clear a newer treatment.
-Cooperative care checks that the patient is alive, nearby and stationary. Quick
-completion rechecks these conditions before paying supplies; already completed
-Careful work remains saved when care is interrupted, except that new
-debridement procedures restart their cuts. Single-player production
-follows B42's perform-before-complete lifecycle, with cancellation kept separate
-from presentation cleanup so Quick jobs can finish and spend supplies once.
+Cooperative care checks that the patient is alive, nearby and stationary.
+Completed work remains saved when care is interrupted, except that unfinished
+debridement restarts. Production keeps cancellation separate from presentation
+cleanup and spends supplies only once.
 Direct pressure is indefinite. Toggle-off and handoffs retire the actual native
 hold as well as its Lua owner, preserving queued activities. Retired callbacks
 cannot reset a newer queue. Local updates reconcile orphaned pressure actions
@@ -57,7 +55,7 @@ material never silently substitutes another type. Tooltips distinguish bandages,
 and tourniquets, and show quantities, fluid volumes,
 individual uses and tools kept after treatment. Supply previews follow the same
 planner as execution, including Field Medical Pack preference and supplies
-already spent on completed Careful steps. Execution checks inventory again.
+already spent on completed treatment steps. Execution checks inventory again.
 
 Dressing absorbency is additive: rags provide 1.0 capacity per piece, bandages
 (including alcohol/dirty variants) 1.5, and prepared pressure pads 2.0. A pressure
@@ -73,7 +71,7 @@ sheets a 50% chance to return as dirty ripped sheets. Disinfected variants use
 the same chances. Unrecovered pieces are discarded. No sterility is retained.
 Packing gauze, adhesive bandages and
 prepared disposable dressings are discarded. Supplies used for other procedures
-are not refunded. Receipts and capacity are saved with the wound and Careful
+are not refunded. Receipts and capacity are saved with the wound and procedure
 work; only recorded supplies are returned, never inferred from a display label.
 
 Optional **Include blood loss in reported health** is off by default. When
@@ -90,18 +88,18 @@ restart them. The mod ID is unchanged. Multiplayer is no longer disabled at
 startup; single-player still uses its existing local treatment path.
 
 - The server owns medical progression, blood, infection, doses, treatment results
-  and saved procedure checkpoints. Clients render the interface and minigames.
+  and saved procedure checkpoints. Clients render the interface and optional illustrations.
 - The server observes native injuries and owns damage compensation. Clients
   report unresolved local injuries through an acknowledged outbox; matching
   server echoes are deduplicated and out-of-order reports are retained. A heal
   invalidates older reports for the affected body part. Immediate hits remain.
-- The server checks treatment stage, distance, movement, supplies, Quick duration
+- The server checks treatment stage, distance, movement, supplies, treatment duration
   and checkpoint sequence. Supplies are spent from the doctor's inventory,
   including nested containers. Retried completions cannot spend them twice.
 - A body-region lock prevents overlapping treatment of related wounds. Direct
   pressure lasts only while its session remains active. Self-pressure permits
   walking; running, sprinting, aiming, attacking, disconnecting or a lost heartbeat
-  interrupts it. Treating another person still requires staying in place. Paid Careful
+  interrupts it. Treating another person still requires staying in place. Paid treatment
   checkpoints remain; unopened/unfinished steps do not complete themselves.
 - Reconnects restore the same character's medical state without charging offline
   progression. A new character gets a new state. UI preferences stay client-side.
@@ -201,6 +199,10 @@ Retained bullets/glass are independent of repair and do not automatically
 create infection. Known internal injuries and retained material require
 examination before their diagnostic treatment options appear.
 
+Joint damage is not necessarily a dislocation: support helps it recover, while
+joint reduction is reserved for a joint that is actually dislocated. Closed joint
+and nerve injuries do not offer skin stitching or generic open-wound repair.
+
 Blood volume and red cells recover separately. At default settings, red cells
 regenerate 12.5 percentage points per 24 hours before infection/sepsis penalties;
 the Blood Recovery sandbox multiplier scales this rate. Ongoing bleeding reduces both;
@@ -220,6 +222,12 @@ below 40% show separate Tissue repair needs review / Stitches need review
 warnings. Correcting one does not hide poor work in the other. These warnings
 come from current saved grades and disappear when corrected or the injury fully
 heals and is removed. Poor work slows healing; it does not permanently block it.
+
+Major open wounds may be stitched before deep repair in an emergency. This
+reduces external flow but can leave deep bleeding that clots at half the
+normal rate and cannot be stopped with pressure or a dressing. Repair first removes the emergency stitches, then
+the wound needs to be stitched again. A separate internal injury remains separate.
+Hands and feet use a 0.75 bleeding multiplier, compared with 1.0 for other limbs.
 
 ## Bleeding and dressings
 
@@ -284,7 +292,7 @@ is permitted except for lower legs and feet, which require kneeling. Running,
 sprinting, aiming or another queued action releases it. No lasting pressure buff
 remains. Pressure is optional before bandaging or ordinary closure; major surgery
 retains its prerequisites. Covered surgical and cleaning procedures remain
-visible in their normal Quick/Careful menus. Selecting one queues the required
+visible in their normal treatment menus. Selecting one queues the required
 cast removal and wound-dressing removal, then the chosen treatment. Casts are
 removed through their own tracked supported injury, even when it differs from
 the surgical wound. Cutting a cast off spends it.
@@ -318,7 +326,7 @@ IDs and regional devices through the existing snapshot/save protocol.
 
 Clean wound groups Wash, Irrigate and Disinfect. Washing with water or soap is
 for scratches, abrasions and lacerations. Deep punctures, bites, gunshots,
-avulsions and opened cavities use irrigation, with automatic and Careful choices.
+avulsions and opened cavities use irrigation.
 Burns have a Clean burn action. Irrigation and burn cleaning use fluid but do
 not consume or apply a dressing. Surface washing spends 0.25 L clean carried
 water and, when selected, one soap use. Herbal applications have their own
@@ -335,30 +343,10 @@ Physical cleaning grants no Antiseptic protection and preserves any protection
 already supplied by alcohol or iodine. Bullets/glass, abscesses and dead tissue
 remain separate problems requiring their own treatments.
 
-Careful minigames briefly show the saved step quality as Excellent, Good, Fair
-or Poor, with a matching color. The final result shows the overall average for
-about 2.6 seconds without spending supplies again. Hover Preparation for the
-starting-quality explanation: First Aid, wound cleanliness, equipment, lighting,
-posture and active pain relief contribute. Supply cleanliness and tool sterility
-are tracked separately; performance and mistakes modify the final quality.
-
-Careful irrigation has one set of individually varied grit, splinters and fibers.
-Move the nozzle freely over debris while holding left mouse or Space to rinse. Every piece
-inside the spray footprint moves left, matching the nozzle, and clears once
-outside. Sweep between pieces without clicking or choosing an angle. Keep the
-pressure gauge green; release the held controls to lower pressure. Either input
-keeps rinsing active while held; releasing one does not cancel the other. First Aid slows pressure
-buildup and widens its safe band. Excess pressure causes modest local trauma
-and lowers quality. There are no repeat dirt waves.
-
-Timing bars use a steady two-second round trip. Higher First Aid widens the
-successful timing zones, and per-frame advancement is bounded to avoid jumps
-after slow frames. Bleeding control frames the active wound and tool targets.
-
-Space-based procedures temporarily suppress the treating player's native
-hand-to-hand input so a timing press or irrigation hold cannot also shove and
-cancel treatment. Closing restores the previous permission after Space is
-released. Movement and Escape still interrupt care.
+Procedure quality is reported on completion. First Aid, wound cleanliness, medical
+clothing, lighting, posture and pain relief affect preparation. A small random variation also affects the result.
+Hover Preparation in the illustration for details. Dirty or stained medical
+clothing provides no bonus.
 
 Native character washing helps only eligible exposed regions actually washed,
 using clean water and the native resource consumption. This does not imply
@@ -403,7 +391,7 @@ surgical gauze. Like other dressings, saturation and loosening weaken control.
 Their absorbency capacity follows the same rule as other dressings.
 
 `Require First Aid levels` is off by default. When enabled, the treating
-character needs the configured level for both Quick and Careful treatment.
+character needs the configured level for the treatment.
 Unavailable actions remain visible with the required level. Each threshold
 can be configured from 0 to 10; 0 disables that individual requirement.
 
@@ -420,61 +408,30 @@ can be configured from 0 to 10; 0 disables that individual requirement.
 Examination, bandages, pressure bandages, direct pressure, tourniquets,
 cleaning and removal remain accessible without a skill requirement. Clinical
 prerequisites and supplies still apply. Requirements are checked again before
-Quick completion or a Careful checkpoint, including native actions and server
-execution; they cannot be bypassed by changing treatment mode.
+completion and checkpoints, including native actions and server execution.
 
-## Quick and Careful procedures
+## Timed treatment and illustrations
 
-Quick procedures are automatic timed actions. The major-surgery stages total a
-44.5-second baseline before skill and duration modifiers. Most Quick treatment
-and medical preparation times divide by `1 + 0.3 * First Aid`: level 10 takes
-one quarter of the level-0 time. Ordinary and adhesive bandages instead use
-vanilla's 2.5-second timing at level 0 and approximately 1.67 seconds at level
-10. Alcohol wound disinfection starts at 5 seconds
-and takes 1.25 seconds at level 10; the Field Medical Pack bonus applies separately
-after skill scaling (0.9375 seconds at level 10). Careful procedures have
-no procedure countdown: they take as long as the player needs to complete the
-interactive work while the world remains active at 1x. First Aid, preparation,
-lighting, pain and relevant tools affect preparation/precision.
+Treatment uses timed actions. First Aid speeds most care by the existing skill
+scaling; ordinary and adhesive bandages use vanilla bandage timing. The Field
+Medical Pack bonus is separate. Procedures with illustrations show an optional,
+non-interactive animation; the world remains active. Disable illustrations in
+Options > Survivor Medicine. Closing an illustration leaves treatment running;
+use Cancel treatment or interrupt the timed action to stop it.
 
-Quick self-care allows walking while holding direct pressure, applying an
-adhesive bandage, ordinary or pressure bandage, applying/releasing a tourniquet,
-or removing a dressing. Lower-leg/foot work requires kneeling and stays
-stationary. Packing, Careful procedures and treating somebody else require
-standing still. Running or aiming interrupts care. Starting another treatment,
-equipping/eating or a valid inventory transfer releases held pressure before
-the new action. Pressure returns to the same wound after the whole queue
-finishes, including clothing changes and medical-pack returns, if the wound
-still bleeds. There is no pressure benefit while hands are busy. Opening
-inventory/menus and rejected/no-op transfers do not release it.
+Completed work and its consumed supplies remain saved after interruption.
+Unfinished debridement uses one final checkpoint and restarts if interrupted.
+Tissue repair secures a bleeding vessel first when necessary and carries its
+paid supplies into the repair stage. The server controls checkpoints and
+quality during multiplayer; clients cannot complete them early.
 
-Pressure is a toggle: click to start, Release to stop, or Cancel while waiting
-to return. Esc or cancelling the queue also cancels the return. Running,
-sprinting, aiming, combat, sleep and driving cancel it; healed/nonbleeding
-wounds and unavailable patients are not resumed. Lower-leg/foot care cannot
-resume while walking. Return requests are transient and are not saved.
-
-Closing a procedure board or
-pressing Escape stops it. Completed checkpoints, grades and spent supplies stay
-saved; continuation does not charge them twice. New debridement procedures use one final
-checkpoint: interrupted cuts restart, while pain or bleeding from a mistake
-still affects the patient. Older partially completed procedures keep their saved
-checkpoints. Switching unfinished work to
-Quick completes only the remaining portion. Native completion callbacks cannot
-double-apply treatment or spend another set of supplies.
-
-Careful games cover extraction,
-debridement, tissue repair, closure, irrigation, abscess drainage, reduction,
-fracture alignment, colony isolation and batch assay. Careful debridement
-uses region-specific illustrations: trace tissue edges in any order, and shared
-cuts count for both pieces. First Aid steadies the blade; cutting healthy skin
-causes pain and light bleeding. Instruments,
-wound profiles, stitch locations and orthopedic scenes match the procedure.
-Joint reduction has shoulder, elbow, wrist, hip, knee and ankle variants.
-Extraction uses a layered cutaway and a dashed channel for controlled insertion
-and withdrawal. Tissue repair first secures a bleeding vessel when needed,
-using regular or forged forceps, then repairs the deeper tissue. Suturing draws thread and the
-actual needle type. Completed physical work accumulates visibly.
+Self-care permits walking during direct pressure, adhesive, ordinary and
+pressure bandaging, tourniquet application or release, and dressing removal,
+except when lower-leg or foot care requires kneeling. Packing, surgery and
+care for another person require standing still. Running or aiming interrupts
+care. Held pressure pauses for other valid timed actions and may resume when
+the queue finishes if the wound is still bleeding and the patient is available.
+Pressure can be toggled off; running, combat, sleep and driving cancel return.
 
 ## Medicines and supply preparation
 
@@ -496,23 +453,22 @@ full-ID sandbox overrides support exceptional items. Names are not used to
 infer whether a medicine is an antibiotic. Other mods' custom injection or
 infusion actions need review if they bypass the observed pill/food routes.
 
-Used reusable tools and dressings require washing before disinfection. Dirty
+Used dressings require washing before disinfection. Dirty
 bandage IDs are recognized independently of language. Saved preparation after
 washing takes precedence over the original item ID. Disinfect > With alcohol
 and Disinfect > With hot water produce the same Disinfected state and preparation
-benefit; heat does not create a separate higher tier. A tool reused on the same wound does
-not repeatedly count its own contact as cross-contamination. Preparation belongs
-to each tool or dressing and is preserved when items move between containers.
+benefit; heat does not create a separate higher tier. Preparation belongs
+to each dressing and is preserved when items move between containers.
 
 A needle can be made at a crafting surface from one paperclip and one retained
 hammer/club hammer, file or whetstone. Alternatively, use one fishing hook and a
 retained file at a crafting surface. Both recipes output the standard Base.Needle
 for vanilla recipes and medical-tool compatibility. No manual or skill unlock is
-required; ordinary washing and disinfection rules still apply.
+required.
 
 Removing stitches/preparing for rework requires a retained scalpel, scissors
 or small knife (Small Knife, Paring Knife or Pocket Knife), without consuming
-dressings. These tools use the usual washing/disinfection and contact rules.
+dressings.
 
 The reusable Field Medical Pack has capacity 4, weight 0.1 and 90% weight reduction.
 Wear it at the front or back waist using the standard fanny-pack slots.
@@ -521,12 +477,12 @@ Craft it at a suitable surface with one clean ripped sheet, four leather strips,
 three thread uses, a reusable needle and reusable scissors. Tailoring 1 is required; no manual is needed.
 It accepts medical items and usable treatment supplies, and has no sealing mechanic.
 Items already inside remain there even if they would not pass the filter.
-Quick wound treatments take 25% less time when all currently required supplies
+Eligible wound treatments take 25% less time when all currently required supplies
 and tools are together in one Field Medical Pack carried by the treating character.
 Complete packs are preferred when selecting supplies; an explicitly selected
 native item is respected. Packs do not stack. Examination, direct pressure,
-removal actions, Careful minigames and production/crafting receive no bonus.
-When Quick care uses a nested pack, the mod queues a normal inventory transfer
+removal actions and production/crafting receive no bonus.
+When treatment uses a nested pack, the mod queues a normal inventory transfer
 of the whole pack into the doctor's main inventory, then returns it to the
 original carried container after treatment. Contents are used in place: tools
 and partly consumed multi-use supplies remain inside. A cancelled treatment
@@ -556,17 +512,12 @@ process -> test -> package. Preparation uses yeast, two sugars, 0.05 L rubbing
 alcohol, an empty jar and a clean sheet. A raw sample is consumed; a starter is
 retained. Native crafting and inventory-context procedures share the route.
 
-Careful preparation cuts around one clean colony, lifts its agar plug and
-transfers it. Its position, ten contaminant colonies and lift waypoint are
-randomized per batch with a clear route. Layout persists before payment on the
-source and afterward on the batch; cancelling/reopening does not reroll it.
-First Aid/preparation widen tolerances; fatigue, stress and operator pain affect
-visible tremor. Tool/plug contact with contaminant growth penalizes quality.
+Culture preparation uses the chosen sample or starter to prepare a batch.
+Interrupted work resumes with its recorded supplies and completed steps.
 
 Culture Testing Kits are rare hospital/clinic medical loot, with five tests per
 kit. Kits cannot be crafted. Testing spends one use, including for a failed batch;
-resuming paid Careful work does not spend another use. Quick testing is available; Careful uses
-the existing comparator bracket. Verified batches yield medicine according to
+resuming paid work does not spend another use. Verified batches yield medicine according to
 quality. Save one reusable starter from a verified batch for a jar, clean sheet
 and two pills of yield, once per batch. Failed batches cannot produce either.
 Growth updates in carried inventory and registered loaded-world storage; there
@@ -748,7 +699,7 @@ No existing custom wound is retroactively changed when installing this adapter.
 Procedure sounds are configurable through Options -> Survivor Medicine when
 ModOptions is installed. Gameplay options live in Sandbox -> Survivor Medicine,
 including bleeding, tissue/blood recovery, infection, complications, duration,
-extra injuries, minigames, Mini Health and medicine-strength overrides.
+extra injuries, Mini Health and medicine-strength overrides.
 
 English, Russian, Simplified Chinese, Korean, Japanese and Spanish are included
 using B42 JSON catalogs. Native-speaker review is still needed. Action icons use
@@ -771,44 +722,19 @@ Base.Antibiotics with the native pill-bottle shape and ten-dose use bar. These
 visual selections do not alter recipes, item IDs, medical effects or require
 other medical mods. World scale, lighting and held placement need live review.
 
-## Required minigames
+## Procedure illustrations
 
-Sandbox Options > Survivor Medicine > Require minigames is off by default.
-When enabled it keeps minigames enabled and requires Careful treatment wherever
-a matching minigame exists. Timed actions without a matching minigame remain
-available. Quick completion and native treatment bypasses are rejected before
-consumption. Culture preparation and batch testing must use their Careful
-inventory actions; their automatic crafting recipes are unavailable.
-
-### Controlled extraction
-
-Careful extraction shows an illustrative cutaway of the injured tissue. Hold at the wound and guide the instrument down the dashed channel; its jaws grip the bullet or glass automatically. Keep holding and retrace the path to withdraw it. Scraping tissue or pulling too abruptly can cause a fault or a lost grip. Releasing resets the current attempt. First Aid, preparation, the selected instrument, pain, stress and fatigue affect handling. The cutaway is an illustration, not an X-ray or a diagnosis of fragment depth.
-
-### Careful procedure controls
-
-All Careful procedures use the visible instrument position for scoring. Continuous cuts and wraps require ordered coverage; reaching the endpoint alone does not complete them. Brief edge contact allows correction, while large deviations or sustained scraping cause local faults. Completed checkpoints and their supplies remain saved as before. Quick care remains automatic unless Require minigames is enabled.
-
-| Procedure | Controls and quality |
-|---|---|
-| Suturing | Place the needle accurately, follow its curved pass, then click or press Space when the moving knot marker reaches green. Wound geometry sets the entry and exit tolerances. |
-| Wound opening | During careful extraction and deep tissue repair, drag the retractor toward the arrow and release. Retraction is temporary and must be repeated if the procedure is interrupted. |
-| Debridement | Trace around damaged tissue in any order; each freed piece lifts away. Avoid healthy tissue. Cuts are not saved if the procedure is interrupted. |
-| Tissue repair | When bleeding control is needed, position forceps at the vessel, pass the needle and time the knot. Then align and stitch the deeper tissue, timing each knot with click or Space. Completed control and stitches remain saved if interrupted; the same suture supplies carry through both stages. |
-| Joint reduction | Hold and release to balance traction, right-drag around the bone for rotation, and advance gently through the three joint-specific motions. Position is preserved when easing off. |
-| Fracture support | Align each fragment and the support; right-drag around the tool for rotation, then click or press Space in the moving tension bar's green range. The rendered fragments and support rotate with the controls. |
-| Irrigation | Sweep freely over one set of dirt. Hold left mouse or Space to push debris left, matching the nozzle; it clears after crossing the wound edge. Keep pressure green by holding and releasing. Pressure rises at 1.8 per second at First Aid 0 and 0.9 at 10; it falls at 2.1 per second on release. Both rise and fall are three times faster than before. Releasing all held rinse controls stops washing immediately. |
-| Dressing | Position the pad, trace each wrap in order with overlap, then click or press Space in the moving tension bar's green range. Wrap accuracy contributes to quality. |
-| Abscess drainage | Trace the incision, open the cavity and pulse gentle pressure to drain it. Then guide a narrow gauze wick into place. Excess pressure and inaccurate insertion reduce quality. |
-| Colony preparation | Cut the full colony perimeter, lift the freed plug and follow the transfer route while avoiding contaminants and the receiving rim. Layouts remain fixed across retries. |
-| Batch assay | Click or press Space when the moving reading reaches each batch-specific reference bracket. The position bracket remains usable without relying on color alone. |
-
-The progress arc around a tension handle shows steadiness. Force gauges show safe traction, opening or drainage pressure; angle guides share the exact target used for scoring. Tremor remains visible and depends on the character's existing skill and condition modifiers. Surgical procedures require finer control than dressing and assay tasks.
+Illustrations depict suturing, extraction, bleeding control, tissue repair,
+debridement, irrigation, abscess drainage, joint reduction, fracture support,
+colony isolation and batch testing. They are visualizations, not diagnostic
+images, and require no input. First Aid and preparation determine quality;
+tool cleanliness and a small variation affect the result.
 
 ### Alcohol and supply disinfection
 
 Topical wound disinfection follows the native fluid rule: at least 40% alcohol (with the native rounding tolerance) and more than 0.15 L in a beverage container; each application spends 0.15 L and retains the bottle. Brandy, Curacao, Gin, Rum, Scotch, Tequila, Vodka and Whiskey qualify at their default vanilla strength. Refilling another container works too; current contents decide eligibility. Beer, cider, wine and lower-strength liqueurs do not qualify. Vanilla cologne and perfume also meet its alcohol-strength rule.
 
-Supply preparation has one Disinfect menu with alcohol and hot-water methods. Clean reusable tools and dressings receive the same Disinfected state from either method. Alcohol uses 0.1 L of qualifying spirits, or the existing 0.05 L medical rubbing-alcohol dose. Hot water retains its 0.5 L clean, hot-water requirement, accessible crafting surface and longer action time. Used supplies must first be washed. Native alcohol bandages and alcohol-treated ripped sheets receive the same preparation benefit; treated rags retain normal rag absorbency and return as dirty rags when removed from a dressing.
+Supply preparation has one Disinfect menu with alcohol and hot-water methods. Clean dressings receive the same Disinfected state from either method. Alcohol uses 0.1 L of qualifying spirits, or the existing 0.05 L medical rubbing-alcohol dose. Hot water retains its 0.5 L clean, hot-water requirement, accessible crafting surface and longer action time. Used supplies must first be washed. Native alcohol bandages and alcohol-treated ripped sheets receive the same preparation benefit; treated rags retain normal rag absorbency and return as dirty rags when removed from a dressing.
 
 Wound disinfection scales with alcohol strength and does not replace deep irrigation, drainage or antibiotics. Beverage alcohol is not added to deep irrigation or antibiotic-production ingredients. Vanilla alcohol-bandage and hot-water recipes retain their original behavior and outputs. No replacement item IDs or save migration are introduced.
 

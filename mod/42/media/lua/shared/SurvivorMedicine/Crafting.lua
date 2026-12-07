@@ -13,8 +13,7 @@ function M.preparedRecipe(data,player)
 end
 
 local function remove(item) item:getContainer():Remove(item) end
-function M.Lab.apply(player,target,key,quality,careful)
-    if M.requiresClinicMinigame(key) and not careful then return false end
+function M.Lab.apply(player,target,key,quality)
     local data=target:getModData(); local batch=data.SM_Batch
     if key=="wash" or key=="disinfect" or key=="sterilize" then return M.S.prepare(target,key)
     elseif key=="study" then
@@ -64,13 +63,12 @@ local function phaseTest(item,phase)
     if id~="SurvivorMedicine.ProductionBatch" and id~="SurvivorMedicine.Sample" then return true end
     local b=item:getModData().SM_Batch
     if not b then return phase=="sample" and item:getModData().SM_Sample~=nil end
-    -- Resume paid partial Careful work through its context action, rather than
+    -- Resume paid partial procedure work through its context action, rather than
     -- charge the full native recipe ingredients a second time.
     for _,work in pairs(b.work) do if #work.units>0 and #work.units<work.total then return false end end
     return b.phase==phase
 end
 function M.canPrepareCulture(item)
-    if M.requiresClinicMinigame("culture") then return false end
     if not item then return true end
     local id=item:getFullType()
     if id~="SurvivorMedicine.Sample" and id~="SurvivorMedicine.Culture" then return true end
@@ -78,7 +76,7 @@ function M.canPrepareCulture(item)
     return id=="SurvivorMedicine.Culture" or item:getModData().SM_Sample~=nil
 end
 function M.canProcess(item) return phaseTest(item,"grown") end
-function M.canTest(item) return not M.requiresClinicMinigame("test") and phaseTest(item,"untested") end
+function M.canTest(item) return phaseTest(item,"untested") end
 function M.canPackage(item)
     if not item then return true end
     return phaseTest(item,"tested") and (not item:getModData().SM_Batch or item:getModData().SM_Batch.usable)
@@ -93,7 +91,6 @@ function M.craftCollect(data,player)
     for i=0,all:size()-1 do if M.Lab.produce(all:get(i)) then M.Lab.assignSample(output(data),all:get(i)); return end end
 end
 function M.craftPrepareCulture(data,player)
-    if M.requiresClinicMinigame("culture") then return false end
     local source=input(data,"SurvivorMedicine.Sample") or input(data,"SurvivorMedicine.Culture")
     local item=output(data)
     item:getModData().SM_Batch=M.Lab.newBatch(M.now(),M.Lab.quality(player),source:getModData().SM_Sample,M.Lab.sourceLayout(source))

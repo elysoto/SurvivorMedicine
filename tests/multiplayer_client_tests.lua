@@ -10,18 +10,29 @@ end
 local doctor=SM_MP_PLAYERS[101];local patient=SM_MP_PLAYERS[102]
 doctor.isLocalPlayer=function() return true end
 N.clients[0]={player=doctor,epoch='client-fixture'}
-test('client accepts vessel-to-repair stage handoff without finishing the action',function()
- local switched,resets=0,0
- local work={kind='control',total=2,units={{quality=.8}}}
- local game={logic={reset=function() resets=resets+1 end},switchWork=function(self,nextWork)
-  switched=switched+1;assert(nextWork.kind=='repair')
- end,recordQuality=function() error('stage transition is not a repair checkpoint') end}
- local action={character=doctor,key='repair',work=work,netToken='stage-test',game=game}
- N.checkpoint(action,.8)
- local request=sent[#sent];assert(request.command=='checkpoint' and request.args.step==2)
- N.onServer(N.module,'reply',{rid=request.args.rid,ok=true,committed=false,
-  work={kind='repair',total=3,units={},paid={suture=1}}})
- assert(switched==1 and resets==1 and action.work==work and work.kind=='repair' and not action.committed)
+test('automatic playback waits for authoritative checkpoints and never requests finish',function()
+ local oldClock=SM_MP_CLOCK
+ local oldSay=doctor.Say;local report
+ doctor.Say=function(_,message) report=message end
+ local switches,resets=0,0
+ local game={switchWork=function() switches=switches+1 end,logic={reset=function() resets=resets+1 end}}
+ local action={character=doctor,key='repair',automatic=true,work={kind='control',units={}},game=game,
+  netToken='auto-test',netStarted=SM_MP_CLOCK-2000,netDuration=1,
+  action={setJobDelta=function() end},forceComplete=function(self) self.didComplete=true end}
+ N.actionTick(action)
+ local request=sent[#sent];assert(request.command=='heartbeat')
+ N.actionTick(action);assert(sent[#sent]==request)
+ N.onServer(N.module,'reply',{rid=request.args.rid,ok=true,automatic=true,autoCompleted=2,committed=false,
+  work={kind='repair',total=3,units={}}})
+ assert(switches==1 and resets==1 and action.autoCompleted==2 and not action.didComplete)
+ SM_MP_CLOCK=SM_MP_CLOCK+501;N.actionTick(action);request=sent[#sent]
+ assert(request.command=='heartbeat')
+ N.onServer(N.module,'reply',{rid=request.args.rid,ok=true,automatic=true,autoCompleted=5,committed=true,
+  work={kind='repair',total=3,units={{quality=.8},{quality=.8},{quality=.8}}}})
+ action.game=nil;N.actionTick(action)
+ assert(action.committed and action.didComplete and report and sent[#sent].command=='heartbeat')
+ doctor.Say=oldSay
+ SM_MP_CLOCK=oldClock
 end)
 test('native bridge handshake routes injury observation without clearing clocks',function()
  local p=SM_MP_player(9800,'native-handshake');p.getPlayerNum=function() return 4 end
@@ -295,36 +306,9 @@ test('pending burn cleaning and timer healing replay in original order',function
  N.reset(p);assert(ok,tostring(err))
 end)
 local w=M.add(M.state(patient),'cut',0,1,0);local work=M.P.work(w,'close')
-local resets,animations,stopped,ratings=0,0,0,0
+local stopped=0
 local action={character=doctor,patient=patient,id=w.id,key='close',work=N.copy(work),netToken='test-token'}
-action.game={recordQuality=function() ratings=ratings+1 end,logic={reset=function() resets=resets+1 end},startSutureFinish=function() animations=animations+1 end}
 function action:forceStop() stopped=stopped+1 end
-local rid
-test('client checkpoint waits for authority before saving or advancing',function()
- assert(N.checkpoint(action,.8)==nil)
- assert(action.netPending and #action.work.units==0 and #work.units==0 and resets==0 and ratings==0)
- assert(sent[#sent].command=='checkpoint');rid=sent[#sent].args.rid
- local logic={commit=function() return nil end}
- M.P.Logic.accept(logic,.8)
- assert(logic.pending and logic.blocked)
-end)
-test('authority acknowledgement advances one visual checkpoint exactly once',function()
- local accepted=N.copy(work);accepted.units[1]={quality=.8}
- local packet={rid=rid,ok=true,work=accepted,committed=false}
- N.onServer(N.module,'reply',packet)
- assert(not action.netPending and #action.work.units==1 and resets==1 and animations==1)
- N.onServer(N.module,'reply',packet)
- assert(resets==1 and animations==1 and ratings==1)
-end)
-test('tissue repair acknowledgement animates the finished stitch',function()
- local repair={character=doctor,patient=patient,key='repair',work={kind='repair',units={}},netToken='repair-token'}
- local animated=0
- repair.game={recordQuality=function() end,logic={reset=function() end},startSutureFinish=function(_,unit) assert(unit==1);animated=animated+1 end}
- N.checkpoint(repair,.8)
- local request=sent[#sent].args.rid
- N.onServer(N.module,'reply',{rid=request,ok=true,work={kind='repair',units={{quality=.8}}},committed=false})
- assert(animated==1 and not repair.netPending)
-end)
 test('only the matching active action responds to cancellation',function()
  M.runtimeFor(doctor).treatmentAction=action
  N.onServer(N.module,'cancel',{token='other-token',reason='interrupted'});assert(stopped==0)
@@ -335,18 +319,6 @@ test('respawn clears stale sessions and makes a saved injury outbox retryable',f
  N.reset(doctor)
  assert(N.clients[0]==nil and not doctor:getModData().SM_NativeOutbox[1].sending)
 end)
-test('waiting minigame checkpoint survives UI updates and resumes after acknowledgement',function()
- local stopped=0;local previous=ISCollapsableWindow.update;ISCollapsableWindow.update=function() end
- local game={last=SM_MP_CLOCK,work={kind='close'},logic={blocked=true,pending=true,update=function() end},
-  actionOwner={finished=false,forceStop=function() stopped=stopped+1 end},
-  paused=function() return false end,hasFinishAnimation=function() return false end,
-  updateExploration=function() end,updateSuturing=function() end,updateReduction=function() end,updateQuality=function() end}
- M.ProcedureGame.update(game);local waiting=stopped
- game.logic.pending=nil;M.ProcedureGame.update(game)
- ISCollapsableWindow.update=previous
- assert(waiting==0 and stopped==1,'pending acknowledgements must not cancel; actual failures must cancel')
-end)
-
 test('loose culture update refreshes the matching world item without replacing it',function()
  local previous=getCell;local a={SM_Batch={phase='growing',progress=0}};local b={SM_Batch={phase='growing',progress=0}}
  local function item(id,data) return {getID=function() return id end,getModData=function() return data end,
@@ -451,14 +423,14 @@ end)
 test('shared MP binding waits for authority and leaves server-owned pressure intact on cleanup',function()
  N.reset(doctor);N.clients[0]={player=doctor,epoch='shared-ownership'}
  local rt=M.runtimeFor(doctor);local w=M.add(M.state(doctor),'gunshot',0,1,0)
- local a={character=doctor,patient=doctor,id=w.id,key='direct',careful=false}
+ local a={character=doctor,patient=doctor,id=w.id,key='direct'}
  local animate=M.startTreatmentAnim;M.startTreatmentAnim=function() end
  rt.pressure=99;rt.pressureOwner='server-session'
  local ok,err=pcall(function()
   N.startAction(a,false)
   assert(rt.treatmentAction==a and rt.action~=a and rt.pressure==99)
   local rid=sent[#sent].args.rid
-  N.onServer(N.module,'reply',{rid=rid,ok=true,token='shared-token',duration=3600,careful=false})
+  N.onServer(N.module,'reply',{rid=rid,ok=true,token='shared-token',duration=3600})
   assert(rt.treatmentAction==a and rt.action==a and rt.pressure==99 and rt.pressureOwner=='server-session')
   N.stopAction(a)
   assert(rt.treatmentAction==nil and rt.action==nil and rt.pressure==99 and rt.pressureOwner=='server-session')

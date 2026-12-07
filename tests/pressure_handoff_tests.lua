@@ -74,12 +74,12 @@ q:onCompleted(drink);M.resumePressure(p);assert(q.queue[1]==clothes and not rt.p
 q:onCompleted(clothes);M.resumePressure(p);assert(not rt.pressure)
 M.resumePressure(p);assert(rt.pressure==w.id and not rt.pressureReturn and q.queue[1].key=='direct')
 -- Toggle stops active pressure without requeueing it, and can start it again.
-M.queue(p,w.id,'direct',false);assert(not rt.pressure and #q.queue==0)
-M.queue(p,w.id,'direct',false);assert(rt.pressure==w.id)
-M.queue(p,w.id,'direct',false);assert(not rt.pressure and not rt.pressureReturn)
+M.queue(p,w.id,'direct');assert(not rt.pressure and #q.queue==0)
+M.queue(p,w.id,'direct');assert(rt.pressure==w.id)
+M.queue(p,w.id,'direct');assert(not rt.pressure and not rt.pressureReturn)
 -- Toggle while suspended cancels only the return, not the clothing action.
 local p,q,rt,active,action,w=injured();local wear=action();ISTimedActionQueue.add(wear)
-M.queue(p,w.id,'direct',false);assert(not rt.pressureReturn and q.queue[1]==wear)
+M.queue(p,w.id,'direct');assert(not rt.pressureReturn and q.queue[1]==wear)
 q:onCompleted(wear);M.resumePressure(p);M.resumePressure(p);assert(not rt.pressure and #q.queue==0)
 -- The door path cancels before enqueueing, so its retrigger signal must
 -- survive the normal stop/reset and create a fresh hold after the door.

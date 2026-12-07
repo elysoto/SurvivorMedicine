@@ -67,7 +67,6 @@ local function plan(action,spec,player,w,key)
     return M.T.plan(player,key,M.T.activeWork(w,key))
 end
 local function validate(action,spec,player,state,w,key)
-    if spec.minigame~=false and M.requiresMinigame(w,key) then return false end
     if not w or not M.T.skillAllowed(player,key) or not M.T.eligible(state,w,key) or (spec.accept and not spec.accept(w,action)) then return false end
     if isServer() then
         if not M.Net.canNativeTreat(player,action.otherPlayer,action.bodyPart:getIndex()) then return false end
@@ -103,8 +102,8 @@ local specs={
         end},
     {class=ISCleanBurn,key=key("clean"),
         -- Dry mechanical burn cleaning is not surgical irrigation. It does not
-        -- grant antisepsis or complete/pay a Careful irrigation checkpoint.
-        minigame=false,
+        -- grant antisepsis or complete/pay an irrigation procedure milestone.
+        separateFromProcedure=true,
         accept=function(w) return w.kind=="burn" and M.burnNeedsWash(w) end,
         plan=function(a)
             if a.bandage and a.bandage:getBandagePower()>=2 then return {{item=a.bandage,consume=true,group="dressing"}} end
@@ -149,7 +148,7 @@ local specs={
         end,
         finish=function(a,p,s,w,k,quality,supplies)
             if k=="unsupport" then return M.T.apply(p,s,w,k,quality,{clean=1}) end
-            -- A Careful alignment already in progress keeps its paid material
+            -- An alignment procedure already in progress keeps its paid material
             -- ledger and finishes through the same Quick continuation path.
             if M.T.activeWork(w,k) then return M.T.finish(p,s,w,k,quality,supplies) end
             local meta=M.T.materials(supplies,M.T.source(p,s,w))
@@ -201,9 +200,9 @@ for _,spec in ipairs(specs) do
         if player:isTimedActionInstant() then return 1 end
         local durationWound=w
         -- Mechanical burn cleaning cannot inherit the remaining-work discount
-        -- from an interrupted Careful irrigation procedure on the same burn.
-        if spec.minigame==false then durationWound=nil end
-        return M.T.duration(player,key,false,durationWound,plan(self,spec,player,w,key) or {})*48
+        -- from an interrupted irrigation procedure on the same burn.
+        if spec.separateFromProcedure then durationWound=nil end
+        return M.T.duration(player,key,durationWound,plan(self,spec,player,w,key) or {})*48
     end
     function class:new(...)
         local action=originalNew(self,...)
@@ -212,7 +211,7 @@ for _,spec in ipairs(specs) do
         local player,state,w,key,owned=select(action,spec,true)
         if owned then
             action.maxTime=action:getDuration()
-            action.stopOnWalk=not M.canWalkTreatment(player,action.otherPlayer,w,key,false)
+            action.stopOnWalk=not M.canWalkTreatment(player,action.otherPlayer,w,key)
             action.stopOnRun=true;action.stopOnAim=true
         end
         return action
@@ -222,7 +221,7 @@ for _,spec in ipairs(specs) do
         function class:start()
             nativeStart(self)
             local player,state,w,key,owned=select(self,spec,true)
-            if owned and M.canWalkTreatment(player,self.otherPlayer,w,key,false) then
+            if owned and M.canWalkTreatment(player,self.otherPlayer,w,key) then
                 self:setActionAnim("SMWalkTreat")
                 self:setAnimVariable("BandageType",ISHealthPanel.getBandageType(self.bodyPart))
             end

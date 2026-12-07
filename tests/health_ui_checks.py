@@ -197,7 +197,7 @@ def verify(J,Manager,run,root,mod):
                 assert(string.find(option.toolTip.description,getText('UI_SM_TipCastSpent'),1,true))
             end
         end
-        assert(choices==2)
+        assert(choices==1)
         local steps=M.T.accessSteps(s,w,'close')
         assert(#steps==2 and steps[1].id==cast.id and steps[1].key=='uncast' and steps[2].id==w.id and steps[2].key=='remove')
         local text=table.concat(M.WoundSummary.more(p,s,w),' ')
@@ -319,7 +319,7 @@ def verify(J,Manager,run,root,mod):
             end
         end
         assert(resume and string.find(resume.name,getText('UI_SM_ResumeTreatment'),1,true))
-        assert(resume.target==p and resume.args[1]==w.id and resume.args[3]==true)
+        assert(resume.target==p and resume.args[1]==w.id and resume.args[3]==p)
         assert(w.procedures.close==work and #work.units==1 and work.units[1].quality==.8)
         s.injuries={};local hidden=M.add(s,'internal',7,1,M.now())
         panel:updateBodyPartList();panel:focusRegion(7)
@@ -356,9 +356,9 @@ def verify(J,Manager,run,root,mod):
         end
         assert(button and button.next=='close')
         local queue=M.queue;local queued
-        M.queue=function(player,id,key,careful) queued={player,id,key,careful} end
+        M.queue=function(player,id,key,patient) queued={player,id,key,patient} end
         panel.listbox:onMouseUp((button.x or button.indent)+3,position);M.queue=queue
-        assert(queued and queued[1]==p and queued[2]==second.id and queued[3]=='close' and queued[4]==false)
+        assert(queued and queued[1]==p and queued[2]==second.id and queued[3]=='close' and queued[4]==p)
         local hidden=M.add(s,'internal',7,1,0)
         panel:updateBodyPartList();panel:focusRegion(7)
         for _,row in ipairs(H.content(panel,7,150)) do if row.next then assert(row.next=='examine') end end
@@ -375,9 +375,9 @@ def verify(J,Manager,run,root,mod):
         local pressure=emergency.buttons[1];local bandage=emergency.buttons[2]
         assert(pressure.key=='direct' and bandage.key=='bandage' and pressure.x+pressure.width<bandage.x)
         local original=M.queue;local queued
-        M.queue=function(player,id,key,careful) queued={player,id,key,careful} end
+        M.queue=function(player,id,key,patient) queued={player,id,key,patient} end
         panel.listbox:onMouseUp(pressure.x+3,position);M.queue=original
-        assert(queued and queued[1]==p and queued[2]==w.id and queued[3]=='direct' and queued[4]==false)
+        assert(queued and queued[1]==p and queued[2]==w.id and queued[3]=='direct' and queued[4]==p)
         local menu=panel.listbox:onMouseUp(bandage.x+3,position);local ordinary,pressureDressing=false,false
         local function inspect(menu)
             for _,option in ipairs(menu.options) do
@@ -440,13 +440,13 @@ def verify(J,Manager,run,root,mod):
         local items=M.T.inventory(p:getInventory());local bandage
         for _,item in ipairs(items) do if item:getFullType()=='Base.Bandage' then bandage=item;break end end
         assert(bandage)
-        local ok,_,plan=M.T.preview(p,state,w,'pressure',false,nil,'Base.Bandage')
+        local ok,_,plan=M.T.preview(p,state,w,'pressure',nil,'Base.Bandage')
         assert(ok and #plan==2)
         for _,entry in ipairs(plan) do assert(entry.item:getFullType()=='Base.Bandage') end
-        assert(not M.T.preview(p,state,w,'pressure',false,nil,'Base.RippedSheets'))
-        assert(not M.T.preview(p,state,w,'pressure',false,nil,'Base.Bandaid'))
-        assert(not M.T.preview(p,state,w,'pressure',false,nil,{}))
-        assert(not M.T.preview(p,state,w,'examine',false,nil,'Base.Bandage'))
+        assert(not M.T.preview(p,state,w,'pressure',nil,'Base.RippedSheets'))
+        assert(not M.T.preview(p,state,w,'pressure',nil,'Base.Bandaid'))
+        assert(not M.T.preview(p,state,w,'pressure',nil,{}))
+        assert(not M.T.preview(p,state,w,'examine',nil,'Base.Bandage'))
         -- A chosen material must fail rather than substitute other stock.
         assert(M.T.plan(p,'ordinary',nil,nil,{bandage},'Base.Bandage'))
         assert(not M.T.plan(p,'pressure',nil,nil,{bandage},'Base.Bandage'))
@@ -465,7 +465,7 @@ def verify(J,Manager,run,root,mod):
             if option.callback==M.queue then
                 adhesive=adhesive or option.args[2]=='adhesive'
                 if option.args[2]=='ordinary' then
-                    assert(option.args[5]=='Base.Bandage')
+                    assert(option.args[4]=='Base.Bandage')
                     assert(string.find(option.name,'x1',1,true))
                     assert(string.find(option.toolTip.description,'Base.Bandage',1,true))
                     selected=true
@@ -473,10 +473,10 @@ def verify(J,Manager,run,root,mod):
             end
         end
         assert(adhesive and selected)
-        local action=M.Action:new(p,w.id,'pressure',false,p,'Base.Bandage')
+        local action=M.Action:new(p,w.id,'pressure',p,'Base.Bandage')
         assert(action.material=='Base.Bandage' and action:isValid())
         action.material='Base.RippedSheets';assert(not action:isValid())
-        -- Paid Careful units do not charge a different material again.
+        -- Paid procedure units do not charge a different material again.
         local work={paid={dressing=1}}
         local partial=M.T.plan(p,'pressure',work,nil,{bandage},'Base.Bandage')
         assert(partial and #partial==1 and partial[1].item==bandage)
@@ -491,14 +491,13 @@ def verify(J,Manager,run,root,mod):
         end
         local deep=M.add(state,'gunshot',0,1,0);state.examined[deep.id]=0
         menu=ISContextMenu.get();M.addDressingOptions(menu,p,deep,p)
-        local ordinaryRag,pressureRag,packingRag,carefulRag=false,false,false,false
+        local ordinaryRag,pressureRag,packingRag=false,false,false
         for _,option in ipairs(SM_MENU_LEAVES(menu)) do
-            if option.args[5]=='Base.RippedSheets' then
+            if option.args[4]=='Base.RippedSheets' then
                 assert(option.iconTexture=='rag-texture-sentinel')
                 ordinaryRag=ordinaryRag or option.args[2]=='ordinary'
                 pressureRag=pressureRag or option.args[2]=='pressure'
                 packingRag=packingRag or option.args[2]=='packing'
-                carefulRag=carefulRag or option.args[3]==true
             end
         end
         assert(ordinaryRag and pressureRag and packingRag)
@@ -595,11 +594,11 @@ def verify(J,Manager,run,root,mod):
         local clear,queue=ISTimedActionQueue.clear,ISTimedActionQueue.add;local added=false
         ISTimedActionQueue.clear=function() rt.pressureReturn=nil;rt.pressure=nil end
         ISTimedActionQueue.add=function() added=true end
-        M.queue(p,w.id,'direct',false)
+        M.queue(p,w.id,'direct')
         assert(not added and active.finished and rt.pressure==nil)
         rt.pressureReturn={patient=p,id=w.id}
         assert(first().label==getText('UI_SM_Button_cancelPressure') and not first().disabled)
-        M.queue(p,w.id,'direct',false);assert(not rt.pressureReturn and not added)
+        M.queue(p,w.id,'direct');assert(not rt.pressureReturn and not added)
         ISTimedActionQueue.add=queue;ISTimedActionQueue.clear=clear
         assert(first().label==M.buttonLabels.direct and not first().disabled)
         w.bleed=0;assert(not M.T.eligible(s,w,'direct'))
@@ -624,7 +623,7 @@ def verify(J,Manager,run,root,mod):
         H.drawRow(list,0,list.items[1],false)
         assert(list.items[1].tooltip==getText('UI_SM_Help_releasePressure'))
         local queue=M.queue;local toggled=false
-        M.queue=function(actor,id,key,careful,patient) assert(actor==p and id==w.id and key=='direct' and patient==p);toggled=true end
+        M.queue=function(actor,id,key,patient) assert(actor==p and id==w.id and key=='direct' and patient==p);toggled=true end
         list:onMouseUp(choice.x+3,y);M.queue=queue;M.releaseTreatmentAction(active)
         assert(toggled)
         list.isMouseOver=over;list.getMouseX=mx;list.getMouseY=my
@@ -695,7 +694,7 @@ def verify(J,Manager,run,root,mod):
     check('region strain stays separate from wound headings and nested status',"""
         local M=SurvivorMedicine;local H=M.HealthUI;local panel,p,w=SM_HEALTH_PANEL();local state=M.state(p)
         local part=p:getBodyDamage():getBodyParts():get(w.part);part.getStiffness=function() return 25 end
-        w.bleed=.06;w.clot=0;w.dressing.kind='ordinary';state.examined[w.id]=0;panel:focusRegion(w.part)
+        w.bleed=.08;w.clot=0;w.dressing.kind='ordinary';state.examined[w.id]=0;panel:focusRegion(w.part)
         local title,strain,bleed,dressing
         for i,row in ipairs(H.content(panel,w.part,400)) do
             if row.text==M.catalog[w.kind].label then title=i;assert(not row.bullet and row.indent==28) end
@@ -930,7 +929,7 @@ def verify(J,Manager,run,root,mod):
         end
         assert(button)
         local queue=M.queue;local called
-        M.queue=function(actor,id,key,careful,patient) called={actor,id,key,patient} end
+        M.queue=function(actor,id,key,patient) called={actor,id,key,patient} end
         panel.listbox:onMouseUp(button.x+3,y);M.queue=queue
         assert(called and called[1]==p and called[2]==w.id and called[3]=='examine' and called[4]==p)
     """)
@@ -1029,7 +1028,7 @@ def verify(J,Manager,run,root,mod):
         M.releasePressureFor({key='examine',character=p});assert(released==0)
         active=hold()
         ISTimedActionQueue.add=function() error('invalid treatment must not be queued') end
-        M.queue(p,999999,'examine',false);assert(rt.pressure==w.id and released==0)
+        M.queue(p,999999,'examine');assert(rt.pressure==w.id and released==0)
         active:cleanup();rt.pressureReturn=nil
         ISTimedActionQueue.clear=clear;ISTimedActionQueue.add=add;M.tell=tell
     """)
@@ -1038,14 +1037,14 @@ def verify(J,Manager,run,root,mod):
         local doctor,dw=SM_HEALTH_PLAYER();local patient,pw=SM_HEALTH_PLAYER()
         patient.getPlayerNum=function() return 1 end
         M.runtime[0]=nil;M.runtime[1]=nil
-        local action=setmetatable({character=doctor,patient=patient,id=pw.id,key='direct',careful=false},{__index=M.Action})
+        local action=setmetatable({character=doctor,patient=patient,id=pw.id,key='direct'},{__index=M.Action})
         action.forceStop=function() error('unexpected rejection') end
         action.setActionAnim=function() end;action.setOverrideHandModels=function() end;action.setAnimVariable=function() end
         M.Action.start(action)
         local dr,pr=M.runtimeFor(doctor),M.runtimeFor(patient)
         assert(dw.id==pw.id and dr.pressure==nil and pr.pressure==pw.id and pr.pressureOwner==action)
         assert(dr.treatmentAction==action and pr.action==action and dr.action==nil)
-        assert(M.bleedRate(dw,dr.pressure==dw.id,M.state(doctor))==dw.bleed)
+        assert(M.bleedRate(dw,dr.pressure==dw.id,M.state(doctor))==dw.bleed*M.location(dw.part))
         assert(M.bleedRate(pw,pr.pressure==pw.id,M.state(patient))==0)
         M.Action.cleanup(action)
         assert(dr.treatmentAction==nil and pr.action==nil and pr.pressure==nil and pr.pressureOwner==nil)
@@ -1060,7 +1059,7 @@ def verify(J,Manager,run,root,mod):
         patient.getX=function() return x end;patient.getY=function() return 0 end;patient.getZ=function() return z end
         patient.isDead=function() return dead end
         local function action()
-            local a=M.Action:new(doctor,w.id,'ordinary',false,patient)
+            local a=M.Action:new(doctor,w.id,'ordinary',patient)
             a.setActionAnim=function() end;a.setOverrideHandModels=function() end;a.setAnimVariable=function() end
             a.forceStop=function(self) self.stopped=true;self:cleanup() end
             return a
@@ -1089,7 +1088,7 @@ def verify(J,Manager,run,root,mod):
         doctor.getX=function() return 0 end;doctor.getY=function() return 0 end;doctor.getZ=function() return 0 end
         patient.getX=function() return x end;patient.getY=function() return 0 end;patient.getZ=function() return 0 end
         M.runtime[0]=nil;M.runtime[1]=nil
-        local a=M.Action:new(doctor,w.id,'direct',false,patient)
+        local a=M.Action:new(doctor,w.id,'direct',patient)
         a.setActionAnim=function() end;a.setOverrideHandModels=function() end;a.setAnimVariable=function() end
         a:start();assert(M.runtimeFor(patient).pressure==w.id)
         x=.2;assert(not a:isValid());a:cleanup()
@@ -1099,14 +1098,14 @@ def verify(J,Manager,run,root,mod):
     check('Quick wound care survives perform-before-complete but cannot commit after cancellation',"""
         local M=SurvivorMedicine;local p,w=SM_HEALTH_PLAYER()
         local function action()
-            local a=M.Action:new(p,w.id,'ordinary',false,p)
+            local a=M.Action:new(p,w.id,'ordinary',p)
             a.setActionAnim=function() end;a.setOverrideHandModels=function() end;a.setAnimVariable=function() end
             a:start();return a
         end
         local before=#M.T.inventory(p:getInventory());local a=action()
         local log,xp=ISLogSystem,addXp;ISLogSystem={logAction=function() end};addXp=function() end
         local ok,err=pcall(function()
-            local nextAction=M.Action:new(p,w.id,'ordinary',false,p)
+            local nextAction=M.Action:new(p,w.id,'ordinary',p)
             a:perform();assert(nextAction:waitToStart())
             assert(a:complete() and w.dressing.kind=='ordinary')
             assert(not nextAction:waitToStart())
@@ -1119,8 +1118,8 @@ def verify(J,Manager,run,root,mod):
     check('queued fracture stabilizations wait for the first supply commit',"""
         local M=SurvivorMedicine;local p=SM_HEALTH_PLAYER();local state=M.state(p)
         local first=M.add(state,'fracture',0,1,0);local second=M.add(state,'fracture',1,1,0)
-        local a=M.Action:new(p,first.id,'stabilize',false,p)
-        local b=M.Action:new(p,second.id,'stabilize',false,p)
+        local a=M.Action:new(p,first.id,'stabilize',p)
+        local b=M.Action:new(p,second.id,'stabilize',p)
         for _,action in ipairs({a,b}) do
             action.setActionAnim=function() end;action.setOverrideHandModels=function() end;action.setAnimVariable=function() end
         end
@@ -1204,23 +1203,30 @@ def verify(J,Manager,run,root,mod):
         assert(panel.smMedicines:getX()>btn:getRight())
         panel._antibodiesBtn=nil
     """)
-    check('treatment menus preserve Quick and Careful modes and hide undiscovered interventions',"""
+    check('treatment menus hide undiscovered interventions',"""
         local M=SurvivorMedicine;local panel,p,w=SM_HEALTH_PANEL();local state=M.state(p)
         w.retained=true;w.abscess=.6
         assert(not M.treatmentKnown(state,w,'extract') and not M.treatmentKnown(state,w,'drain'))
         assert(M.treatmentKnown(state,w,'pressure') and M.treatmentKnown(state,w,'examine'))
         state.examined[w.id]=M.now()
         local menu=ISContextMenu.get();M.addTreatmentMenus(menu,p,w)
-        local quick,careful=false,false
+        local found={}
         for _,opt in ipairs(SM_MENU_LEAVES(menu)) do
-            if opt.callback==M.queue then
-                assert(not string.find(opt.name,getText('UI_SM_005'),1,true))
-                if opt.args[3] then careful=true else quick=true end
-            end
+            if opt.callback==M.queue then found[opt.args[2]]=true end
         end
-        assert(quick and careful)
+        assert(found.extract and found.drain)
     """)
-    check('surgical menu actions follow stage prerequisites and empty Careful groups are omitted',"""
+    check('joint damage offers support, while joint adjustment is for dislocation',"""
+        local M=SurvivorMedicine;local panel,p=SM_HEALTH_PANEL();local s=M.state(p)
+        s.injuries={};local joint=M.add(s,'joint',0,1,0);s.examined[joint.id]=0
+        assert(M.menuAvailable(s,joint,'support') and not M.menuAvailable(s,joint,'reduce'))
+        assert(not M.menuAvailable(s,joint,'repair') and not M.menuAvailable(s,joint,'close'))
+        local dislocated=M.add(s,'dislocation',0,1,0);s.examined[dislocated.id]=0
+        assert(M.menuAvailable(s,dislocated,'reduce'))
+        local gunshot=M.add(s,'gunshot',0,1,0);s.examined[gunshot.id]=0
+        assert(M.menuAvailable(s,gunshot,'repair') and M.menuAvailable(s,gunshot,'close'))
+    """)
+    check('surgical menu actions follow stage prerequisites and empty groups are omitted',"""
         local M=SurvivorMedicine;local panel,p=SM_HEALTH_PANEL();local s=M.state(p)
         s.injuries={};local w=M.add(s,'gunshot',0,1,0);s.examined[w.id]=0
         local function available()
@@ -1232,13 +1238,22 @@ def verify(J,Manager,run,root,mod):
             end
             return keys
         end
-        local keys=available();assert(not keys.control and not keys.explore and keys.repair and not keys.close and not keys.dress)
-        w.stages.control={};keys=available();assert(not keys.explore and keys.repair and not keys.close)
+        local keys=available();assert(not keys.control and not keys.explore and keys.repair and keys.close and not keys.dress)
+        w.stages.control={};keys=available();assert(not keys.explore and keys.repair and keys.close)
         w.stages.repair={};keys=available();assert(keys.close and not keys.dress)
         w.stages.close={};keys=available();assert(not keys.dress and not keys.close)
         local bruise=M.add(s,'bruise',3,1,0);s.examined[bruise.id]=0
         local menu=ISContextMenu.get();M.addTreatmentMenus(menu,p,bruise)
         for _,option in ipairs(menu.options) do assert(not option.subMenu) end
+    """)
+    check('examined infected gunshots retain emergency stitches with a warning',"""
+        local M=SurvivorMedicine;local panel,p=SM_HEALTH_PANEL();local s=M.state(p)
+        s.injuries={};local w=M.add(s,'gunshot',6,1,0);w.infection=.297
+        assert(M.menuAvailable(s,w,'close'))
+        local warning=getText('UI_SM_EmergencyStitchInfectionWarning')
+        assert(not string.find(M.treatmentTooltip(p,w,'close',true,nil,p),warning,1,true))
+        s.examined[w.id]=0;assert(M.menuAvailable(s,w,'close'))
+        assert(string.find(M.treatmentTooltip(p,w,'close',true,nil,p),warning,1,true))
     """)
     check('completed examinations disappear and topical washing dressing groups preserve their action routes',"""
         local M=SurvivorMedicine;local panel,p,w=SM_HEALTH_PANEL();local s=M.state(p)
@@ -1252,7 +1267,7 @@ def verify(J,Manager,run,root,mod):
         assert(groups[getText('UI_SM_124')] and groups[getText('UI_SM_MenuClean')] and groups[getText('UI_SM_MenuPoultice')])
         local topical={}
         for _,option in ipairs(groups[getText('UI_SM_MenuPoultice')].options) do
-            topical[option.args[2]]=true;assert(option.target==p and option.args[1]==w.id and option.args[3]==false)
+            topical[option.args[2]]=true;assert(option.target==p and option.args[1]==w.id and option.args[3]==p)
         end
         assert(not topical.disinfect and not topical.iodine and topical.plantain and topical.garlic)
         local disinfect={}
@@ -1276,18 +1291,15 @@ def verify(J,Manager,run,root,mod):
         for _,row in ipairs(H.content(panel,2,400)) do if row.dressingInfo then visible[row.id]=true end end
         assert(visible[deep.id] and not visible[burn.id] and deep.dressing~=burn.dressing)
     """)
-    check('Careful choices are last in the matching treatment group and cleaning requires exposed access',"""
+    check('irrigation sits in the cleaning group and requires exposed access',"""
         local M=SurvivorMedicine;local panel,p,w=SM_HEALTH_PANEL();local s=M.state(p);s.examined[w.id]=0
         w.kind='deep';w.contamination=.6;w.stages.control=true;w.stages.explore=true;w.stages.repair=true
         local menu=ISContextMenu.get();M.addTreatmentMenus(menu,p,w);local groups={}
         for _,option in ipairs(menu.options) do
-            assert(option.name~=getText('UI_SM_071'))
             if option.subMenu then groups[option.name]=option.subMenu end
         end
         local clean=groups[getText('UI_SM_MenuClean')].options
-        assert(#clean==3 and clean[1].subMenu and clean[2].args[2]=='clean')
-        assert(not clean[2].args[3] and clean[3].args[3] and clean[3].args[2]=='clean')
-        assert(clean[3].name==getText('UI_SM_Carefully_clean'))
+        assert(#clean==2 and clean[1].subMenu and clean[2].args[2]=='clean')
         assert(M.menuAvailable(s,w,'close'),'dirty wounds can be closed with increased risk')
         w.dressing.kind='pressure';assert(M.menuAvailable(s,w,'clean') and not M.T.eligible(s,w,'clean'))
         w.dressing.kind='none';w.stages.close={};assert(not M.menuAvailable(s,w,'clean'))
@@ -1357,7 +1369,6 @@ def verify(J,Manager,run,root,mod):
             local key=option.args[2];assert(option.toolTip and option.toolTip.name)
             local text=option.toolTip.description
             assert(string.find(text,getText('UI_SM_Help_'..key),1,true))
-            if option.args[3] then assert(string.find(text,getText('UI_SM_TipCareful'),1,true)) end
             if option.notAvailable then assert(string.find(text,'<RGB:1,0.65,0.55>',1,true)) end
         end
         local dressing=ISContextMenu.get();M.addDressingOptions(dressing,p,w)
@@ -1368,19 +1379,19 @@ def verify(J,Manager,run,root,mod):
         local before=M.T.inventory(inventory);local bottle
         for _,item in ipairs(before) do if item:getFullType()=='Base.Disinfectant' then bottle=item end end
         local amount=bottle:getFluidContainer():getAmount()
-        local text=M.treatmentTooltip(p,w,'disinfect',false,true)
+        local text=M.treatmentTooltip(p,w,'disinfect',true)
         assert(string.find(text,bottle:getDisplayName(),1,true))
         assert(string.find(text,getText('UI_SM_TipLitres','0.05'),1,true))
         assert(bottle:getFluidContainer():getAmount()==amount and #M.T.inventory(inventory)==#before)
-        local pressure=M.treatmentTooltip(p,w,'pressure',false,true)
+        local pressure=M.treatmentTooltip(p,w,'pressure',true)
         assert(string.find(pressure,getText('UI_SM_TipItems','2'),1,true))
         w.procedures={pressure={units={},total=2,paid={dressing=1}}}
-        pressure=M.treatmentTooltip(p,w,'pressure',false,true)
+        pressure=M.treatmentTooltip(p,w,'pressure',true)
         assert(string.find(pressure,getText('UI_SM_TipItems','1'),1,true))
         assert(not string.find(pressure,getText('UI_SM_TipItems','2'),1,true))
-        local extraction=M.treatmentTooltip(p,w,'extract',true,true)
+        local extraction=M.treatmentTooltip(p,w,'extract',true)
         assert(string.find(extraction,getText('UI_SM_TipKept','1'),1,true))
-        local none=M.treatmentTooltip(p,w,'direct',false,true)
+        local none=M.treatmentTooltip(p,w,'direct',true)
         assert(string.find(none,getText('UI_SM_TipNoSupplies'),1,true))
     """)
     check('anatomy remains visible without dragging and hidden Health does not resize other tabs',"""
@@ -1503,7 +1514,7 @@ def verify(J,Manager,run,root,mod):
     """)
     check('qualitative bleeding bands respond to dressings and held pressure',"""
         local M=SurvivorMedicine;local panel,p,w=SM_HEALTH_PANEL()
-        w.part=0;w.clot=0;w.progress=0;w.trauma=0;w.controlProgress=0
+        w.part=2;w.clot=0;w.progress=0;w.trauma=0;w.controlProgress=0
         for _,entry in ipairs({{0,'none'},{.025,'light'},{.1,'moderate'},{.25,'heavy'},{.5,'extreme'}}) do
             w.bleed=entry[1]
             assert(M.bleedingText(p,w)==getText('UI_SM_Bleeding_'..entry[2]))

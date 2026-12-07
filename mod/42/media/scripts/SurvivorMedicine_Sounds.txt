@@ -14,11 +14,4 @@ module Base
         loop = false,
         clip { file = media/sound/SM_MedicalCheckpoint.wav, volume = 1.0, }
     }
-    sound SM_MedicalMistake
-    {
-        category = Item,
-        is3D = false,
-        loop = false,
-        clip { file = media/sound/SM_MedicalMistake.wav, volume = 1.0, }
-    }
 }

@@ -1,7 +1,7 @@
 name=Survivor Medicine
 id=SurvivorMedicine
 author=Elyso
-description=Medical progression, blood loss, infection and recovery. Quick treatment and optional Careful minigames, medical crafting and antibiotic production. Includes server-backed multiplayer self-care and cooperative treatment; live multiplayer validation is ongoing. See README for integration limits. Incompatible with other complete medical overhauls.
+description=Medical progression, blood loss, infection and recovery. Animated illustrations of treatments, medical crafting and antibiotic production. Includes server-backed multiplayer self-care and cooperative treatment; live multiplayer validation is ongoing. See README for integration limits. Incompatible with other complete medical overhauls.
 versionMin=42.21.0
 modversion=1.0.0
 loadModAfter=\HardshipInertia,\Dodge,\Jump,\MiniHealthPlus,\ReBandaged,\lgd_antibodies

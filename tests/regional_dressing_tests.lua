@@ -19,7 +19,7 @@ local originalRate=M.bleedRate(controlled,false,prior)
 M.add(prior,'gunshot',0,1,1)
 assert(controlled.controlProgress==.5 and controlled.nativeScale==70 and not controlled.stages.control and not controlled.stages.repair)
 assert(not controlled.procedures.control and not controlled.procedures.repair)
-assert(close(M.bleedRate(controlled,false,prior),originalRate+.75))
+assert(close(M.bleedRate(controlled,false,prior),originalRate+.75*M.location(0)))
 local scratch=M.add(s,'scratch',0,1,5)
 assert(#s.injuries==2 and scratch.dressing~=cut.dressing)
 local dressing={kind='ordinary',clean=.9,saturation=0,security=1,itemType='Base.RippedSheets',

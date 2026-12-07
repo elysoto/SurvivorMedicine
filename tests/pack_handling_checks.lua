@@ -48,7 +48,7 @@ local function fixture()
 end
 test('Quick care transfers only the nested pack out and back; partly consumed fluid stays inside',function()
     local p,w,pack,origin,inner,bottle,pending,nextAction=fixture()
-    M.queue(p,w.id,'disinfect',false)
+    M.queue(p,w.id,'disinfect')
     assert(#pending==1 and pending[1].callback)
     nextAction();assert(#pending==3 and pending[1].transfer and pending[2].Type=='SMTreatmentAction')
     assert(nextAction().dest==p:getInventory() and pack.container==p:getInventory())
@@ -65,7 +65,7 @@ end)
 test('pack return respects a dropped or full original backpack and cancellation',function()
     for _,problem in ipairs({'carried','room','cancel'}) do
         local p,w,pack,origin,inner,bottle,pending,nextAction=fixture()
-        M.queue(p,w.id,'disinfect',false);nextAction();nextAction()
+        M.queue(p,w.id,'disinfect');nextAction();nextAction()
         assert(pack.container==p:getInventory());table.remove(pending,1)
         if problem=='cancel' then
             ISTimedActionQueue.getTimedActionQueue(p):resetQueue()
@@ -79,21 +79,11 @@ test('supply hover respects a nested complete medical pack without transfers or 
     local p,w,pack,origin,inner,bottle,pending=fixture()
     local plan=M.T.plan(p,'disinfect');assert(#plan==1 and plan[1].item==bottle)
     local amount=bottle:getFluidContainer():getAmount()
-    local text=M.treatmentTooltip(p,w,'disinfect',false,true)
+    local text=M.treatmentTooltip(p,w,'disinfect',true)
     assert(string.find(text,bottle:getDisplayName(),1,true))
     assert(string.find(text,getText('UI_SM_TipLitres','0.05'),1,true))
     assert(#pending==0 and pack.container==origin and bottle:getContainer()==inner)
     assert(bottle:getFluidContainer():getAmount()==amount)
 end)
 
-test('required minigames route direct Health buttons to Careful actions',function()
-    local previous=SandboxVars;SandboxVars={SurvivorMedicine={RequireMinigames=true}}
-    local ok,err=pcall(function()
-        local p,w=SM_UI_PLAYER('deep');w.contamination=.8;local queued
-        ISTimedActionQueue={add=function(a) queued=a end,getTimedActionQueue=function() return {queue={}} end}
-        M.queue(p,w.id,'clean',false)
-        assert(queued and queued.careful and queued.maxTime==-1)
-    end)
-    SandboxVars=previous;assert(ok,tostring(err))
-end)
 return results

@@ -80,7 +80,7 @@ def verify(J,Manager,run,root,mod):
             for scenario in ['normal']:
                 snapshot=plain(run(f"return SM_MINI_SNAPSHOT('{size}',{font},'{scenario}')",'mini preview')[1])
                 snapshot.update(procedure='mini-health-'+size+'-'+scenario,font_size=font);snapshots.append(snapshot)
-        for scenario in ['critical','careful','quick','saved','hover','infection','female']:
+        for scenario in ['critical','procedure','quick','saved','hover','infection','female']:
             snapshot=plain(run(f"return SM_MINI_SNAPSHOT('medium',{font},'{scenario}')",'mini progress preview')[1])
             snapshot.update(procedure='mini-health-'+scenario,font_size=font);snapshots.append(snapshot)
     for frame in range(13):

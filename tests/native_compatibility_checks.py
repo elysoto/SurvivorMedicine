@@ -392,7 +392,7 @@ def verify(J,jpype,Manager,run,root,mod,Character):
         local part={getIndex=function() return 13 end,setManipulatingUsername=function() end}
         local s=M.state(player);local w=M.add(s,'burn',13,1,0);w.contamination=.5;w.infection=.4
         local action=setmetatable({character=player,otherPlayer=player,bodyPart=part,bandage=bandage},{__index=ISCleanBurn})
-        assert(action:isValid() and action:getDuration()==M.T.duration(player,'clean',false)*48)
+        assert(action:isValid() and action:getDuration()==M.T.duration(player,'clean')*48)
         assert(action:complete() and #list==0 and not M.burnNeedsWash(w))
         assert(bandage.uses==1 and bandage.dirtyReplacement)
         assert(w.contamination<.5 and w.infection==.4 and w.sterileUntil==nil)
